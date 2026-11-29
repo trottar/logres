@@ -187,6 +187,13 @@ function Landscape.Render(owner, model)
     local view = Landscape.Build(model)
     if not view or not owner then return false, "invalid-landscape-model" end
     local p, g = config.palette, config.geometry
+    -- P0516: reserve the complete status footer before laying out owned skills.
+    -- Keep the approved normal geometry; use the remaining sidebar height only
+    -- when five or six profession rows would collide with the status label.
+    local statusY = g.status.y
+    if view.professionContext and #view.professionContext.lines > 4 then
+        statusY = g.left.y + g.left.h - g.status.h
+    end
     local created = {}
     local liveControls = {rows={}}
     local ok = pcall(function()
@@ -261,15 +268,19 @@ function Landscape.Render(owner, model)
             rect(owner, g.left.x + 10, 301, g.left.w - 20, 1, p.sidebarRule)
             text(owner, context.title, g.left.x + 11, 306,
                 g.left.w - 22, 18, "GameFontNormalSmall", p.goldText)
+            local rowStart = 326
+            local rowPitch = math.min(19, math.floor(
+                (statusY - 17 - 2 - rowStart) / #context.lines))
+            local rowHeight = math.min(17, rowPitch)
             for i = 1, #context.lines do
                 text(owner, context.lines[i], g.left.x + 11,
-                    326 + (i - 1) * 19, g.left.w - 22, 17,
+                    rowStart + (i - 1) * rowPitch, g.left.w - 22, rowHeight,
                     "GameFontHighlightSmall", p.body)
             end
         end
-        liveControls.statusText = text(owner, view.profession, g.left.x + 11, g.status.y - 17,
+        liveControls.statusText = text(owner, view.profession, g.left.x + 11, statusY - 17,
             g.left.w - 22, 17, "GameFontHighlightSmall", p.muted)
-        local status = frame(owner, g.status.x, g.status.y, g.status.w, g.status.h)
+        local status = frame(owner, g.status.x, statusY, g.status.w, g.status.h)
         created[#created + 1] = status
         rect(status, 3, 8, g.status.w - 6, 4, p.gold)
 

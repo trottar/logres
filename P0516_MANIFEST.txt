@@ -1,0 +1,24 @@
+P0516 Fit trainer profession sidebar above its reserved status footer
+Verified baseline: 3b6b25463cee06562318df9c3e909562effa8aed
+Candidate runtime version: 0.0.381-dev
+PREWRITE: 375/375 STATIC PASS
+POSTWRITE: 375/375 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Quest/TrainerLandscape.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0516_TRAINER_PROFESSION_SIDEBAR_FIT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0516_TRAINER_PROFESSION_SIDEBAR_FIT.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0516_trainer_sidebar_fit_contract.py
+tools/test_p0516_trainer_sidebar_fit.lua
+P0516_MANIFEST.txt

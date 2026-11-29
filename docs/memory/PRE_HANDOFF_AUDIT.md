@@ -1,3 +1,18 @@
+## P0516 — L-062 trainer profession sidebar fit (2026-11-29)
+
+Verified P0515 main `3b6b2546` tree `804b2c61`. Forever session221
+0.0.379-dev incident #26312: Arnold Leland empty fishing trainer, five
+owned professions; Cooking row overlaps status label. P0516 reserves
+footer and fits 1–6 rows, compact only for 5–6; native transactions,
+item detail, seven lesson slots and fallback untouched. Client UNVERIFIED;
+L-062 OPEN, P0515 debuff gate pending (capture predates it).
+Evidence: `docs/memory/evidence/P0516_TRAINER_PROFESSION_SIDEBAR_FIT.md`.
+Author audit: exact baseline tree matched. Actual renderer fixture (14
+models) and Lua syntax passed; initial historical audit detected two
+heading checks (P0481/P0482) after shortening the handoff. Exact heading
+restored without checker changes. Release receipt binds the corrected
+375-check full suite, exact archive readback, hygiene and rollback.
+
 ## P0515 — L-041 player debuff anchor continuity (2026-11-29)
 
 P0514 main `0070812d` verified. Forever session219 #25414 0.0.379-dev

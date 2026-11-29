@@ -5,12 +5,12 @@
 # P0497 PASS; P0501 L-002 rebase UNVERIFIED.
 # P0499 PASS; P0500 backlog; P0502 camera PASS;
 # P0505 flight PASS; P0506 exceptions; P0507 FAIL; P0508 clearer.
-# P0510/11 pending; P0512 PARTIAL; P0513 PASS; P0514 q579 intermittent; P0515 L-041.
+# P0510/11 pending; P0512 PARTIAL; P0513 PASS; P0514 q579 intermittent; P0515/16 L-041/062.
 # L-056 BLOCKED protected.
 # P0485 FAIL.
 # P0484 FAIL.
 # P0483 PARTIAL.
-# P0482 PARTIAL.
+# P0482 partial.
 # P0481:
 # P0480: unproven.
 # P0479: no tildes.
@@ -20,7 +20,7 @@
 # P0475: L-037 PARTIAL; P0474 PASS.
 # P0474: P0473 #16018 FAIL.
 # P0468: L-051 auras; UNVERIFIED.
-# P0466: names/defaults PASS scoped.
+# P0466: scoped names PASS.
 # P0465: Sheet04 accepted.
 # P0464: per-unit transaction retained.
 

@@ -16,7 +16,7 @@ P0489 PASS; P0490 hover PASS/combat FAIL.
 P0491 P0492 P0493 P0494; P0499 L-055 scoped PASS, monitor.
 P0500 backlog; P0502 camera PASS; P0504 L-002/030 trial.
 P0505 flight visual PASS; P0506 L-030 exceptions PARTIAL.
-P0510/11 PENDING; P0512 PARTIAL; P0513 PASS; P0514 q579 intermittent; P0515 L-041.
+P0510/11 PENDING; P0512 PARTIAL; P0513 PASS; P0514 q579 intermittent; P0515 L-041; P0516 L-062.
 L-056 BLOCKED.
 **P0488** L-054 P0497 layout PASS; L-057 cast-above PASS scoped. L-030 q37 PASS.
 **P0485** FAIL retained.
@@ -37,12 +37,12 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 - P0440 `bec4038` #11161 target12/secondary17/combat29/targeting4; zero errors. P0439 deferred, P0437 visual PASS; attachment unproven.
 
-- P0422 FAIL; P0423 V8 visual PASS.
+- P0422 FAIL; P0423 PASS.
 
 - P0420 `bd55e34` H.2; P0421 V6 translated 15 owned regions.
   P0416/P0418/P0419 layout retained; native untouched.
 - P0417 `bc91448` pet works; L-008 OPEN.
-- P0418 V5; V6 native fallback.
+- P0418 V5/V6 fallback.
 
 - P0381 OPEN; P0383 quest18 TURNED_IN; L-005 PARTIAL,
   L-001/L-002 OPEN; P0384 aligned; P0385 observed; P0386 UNVERIFIED.
@@ -67,7 +67,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0515 debuff gate; L-061 OPEN.
+P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
 P0497 PASS; P0501 L-002 OPEN.
 
