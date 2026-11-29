@@ -441,8 +441,8 @@ function StatusAuras:Refresh(reason, onlyUnit)
     if self.nativeDebuffs then
         local nativeOK, activationReason = Logres.NativeDebuffs.SetActive(
             self.nativeDebuffs, active and not self.preview,
-            reason == "PLAYER_ENTERING_WORLD" or reason == "preference"
-                or reason == "PLAYER_REGEN_ENABLED" or reason == "preview-off"
+            (reason == "PLAYER_ENTERING_WORLD" or reason == "preference"
+                or reason == "PLAYER_REGEN_ENABLED" or reason == "preview-off") and reason
         )
         useNative = nativeOK and active and not self.preview
         self.nativeActivationReason = activationReason
@@ -738,6 +738,9 @@ function StatusAuras:GetDebugStatus()
             and self.nativeDebuffs.targetPending == true,
         stockPlayerHarmful = Logres.NativeDebuffs.StockPlayerHarmful() ~= nil,
         stockPlayerPlacementReason = self.nativeDebuffs and self.nativeDebuffs.stockPlacementReason,
+        stockPlacementRecoveries = self.nativeDebuffs and self.nativeDebuffs.stockPlacementRecoveries or 0,
+        stockPlacementLastEvent = self.nativeDebuffs and self.nativeDebuffs.stockPlacementLastEvent,
+        stockRestrictionRegistered = self.stockRestrictionRegistered == true,
         nativeReason = self.nativeReason,
         eventsReady = self.unitAuraRegistered == true
             and self.targetEventRegistered == true
@@ -802,7 +805,18 @@ function StatusAuras:OnInitialize()
     self.regenEventRegistered = pcall(
         eventFrame.RegisterEvent, eventFrame, "PLAYER_REGEN_ENABLED"
     )
+    self.stockRestrictionRegistered = pcall(
+        eventFrame.RegisterEvent, eventFrame, "ADDON_RESTRICTION_STATE_CHANGED"
+    )
     eventFrame:SetScript("OnEvent", function(_, event, unit)
+        -- Narrow stock player lane reconciliation, not a player/target aura scan.
+        if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+            if self.moduleEnabled and not self.preview and self.nativeActive
+                and Logres:GetPreferences().immersionEnabled == true then
+                Logres.NativeDebuffs.ReconcileStockPlayerHarmful(self.nativeDebuffs, event)
+            end
+            return
+        end
         if not self.moduleEnabled then
             if event == "PLAYER_REGEN_ENABLED" and self.nativeDebuffs
                 and self.nativeDebuffs.stockPlacement then self:Refresh(event) end

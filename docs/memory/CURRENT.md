@@ -1,6 +1,6 @@
 ---
 memory_schema: 1
-as_of: 2026-11-22
+as_of: 2026-11-29
 project: logres
 ---
 
@@ -16,7 +16,7 @@ P0489 PASS; P0490 hover PASS/combat FAIL.
 P0491 P0492 P0493 P0494; P0499 L-055 scoped PASS, monitor.
 P0500 backlog; P0502 camera PASS; P0504 L-002/030 trial.
 P0505 flight visual PASS; P0506 L-030 exceptions PARTIAL.
-P0510/11 PENDING; P0512 PARTIAL; P0513 visual PASS; P0514 pending.
+P0510/11 PENDING; P0512 PARTIAL; P0513 PASS; P0514 q579 intermittent; P0515 L-041.
 L-056 BLOCKED.
 **P0488** L-054 P0497 layout PASS; L-057 cast-above PASS scoped. L-030 q37 PASS.
 **P0485** FAIL retained.
@@ -67,13 +67,13 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0514 footer gate; L-061 stats OPEN.
+P0515 debuff gate; L-061 OPEN.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
 P0497 PASS; P0501 L-002 OPEN.
 
 ## Success Criteria
 
-P0409 R1 user PASS. P0404 layout PASS; P0403 unverified.
+P0409 R1 PASS; P0404 PASS; P0403 unverified.
 
 ## Do Not Reopen Without New Evidence
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.

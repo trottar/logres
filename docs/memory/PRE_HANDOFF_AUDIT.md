@@ -1,3 +1,23 @@
+## P0515 — L-041 player debuff anchor continuity (2026-11-29)
+
+P0514 main `0070812d` verified. Forever session219 #25414 0.0.379-dev
+native timed debuff overlaps tracker despite cached placement request.
+P0391 one-time guard has no recovery. Same-root exact original ordinary
+anchor recovery on world/regen/restriction transitions only, OOC;
+external/unknown/secret/protected anchors remain stock. No aura routing,
+spell reads or polling; cached recovery requests not visual proof.
+L-041 OPEN, client UNVERIFIED. L-005 q579 intermittent failure/revisit
+recovery retained; no speculative quest retry. P0510/11 PENDING; L-061 OPEN.
+Evidence: `docs/memory/evidence/P0515_PLAYER_DEBUFF_ANCHOR_RECOVERY.md`.
+Exact tree hash matches. Initial focused ledger check rejected a malformed
+row delimiter; corrected before full audit. A candidate safety refinement
+retains restoration tokens across deferred OFF/ON and avoids obsolete-root
+mutation; full exact-final audit required after refinement. No historical
+checker weakened. First sweep 373/374: P0470 actual-source fixture refused
+a changed SetActive signature; retained the original three arguments
+(event reason instead of Boolean for lifecycle caller). Audit receipt binds
+final suite, syntax, ZIP and rollback.
+
 ## P0514 — L-005 unfinished quest footer removal (2026-11-23)
 
 Verified P0513 main `7f0812d9`, tree `6cb1366f`. User screenshot

@@ -61,14 +61,79 @@ function Native.StockPlayerHarmful()
     if ordinary(root) and root ~= nil then return root end
 end
 
+-- P0515: inspect anchor identity only for a placement decision, never to
+-- prove a write. The stock renderer remains visible in every outcome.
+local function stockPlacementSafe(root)
+    if not ordinary(root) or root == nil
+        or type(InCombatLockdown) ~= "function" then return false end
+    local lockOK, locked = pcall(InCombatLockdown)
+    if not lockOK or not ordinary(locked) or locked then return false end
+    local ok, safe = pcall(function()
+        for _, method in ipairs({"IsProtected", "IsForbidden", "GetNumPoints",
+            "GetPoint", "ClearAllPoints", "SetPoint"}) do
+            if not ordinary(root[method]) or type(root[method]) ~= "function" then return false end
+        end
+        local protected, forbidden = root:IsProtected(), root:IsForbidden()
+        return ordinary(protected) and protected == false
+            and ordinary(forbidden) and forbidden == false
+    end)
+    return ok and safe == true
+end
+
+local function ordinaryPoint(point)
+    for i = 1, 5 do
+        if not ordinary(point[i]) then return false end
+    end
+    return type(point[1]) == "string" and type(point[3]) == "string"
+        and type(point[4]) == "number" and type(point[5]) == "number"
+end
+
+local function currentStockPoints(root)
+    if not stockPlacementSafe(root) then return nil end
+    local ok, count = pcall(root.GetNumPoints, root)
+    if not ok or not ordinary(count) or type(count) ~= "number"
+        or count < 1 or count > 8 or count ~= math.floor(count) then return nil end
+    local points = {}
+    for i = 1, count do
+        local captured, p, relative, rp, x, y = pcall(root.GetPoint, root, i)
+        if not captured then return nil end
+        local point = {p, relative, rp, x, y}
+        if not ordinaryPoint(point) then return nil end
+        points[i] = point
+    end
+    return points
+end
+
+local function sameStockPoints(left, right)
+    if #left ~= #right then return false end
+    for i = 1, #left do
+        if not ordinaryPoint(left[i]) or not ordinaryPoint(right[i]) then return false end
+        for j = 1, 5 do
+            if left[i][j] ~= right[i][j] then return false end
+        end
+    end
+    return true
+end
+
 local function restoreStockPlacement(state)
     local saved = state.stockPlacement
     if not saved then return true end
+    if Native.StockPlayerHarmful() ~= saved.root then
+        state.stockPlacement = nil
+        return true
+    end
+    if not stockPlacementSafe(saved.root) then return false end
     local checked, protected = pcall(saved.root.IsProtected, saved.root)
     if not checked or not ordinary(protected) or protected ~= false then return false end
     local ok, _, relative = pcall(saved.root.GetPoint, saved.root, 1)
     if not ok or not ordinary(relative) then return false end
     if relative == saved.anchor then
+        local current = currentStockPoints(saved.root)
+        if not current then return false end
+        if not sameStockPoints(current, {{"BOTTOM", saved.anchor, "CENTER", 0, 0}}) then
+            state.stockPlacement = nil
+            return true
+        end
         ok = pcall(function()
             saved.root:ClearAllPoints()
             for _, p in ipairs(saved.points) do
@@ -84,19 +149,82 @@ local function restoreStockPlacement(state)
     return true
 end
 
-local function placeStockPlayerHarmful(state, active)
+-- Only the captured original anchor is eligible for recovery. A different
+-- client/user anchor is not ours to overwrite. No retry loop or postwrite read.
+function Native.ReconcileStockPlayerHarmful(state, reason)
+    if not state or not state.active or not state.stockPlacement then return end
+    if reason ~= "PLAYER_ENTERING_WORLD" and reason ~= "PLAYER_REGEN_ENABLED"
+        and reason ~= "ADDON_RESTRICTION_STATE_CHANGED" then return end
+    state.stockPlacementLastEvent = reason
+    local saved = state.stockPlacement
+    local root = Native.StockPlayerHarmful()
+    if root ~= saved.root then
+        state.stockPlacementReason = "stock-placement-owner-changed"
+        return
+    end
+    local current = currentStockPoints(root)
+    if not current then
+        state.stockPlacementReason = "stock-placement-unavailable"
+        return
+    end
+    local anchor = saved.anchor
+    if sameStockPoints(current, {{"BOTTOM", anchor, "CENTER", 0, 0}}) then
+        state.stockPlacementReason = "stock-player-lane-retained"
+        return
+    end
+    for _, point in ipairs(saved.points) do
+        if not ordinaryPoint(point) then
+            state.stockPlacementReason = "stock-placement-original-unknown"
+            return
+        end
+    end
+    if not sameStockPoints(current, saved.points) then
+        state.stockPlacementReason = "stock-placement-external-anchor"
+        state.stockPlacement = nil
+        return
+    end
+    -- Restore the exact previously captured stock position if SetPoint fails.
+    local moved = pcall(function()
+        root:ClearAllPoints()
+        root:SetPoint("BOTTOM", anchor, "CENTER", 0, 0)
+    end)
+    if not moved then
+        local restored = pcall(function()
+            root:ClearAllPoints()
+            for _, p in ipairs(saved.points) do root:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+        end)
+        if not restored then
+            -- Same best-effort visible native escape as the original P0391 placement.
+            pcall(root.SetPoint, root, "TOPRIGHT", UIParent, "TOPRIGHT", -260, -95)
+        end
+        state.stockPlacementReason = restored and "stock-recovery-refused" or "stock-recovery-restore-refused"
+        state.stockPlacement = nil
+        return
+    end
+    state.stockPlacementRecoveries = (state.stockPlacementRecoveries or 0) + 1
+    state.stockPlacementReason = "stock-player-lane-recovery-requested"
+end
+
+local function placeStockPlayerHarmful(state, active, placementReason)
     if not active then
-        state.stockPlacementAttempted = false
-        state.stockPlacementReason = restoreStockPlacement(state) and "stock-default"
+        local restored = restoreStockPlacement(state)
+        -- Keep the original restoration token if OFF was deferred. A later
+        -- enable must not recapture our own placement as the stock baseline.
+        state.stockPlacementAttempted = not restored
+        state.stockPlacementReason = restored and "stock-default"
             or "stock-anchor-restore-deferred"
         return
     end
     local root = Native.StockPlayerHarmful()
-    if not root or state.stockPlacementAttempted then return end
+    if not root then return end
+    if state.stockPlacementAttempted then
+        Native.ReconcileStockPlayerHarmful(state, placementReason)
+        return
+    end
     state.stockPlacementAttempted = true
     state.stockPlacementReason = "stock-default"
     local anchor = type(Logres.Layout.GetAnchor) == "function" and Logres.Layout.GetAnchor("playerHarmful")
-    if not anchor or type(root.IsProtected) ~= "function" or type(root.GetNumPoints) ~= "function"
+    if not anchor or not stockPlacementSafe(root) or type(root.IsProtected) ~= "function" or type(root.GetNumPoints) ~= "function"
         or type(root.GetPoint) ~= "function" or type(root.ClearAllPoints) ~= "function"
         or type(root.SetPoint) ~= "function" then return end
     local checked, protected = pcall(root.IsProtected, root)
@@ -488,7 +616,7 @@ function Native.SetActive(state, active, placementEvent)
         return false, "combat-deferred"
     end
     local ok = pcall(function()
-        if not active or placementEvent then placeStockPlayerHarmful(state, active) end
+        if not active or placementEvent then placeStockPlayerHarmful(state, active, placementEvent) end
         for unit, frame in pairs(state.frames) do
             local visible = active and (unit ~= "player" or Native.StockPlayerHarmful() == nil)
             if unit == "target" then visible = targetEnabled end

@@ -301,6 +301,7 @@ function Logres:CaptureBugIncident()
         return self:GetModule("StatusAuras"):GetDebugStatus()
     end), {"playerShown", "playerVisible", "playerReason", "nativeActive",
         "nativeActivationReason", "stockPlayerHarmful", "stockPlayerPlacementReason",
+        "stockPlacementRecoveries", "stockPlacementLastEvent", "stockRestrictionRegistered",
         "nativeScreenTargetEnabled", "nativeScreenTargetPending", "targetShown", "targetHelpfulShown", "targetHarmfulShown"})
     incident.snapshot.playerHelpful = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("PlayerHelpfulAuras"):GetDebugStatus()

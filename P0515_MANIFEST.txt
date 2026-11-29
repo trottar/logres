@@ -1,0 +1,26 @@
+P0515 Recover native player debuff placement on guarded lifecycle transitions
+Verified baseline: 0070812dc605b9d74e3f02578a3e228c462bd437
+Candidate runtime version: 0.0.380-dev
+PREWRITE: 374/374 STATIC PASS
+POSTWRITE: 374/374 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/NativeDebuffs.lua
+Logres/HUD/StatusAuras.lua
+Logres/Logres.toc
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0515_PLAYER_DEBUFF_ANCHOR_RECOVERY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0515_PLAYER_DEBUFF_ANCHOR_RECOVERY.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0515_stock_debuff_recovery_contract.py
+tools/test_p0515_stock_debuff_recovery.lua
+P0515_MANIFEST.txt
