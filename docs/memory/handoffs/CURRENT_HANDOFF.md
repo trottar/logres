@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# P0517.
+# P0517/18.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -24,22 +24,17 @@
 # P0466: scoped names PASS.
 # P0465: Sheet04 accepted.
 # P0464: per-unit transaction retained.
-
 # P0463: #13743/#13745/#13748 regression.
 Native aura layout; cached replay/OOC secure gate/refold. P0460 HP retained; client UNVERIFIED.
-
 # P0462: pending ON implemented, aura layout deferred; latest user FAIL.
 Native tracker visible #13745; actual NPC QuestFrame not shown.
-
 # P0461: prior main `edf37197`, session 132 #13580 P0460 HP PASS.
 Native nameplate aura fallback VISUAL FAIL in #13659; keep selected/
 secondary geometry and identity. P0449 icons PASS, P0450 duplicate FAIL.
-
 # P0460: #13499 selected 4/4, secondary 3/3 restored;
 P0459 unknown owner removed selected. P0460 ADD-epoch identity
 preservation; selected100%, hostile secondary50% native fallback.
 L-011/L-028 OPEN; WoW UNVERIFIED.
-
 # P0459: P0458 #13250 VISUAL FAIL on threat 0/1; P0459 skins
 hostile nonselected independent of threat. #13499 regression P0460.
 Prior P0454/P0455/P0458 failures preserved; no blanket suppression.

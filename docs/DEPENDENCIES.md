@@ -101,3 +101,26 @@ Login-time health checks and one guarded native load attempt are distinct
 from updates. Logres does not enable disabled addons or bypass loadability.
 On failed health, native quest sources remain and the user receives a
 deduplicated warning; `/logres questiedbprobe` and bug capture report health.
+
+## P0518 — QuestieDB updates at Logres deployment (2026-11-29)
+
+**Current update procedure (supersedes P0517 addon-manager assumption and
+historical manual version targets).** The user cannot obtain QuestieDB
+through their CurseForge setup. Close WoW, then run the existing
+`./tools/deploy_logres.sh "$ADDONS"` with the actual Forever AddOns path.
+Python 3.9+ standard library only. Every deployment queries the official
+Questie/QuestieDB GitHub latest stable release; it selects only the exact
+Forever ZIP, checks its SHA-256 and version/flavor/mode, and skips downloading
+when the installed Forever Baked TOC is already current. It stages the new
+package outside AddOns, keeps an old installation in a `QuestieDB-backup-*`
+sibling directory of AddOns, and restores it if the installation swap fails.
+If the release check/download/validation fails, Logres deployment stops before
+replacing Logres, and does not claim freshness. No silent downgrade. Start WoW
+again and check `/logres questiedbprobe`. No in-game downloads, auto-enable,
+forced reload, or third-party code included in Logres. This checks each Logres
+deployment, not each separate game login. The standalone update command is
+`python3 tools/update_questiedb.py "$ADDONS"` (WoW closed).
+
+Same-version TOC checks are version/flavor checks, not full installed-file
+integrity verification. An inaccessible upstream or incompatible future release
+requires investigation, not a bypass. L-030 remains open until runtime evidence.

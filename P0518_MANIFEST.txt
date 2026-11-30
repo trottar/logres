@@ -1,0 +1,24 @@
+P0518 Update QuestieDB on every Logres deployment
+Verified baseline: ff24496695852495dddc3285b50b2b3c4f30d5f7
+Candidate runtime version: 0.0.382-dev
+PREWRITE: 377/377 STATIC PASS
+POSTWRITE: 377/377 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: NO RUNTIME FILES CHANGED
+Commit/push performed: NO
+
+Changed paths:
+docs/DEPENDENCIES.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0518_QUESTIEDB_DEPLOY_UPDATE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0518_QUESTIEDB_DEPLOY_UPDATE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0518_questiedb_deploy_update.py
+tools/deploy_logres.sh
+tools/update_questiedb.py
+P0518_MANIFEST.txt

@@ -27,6 +27,11 @@ if [[ ! -f "$SOURCE/Logres.toc" ]]; then
   exit 1
 fi
 
+# QuestieDB is externally distributed; check the official stable Forever
+# release on every deployment. Close WoW first. A failed check stops this
+# deployment before Logres is replaced (the previous provider is retained).
+python3 "$ROOT/tools/update_questiedb.py" "$ADDONS_DIR"
+
 DESTINATION="$ADDONS_DIR/Logres"
 
 rm -rf "$DESTINATION"
