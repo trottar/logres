@@ -10,7 +10,7 @@ assert 'if questID == 0 then' in source and 'self.cycleZeroRowsSkipped' in sourc
 assert 'elseif questID ~= nil then' in source
 assert source.index('if isSecret(questID) then',source.index('function Progress:ReadCycleQuestIDs')) < source.index('if questID == 0 then',source.index('function Progress:ReadCycleQuestIDs'))
 assert 'return nil, "cycle-quest-invalid"' in source
-x=ET.parse(R/'Logres/Bindings.xml').getroot(); assert x.tag=='Bindings' and len(x)==1
+x=ET.parse(R/'Logres/Bindings.xml').getroot(); assert x.tag=='Bindings' and len(x)==2
 assert x[0].attrib=={'name':'LOGRES_NEXT_FOCUSED_QUEST','category':'ADDONS','header':'LOGRES'}
 assert x[0].text.strip()=='Logres_NextFocusedQuest()'
 assert 'Bindings.xml' not in (R/'Logres/Logres.toc').read_text()

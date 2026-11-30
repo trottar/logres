@@ -67,6 +67,7 @@ function Preview:Build()
     grip:SetSize(WIDTH - 58, 30)
     grip:RegisterForDrag("LeftButton")
     grip:SetScript("OnDragStart", function()
+        if self.CanDrag and not self:CanDrag() then return end
         root:StartMoving()
         self.dragging = true
     end)
@@ -123,12 +124,34 @@ function Preview:Hide()
 end
 
 function Preview:Toggle()
+    if Logres.MinimapLiveActive then return false, "live-map-open" end
     if self.root and self.root:IsShown() then self:Hide(); return true, "closed" end
     if not self:Build() then return false, "shell-unavailable" end
     self.zoom = self.zoom or MIN_ZOOM
     if not self:Render(fixtureModel(self.zoom)) then return false, "fixture-unavailable" end
     self.root:Show()
     return true, "fixture-shown"
+end
+
+-- Shared shell only; the live owner supplies ordinary zoom data and controls.
+function Preview:NewLiveShell()
+    return setmetatable({}, {__index = function(_, key)
+        local method = Preview[key]
+        if type(method) == "function" then return method end
+    end})
+end
+
+function Preview:RenderNative(model)
+    if not self.root or type(model) ~= "table" or model.kind ~= "native" then return false end
+    self.title:SetText("Local map")
+    self.note:SetText("")
+    self.terrain:Hide()
+    local z, n = model.zoom, model.levels
+    local ready = type(z) == "number" and type(n) == "number" and z >= 0 and z < n
+    self.zoomLabel:SetText(ready and ((z + 1) .. "/" .. n) or "?")
+    self.minus:SetEnabled(ready and z > 0)
+    self.plus:SetEnabled(ready and z < n - 1)
+    return true
 end
 
 -- Explicit read-only probe of candidate public APIs. No child, region, anchor,

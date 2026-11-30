@@ -357,7 +357,8 @@ function Logres:CaptureBugIncident()
     incident.snapshot.nativeAccess = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("NativeAccess"):GetDebugStatus()
     end), {"objectiveTrackerReason", "objectiveTrackerPending", "objectiveTrackerManualOpen",
-        "objectiveTrackerSecureGateArmed",
+        "objectiveTrackerSecureGateArmed", "liveMinimapRequested", "liveMinimapLease",
+        "liveMinimapFallback", "liveMinimapReason", "liveMinimapZoomEvent", "liveMinimapClosePending",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
         "refoldFailures", "lastRefoldEvent"})
     incident.snapshot.nameplateLifecycle = pickTraceStatus(ownedTraceStatus(function()

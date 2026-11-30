@@ -7,7 +7,7 @@ read=lambda s:(R/s).read_text(encoding='utf-8')
 A=read('Logres/Quest/ActiveQuest.lua');P=read('Logres/Quest/Progress.lua')
 T=read('Logres/Logres.toc');B=read('Logres/Core/Bootstrap.lua')
 X=ET.parse(R/'Logres/Bindings.xml').getroot()
-assert X.tag=='Bindings' and len(X)==1
+assert X.tag=='Bindings' and len(X)==2
 binding=X[0]
 assert binding.tag=='Binding' and binding.attrib=={'name':'LOGRES_NEXT_FOCUSED_QUEST','header':'LOGRES','category':'ADDONS'}
 assert (binding.text or '').strip()=='Logres_NextFocusedQuest()'

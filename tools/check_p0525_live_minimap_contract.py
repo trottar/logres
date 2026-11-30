@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""P0525 explicit native layout lease with unchanged preview/focus/compass source boundaries."""
+from pathlib import Path
+import shutil, subprocess, xml.etree.ElementTree as ET
+R=Path(__file__).resolve().parents[1]
+read=lambda p:(R/p).read_text()
+n=read('Logres/Immersion/NativeAccess.lua');p=read('Logres/Navigation/MinimapPreview.lua')
+for token in ('function NativeAccess:OpenLiveMinimap()', 'function NativeAccess:ReleaseLiveMinimap(reason)', 'mapFrameSafe(frame)', 'mapUnlocked()', 'frame:GetNumPoints()', 'frame:GetPoint(i)', 'frame:SetScale(lease.scale)', 'frame:SetAlpha(lease.alpha)', 'frame:SetFrameStrata(lease.strata)', 'frame:SetFrameLevel(lease.level)', 'if not result then self.liveMapReason = "restore-failed"; return false end', 'shell.viewport:EnableMouse(false)', 'shell.viewport:EnableMouseWheel(false)', 'Logres.db.meta.minimapPosition = { x = x / w, y = y / h }', 'MINIMAP_UPDATE_ZOOM', 'self:ReleaseLiveMinimap("native-layout-transition")', 'function Logres_ToggleMinimap()', 'self:Restore("navigation", "live-map-open")', 'local prior = self.liveMapPrior', 'frame:SetAlpha(0.75)'):
+    assert token in n, token
+release=n.split('function NativeAccess:ReleaseLiveMinimap(reason)',1)[1].split('function NativeAccess:OpenLiveMinimap()',1)[0]
+assert release.index('frame:SetFrameLevel(lease.level)') < release.index('self.liveMapLease = nil') < release.index('self.liveMapShell.root:Hide()')
+for token in ('SetParent(', 'GetChildren(', 'GetRegions(', 'SetMaskTexture(', 'SetCVar(', 'SetBinding(', 'SetOverrideBinding', 'OnUpdate', 'C_Timer', 'SetAlpha(0)'):
+    assert token not in n, token
+assert 'function Preview:NewLiveShell()' in p and 'function Preview:RenderNative(model)' in p and 'self.terrain:Hide()' in p
+assert 'if Logres.MinimapLiveActive then return false, "live-map-open" end' in p
+x=ET.parse(R/'Logres/Bindings.xml').getroot()
+assert len(x)==2 and x[0].attrib=={'name':'LOGRES_NEXT_FOCUSED_QUEST','category':'ADDONS','header':'LOGRES'} and x[0].text.strip()=='Logres_NextFocusedQuest()'
+assert x[1].attrib=={'name':'LOGRES_TOGGLE_MINIMAP','category':'ADDONS','header':'LOGRES'} and x[1].text.strip()=='Logres_ToggleMinimap()'
+engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
+assert engine
+subprocess.run([engine,str(R/'tools/test_p0525_live_minimap.lua'),str(R)],cwd=R,check=True)
+print('P0525 reversible native map lease and binding contract PASS; Forever UNVERIFIED')

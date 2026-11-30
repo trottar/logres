@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0525 — Live native-backed minimap trial (2026-11-30)
+
+P0524 `2f7ff05b` preview visual/functional PASS scoped; session248 build71139 probe map1426 radius150 zoom0/6 scale0.8000000119 rotation=false tracking23. P0525 NativeAccess explicit whole-cluster trial: shared parchment shell, 75% root/cluster alpha, ordinary layout snapshot, saved position, native zoom and independent binding. No terrain shader, mask, child mutation or NPC overlays; unknown/protected fallback stock. Exact layout restoration, combat deferral. Forever UNVERIFIED; P0520 pending. Evidence `docs/memory/evidence/P0525_LIVE_MINIMAP.md`.
+
 ## P0524 — Parchment minimap preview and capability probe (2026-11-30)
 
 P0523 `503fd207` verified; user reports “Works really nice” scoped settings PASS, individual variants not separately attested. P0524 adds an explicit P-gallery parchment fixture and E capability sample. Existing quest-focus frame art and approved concept crop; 75% opacity, session drag and five fixture zoom steps, close. No live terrain, native writes, binding or saved position change. Native probe only reports ordinary guarded scalar public API results. Visual acceptance and native capability still UNVERIFIED; P0525 gated. P0520 pending; see `docs/memory/evidence/P0524_MINIMAP_PREVIEW.md`.

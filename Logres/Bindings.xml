@@ -2,4 +2,7 @@
   <Binding name="LOGRES_NEXT_FOCUSED_QUEST" category="ADDONS" header="LOGRES">
     Logres_NextFocusedQuest()
   </Binding>
+  <Binding name="LOGRES_TOGGLE_MINIMAP" category="ADDONS" header="LOGRES">
+    Logres_ToggleMinimap()
+  </Binding>
 </Bindings>

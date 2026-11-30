@@ -1,0 +1,30 @@
+P0525 Live native-backed minimap trial
+Verified baseline: 2f7ff05b70d595023939384c67c73a550461f191
+Candidate runtime version: 0.0.388-dev
+PREWRITE: 383/383 STATIC PASS
+POSTWRITE: 383/383 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Bindings.xml
+Logres/Core/Bootstrap.lua
+Logres/Core/Commands.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0525_LIVE_MINIMAP.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/patches/P0525_LIVE_MINIMAP.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0473_focused_quest_cycle_contract.py
+tools/check_p0474_quest_cycle_header_contract.py
+tools/check_p0525_live_minimap_contract.py
+tools/test_p0525_live_minimap.lua
+P0525_MANIFEST.txt

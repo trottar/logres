@@ -115,6 +115,8 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
         end)
         self.events:RegisterEvent("PLAYER_ENTERING_WORLD")
         self.events:RegisterEvent("PLAYER_REGEN_ENABLED")
+        self.events:RegisterEvent("PLAYER_REGEN_DISABLED")
+        self.liveMapZoomEvent = pcall(self.events.RegisterEvent, self.events, "MINIMAP_UPDATE_ZOOM")
         self.events:RegisterEvent("ADDON_LOADED")
         for event in pairs(OBJECTIVE_REFRESH_EVENTS) do
             self.events:RegisterEvent(event)
@@ -133,6 +135,7 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
 
     OnDisable = function(self)
         self.desired = false
+        self.liveMapRequested = false
         if not self:RestoreAll("module-disable") then
             -- Deferred stock restoration is still armed on regen; the
             -- native-access controls remain available through /logres panel.
@@ -463,8 +466,302 @@ function NativeAccess:Fold(key)
     return true
 end
 
+-- P0525: one reversible, explicit native-cluster lease. Keep every native
+-- child, script, mask, blip and control; only the root layout is changed.
+local MAP_POINTS = { TOP=true, BOTTOM=true, LEFT=true, RIGHT=true,
+    CENTER=true, TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true }
+local MAP_STRATA = { BACKGROUND=true, LOW=true, MEDIUM=true, HIGH=true,
+    DIALOG=true, FULLSCREEN=true, FULLSCREEN_DIALOG=true, TOOLTIP=true }
+local function mapOrdinary(v)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok, secret = pcall(issecretvalue, v)
+    return ok and secret == false
+end
+local function mapNumber(v, lo, hi, integer)
+    return mapOrdinary(v) and type(v) == "number" and v == v and v >= lo
+        and v <= hi and (not integer or v == math.floor(v))
+end
+local function mapUnlocked()
+    local ok, locked = pcall(InCombatLockdown)
+    return ok and mapOrdinary(locked) and (locked == false or locked == nil)
+end
+local function mapFrameSafe(frame)
+    local ok, safe = pcall(function()
+        if not mapOrdinary(frame) or not frame then return false end
+        local forbidden, protected = frame:IsForbidden(), frame:IsProtected()
+        return mapOrdinary(forbidden) and mapOrdinary(protected)
+            and forbidden == false and protected == false
+    end)
+    return ok and safe == true
+end
+local function mapZoom()
+    local ok, z, n = pcall(function() return Minimap:GetZoom(), Minimap:GetZoomLevels() end)
+    if ok and mapNumber(n, 1, 64, true) and mapNumber(z, 0, n - 1, true) then return z, n end
+end
+local function captureMapRoot(frame)
+    if not mapUnlocked() or not mapFrameSafe(frame) or not mapFrameSafe(Minimap) then return nil end
+    local ok, snapshot = pcall(function()
+        local parent = frame:GetParent()
+        if not mapOrdinary(parent) or parent ~= UIParent then return nil end
+        local alpha, scale, strata, level = frame:GetAlpha(), frame:GetScale(), frame:GetFrameStrata(), frame:GetFrameLevel()
+        local w, h, count = frame:GetWidth(), frame:GetHeight(), frame:GetNumPoints()
+        local z, n = mapZoom()
+        if not mapNumber(alpha, 0, 1) or not mapNumber(scale, 0.1, 10)
+            or not mapOrdinary(strata) or type(strata) ~= "string" or not MAP_STRATA[strata]
+            or not mapNumber(level, 0, 10000, true) or not mapNumber(w, 1, 2000)
+            or not mapNumber(h, 1, 2000) or not mapNumber(count, 1, 8, true) or z == nil
+            or type(Minimap.SetZoom) ~= "function" then return nil end
+        local points = {}
+        for i = 1, count do
+            local p, rel, rp, x, y = frame:GetPoint(i)
+            if not mapOrdinary(p) or not mapOrdinary(rel) or not mapOrdinary(rp)
+                or type(p) ~= "string" or not MAP_POINTS[p] or type(rp) ~= "string" or not MAP_POINTS[rp]
+                or (rel ~= UIParent and rel ~= nil) or not mapNumber(x, -100000, 100000)
+                or not mapNumber(y, -100000, 100000) then return nil end
+            points[i] = { p, rel, rp, x, y }
+        end
+        return {frame=frame, map=Minimap, alpha=alpha, scale=scale, strata=strata, level=level,
+            width=w, height=h, points=points, zoom=z, levels=n}
+    end)
+    return ok and snapshot or nil
+end
+
+function NativeAccess:BuildLiveMinimap()
+    if self.liveMapShell then return self.liveMapShell end
+    local shell = Logres.MinimapPreview:NewLiveShell()
+    if not shell or not shell:Build() then return nil end
+    local owner = self
+    shell.CanDrag = function() return owner.liveMapLease ~= nil and owner.liveMapRequested == true and mapUnlocked() end
+    shell.Hide = function() owner:RequestLiveMinimap(false, "close-button") end
+    shell.StepZoom = function(_, delta) owner:StepLiveMinimapZoom(delta) end
+    shell.StopDrag = function(s)
+        local moving = s.dragging
+        Logres.MinimapPreview.StopDrag(s)
+        if moving then owner:SaveLiveMinimapPosition() end
+    end
+    shell.root:SetFrameStrata("MEDIUM")
+    -- Stock map receives mouse, wheel, ping and tooltip input. No invisible
+    -- fixture hit region lies above it. The header/footer remain ours.
+    shell.viewport:EnableMouse(false)
+    shell.viewport:EnableMouseWheel(false)
+    self.liveMapShell = shell
+    return shell
+end
+
+function NativeAccess:SaveLiveMinimapPosition()
+    local shell = self.liveMapShell
+    if not shell or not Logres.db or not Logres.db.meta then return end
+    local ok, x, y, w, h = pcall(function()
+        local cx, cy = shell.root:GetCenter()
+        return cx, cy, UIParent:GetWidth(), UIParent:GetHeight()
+    end)
+    if ok and mapNumber(w, 1, 100000) and mapNumber(h, 1, 100000)
+        and mapNumber(x, 0, w) and mapNumber(y, 0, h) then
+        Logres.db.meta.minimapPosition = { x = x / w, y = y / h }
+    end
+end
+
+function NativeAccess:PlaceLiveMinimapShell(shell)
+    local pos = Logres.db and Logres.db.meta and Logres.db.meta.minimapPosition
+    if type(pos) ~= "table" or not mapNumber(pos.x, 0, 1) or not mapNumber(pos.y, 0, 1) then return end
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    local sw, sh = shell.root:GetWidth(), shell.root:GetHeight()
+    if not mapNumber(sw, 1, 100000) or not mapNumber(sh, 1, 100000)
+        or not mapNumber(w, sw, 100000) or not mapNumber(h, sh, 100000) then return end
+    local x = math.max(sw / 2, math.min(w - sw / 2, pos.x * w))
+    local y = math.max(sh / 2, math.min(h - sh / 2, pos.y * h))
+    shell.root:ClearAllPoints()
+    shell.root:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+end
+
+function NativeAccess:RefreshLiveMinimapZoom()
+    if not self.liveMapLease then return end
+    local z, n = mapZoom()
+    self.liveMapShell:RenderNative({kind="native", zoom=z, levels=n})
+end
+
+function NativeAccess:StepLiveMinimapZoom(delta)
+    local lease = self.liveMapLease
+    if not lease or not self.liveMapRequested or not mapUnlocked() or not mapNumber(delta, -100, 100) or delta == 0
+        or not mapFrameSafe(lease.map) or lease.map ~= Minimap then return end
+    local z, n = mapZoom()
+    if z == nil then self:RefreshLiveMinimapZoom(); return end
+    local nextZoom = math.max(0, math.min(n - 1, z + (delta > 0 and 1 or -1)))
+    if nextZoom ~= z then
+        local ok = pcall(lease.map.SetZoom, lease.map, nextZoom)
+        if not ok then self.liveMapReason = "native-zoom-failed" end
+    end
+    self:RefreshLiveMinimapZoom()
+end
+
+function NativeAccess:ReleaseLiveMinimap(reason)
+    local lease = self.liveMapLease
+    if lease then
+        if not mapUnlocked() or not mapFrameSafe(lease.frame) then
+            self.liveMapReason = "restore-deferred"
+            return false
+        end
+        local frame = lease.frame
+        -- Attempt every independent restoration even if another setter fails.
+        -- Retain the lease and shell on failure; never hide a still-anchored map.
+        local result = true
+        local function restore(fn)
+            if not pcall(fn) then result = false end
+        end
+        local anchored = pcall(function()
+            frame:ClearAllPoints()
+            for _, p in ipairs(lease.points) do frame:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+        end)
+        if not anchored then
+            result = false
+            -- If original anchors are rejected, retain the visible host and
+            -- attempt its known safe anchor rather than leave zero points.
+            pcall(function()
+                frame:ClearAllPoints()
+                frame:SetPoint("CENTER", self.liveMapShell.viewport, "CENTER", 0, 0)
+            end)
+        end
+        restore(function() frame:SetScale(lease.scale) end)
+        restore(function() frame:SetAlpha(lease.alpha) end)
+        restore(function() frame:SetFrameStrata(lease.strata) end)
+        restore(function() frame:SetFrameLevel(lease.level) end)
+        if not result then self.liveMapReason = "restore-failed"; return false end
+        -- Native zoom is an intentional user action, not an automatic layout
+        -- mutation; preserve it as stock normally would. Tracking is untouched.
+        self.liveMapLease = nil
+        Logres.MinimapLiveActive = false
+        self.liveMapShell.root:Hide()
+    end
+    if self.liveMapPrior ~= nil then
+        self.manualOpen.navigation = self.liveMapPrior
+        self.liveMapPrior = nil
+    end
+    self.liveMapClosePending = false
+    self.liveMapReason = reason or "closed"
+    return true
+end
+
+function NativeAccess:OpenLiveMinimap()
+    if self.liveMapLease then return true end
+    if not mapUnlocked() then self.liveMapReason = "open-deferred"; return false end
+    if C_GameRules and Enum and Enum.GameRule and Enum.GameRule.MinimapDisabled then
+        local ok, blocked = pcall(C_GameRules.IsGameRuleActive, Enum.GameRule.MinimapDisabled)
+        if not ok or not mapOrdinary(blocked) or blocked ~= false then
+            self.liveMapRequested = false
+            self.liveMapReason = "native-map-rule-unavailable-or-disabled"
+            return false
+        end
+    end
+    if self.liveMapPrior == nil then self.liveMapPrior = self.manualOpen.navigation == true end
+    self.manualOpen.navigation = true
+    -- First restore the existing native-fold snapshot; never force a map that
+    -- was originally hidden by the client to become visible.
+    if not self:Restore("navigation", "live-map-open") then
+        self.liveMapRequested = false; self.liveMapReason = "stock-restore-failed"; return false
+    end
+    local frame = MinimapCluster
+    local lease = captureMapRoot(frame)
+    local function fallback(reason)
+        self.liveMapRequested = false
+        self.liveMapReason = reason
+        -- Keep the restored stock surface available and binding able to close
+        -- the fallback lease. No fixture art is displayed as live geography.
+        return false
+    end
+    if not lease then return fallback("stock-fallback-capability") end
+    local ok, shown = pcall(frame.IsShown, frame)
+    if not ok or not mapOrdinary(shown) or shown ~= true then return fallback("stock-map-not-shown") end
+    local built, shell = pcall(self.BuildLiveMinimap, self)
+    if not built or not shell then return fallback("stock-fallback-shell") end
+    local prepared, scale = pcall(function()
+        self:PlaceLiveMinimapShell(shell)
+        return math.min(shell.viewport:GetWidth() / lease.width, shell.viewport:GetHeight() / lease.height)
+    end)
+    if not prepared or not mapNumber(scale, 0.5, 2) then return fallback("stock-fallback-size") end
+    -- All getters are captured before writes. One owner retains the lease
+    -- until exact restoration succeeds, including on partial setup failure.
+    local prior = self.liveMapPrior
+    self.liveMapLease = lease
+    Logres.MinimapLiveActive = true
+    local applied = pcall(function()
+        Logres.MinimapPreview:Hide()
+        assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels}))
+        shell.root:Show()
+        frame:SetScale(scale)
+        frame:SetAlpha(0.75)
+        frame:SetFrameStrata("MEDIUM")
+        frame:SetFrameLevel(shell.root:GetFrameLevel() + 2)
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", shell.viewport, "CENTER", 0, 0)
+    end)
+    if not applied then
+        self.liveMapRequested = false
+        if self:ReleaseLiveMinimap("setup-rolled-back") then
+            -- Retain stock access on failed styling, not an invisible fold.
+            self.liveMapPrior = prior
+            self.manualOpen.navigation = true
+            self.liveMapReason = "stock-fallback-setup"
+        end
+        return false
+    end
+    self.liveMapReason = "native-layout-requested"
+    return true
+end
+
+function NativeAccess:RequestLiveMinimap(wanted, source)
+    if not self:IsEnabled() or Logres:GetPreference("immersionEnabled") ~= true then
+        return false, "immersion-off-or-disabled"
+    end
+    self.liveMapRequested = wanted == true
+    self.liveMapStockPending = false
+    -- Explicit map requests reconcile only the navigation domain.
+    if self.liveMapRequested then
+        self.liveMapClosePending = false
+        self:OpenLiveMinimap()
+    elseif self.liveMapLease or self.liveMapPrior ~= nil then
+        if not mapUnlocked() then
+            self.liveMapClosePending = true
+            self.liveMapReason = "restore-deferred"
+            return false, self.liveMapReason
+        end
+        self:ReleaseLiveMinimap("closed")
+    end
+    if not self.liveMapRequested and not self.liveMapLease and self.liveMapPrior == nil
+        and self.snapshots.navigation and not mapUnlocked() then
+        self.liveMapReason = "open-cancelled"
+        return true, self.liveMapReason
+    end
+    local reconciled
+    if self.manualOpen.navigation then reconciled = self:Restore("navigation", "manual-open")
+    else reconciled = self:Fold("navigation") end
+    if not reconciled and not self.liveMapRequested and not self.liveMapLease and self.liveMapPrior == nil then
+        self.liveMapReason = "stock-fold-deferred-or-failed"
+        return false, self.liveMapReason
+    end
+    local reason = self.liveMapReason or "not-attempted"
+    if Logres.TraceEvent then Logres:TraceEvent("navigation", "live-minimap", {reason=reason, result=self.liveMapLease ~= nil}) end
+    return (wanted == true and self.liveMapRequested and self.liveMapLease ~= nil)
+        or (wanted ~= true and self.liveMapLease == nil and self.liveMapPrior == nil), reason
+end
+
+function NativeAccess:ToggleLiveMinimap(source)
+    -- Pending open can be cancelled; a failed style attempt has a distinct
+    -- stock access lease that the same explicit toggle can close.
+    local open = self.liveMapRequested == true or self.liveMapLease ~= nil or self.liveMapPrior ~= nil
+    return self:RequestLiveMinimap(not open, source)
+end
+
+BINDING_NAME_LOGRES_TOGGLE_MINIMAP = "Toggle Logres Minimap"
+function Logres_ToggleMinimap()
+    local owner = Logres:GetModule("NativeAccess")
+    if owner and owner:IsEnabled() then
+        local _, reason = owner:ToggleLiveMinimap("binding")
+        print("Logres minimap: " .. reason)
+    end
+end
+
 function NativeAccess:RestoreAll(reason)
-    local result = true
+    local result = self:ReleaseLiveMinimap(reason)
     for _, key in ipairs(DOMAIN_ORDER) do
         if not self:Restore(key, reason) then
             result = false
@@ -480,8 +777,18 @@ function NativeAccess:Reconcile(reason)
     -- The panel routes to the original Toggle handler and retains fallback.
     self.dock:Hide()
     if not self.desired then
+        self.liveMapRequested = false
+        self.liveMapStockPending = false
         self:RestoreAll("immersion-off")
         return
+    end
+    if self.liveMapRequested then
+        self:OpenLiveMinimap()
+    elseif self.liveMapLease or self.liveMapClosePending then
+        if self:ReleaseLiveMinimap("closed") and self.liveMapStockPending then
+            self.manualOpen.navigation = true
+            self.liveMapStockPending = false
+        end
     end
     for _, key in ipairs(DOMAIN_ORDER) do
         if self.manualOpen[key] then
@@ -493,6 +800,25 @@ function NativeAccess:Reconcile(reason)
 end
 
 function NativeAccess:Toggle(key)
+    if key == "minimap" then return self:ToggleLiveMinimap("command") end
+    if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
+        self.liveMapRequested = false
+        if not mapUnlocked() then
+            self.liveMapClosePending = true
+            self.liveMapStockPending = key == "navigation"
+            self.liveMapReason = "restore-deferred"
+            return false, self.liveMapReason
+        end
+        if not self:ReleaseLiveMinimap("native-access-requested") then
+            self.liveMapStockPending = key == "navigation"
+            return false, self.liveMapReason
+        end
+        if key == "navigation" then
+            self.manualOpen.navigation = true
+            local ok = self:Restore("navigation", "manual-open")
+            return ok, ok and "stock-map" or "deferred-combat"
+        end
+    end
     if key == "all" then
         local everythingOpen = true
         for _, domain in ipairs(DOMAIN_ORDER) do
@@ -516,6 +842,16 @@ function NativeAccess:Toggle(key)
 end
 
 function NativeAccess:OnNativeEvent(event, arg)
+    if event == "MINIMAP_UPDATE_ZOOM" then self:RefreshLiveMinimapZoom(); return end
+    if event == "PLAYER_REGEN_DISABLED" then
+        if self.liveMapShell then pcall(self.liveMapShell.StopDrag, self.liveMapShell) end
+        return
+    end
+    if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and self.liveMapLease then
+        self.liveMapRequested = false
+        self:ReleaseLiveMinimap("native-layout-transition")
+        if event == "EDIT_MODE_LAYOUTS_UPDATED" then self:Reconcile(event) end
+    end
     if OBJECTIVE_REFRESH_EVENTS[event] then
         self:Refold("objectives", event)
         return
@@ -562,6 +898,12 @@ function NativeAccess:GetDebugStatus()
     end
     return {
         moduleEnabled = self:IsEnabled(),
+        liveMinimapRequested = self.liveMapRequested == true,
+        liveMinimapLease = self.liveMapLease ~= nil,
+        liveMinimapFallback = self.liveMapPrior ~= nil and not self.liveMapLease,
+        liveMinimapReason = self.liveMapReason or "not-attempted",
+        liveMinimapZoomEvent = self.liveMapZoomEvent == true,
+        liveMinimapClosePending = self.liveMapClosePending == true,
         objectiveTrackerSecureGateArmed = self.objectiveSecureGateArmed == true,
         objectiveTrackerReason = self.lastReasons.objectives or "not-attempted",
         objectiveTrackerPending = self.pendingRefolds.objectives == true,
