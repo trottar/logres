@@ -1,0 +1,13 @@
+P0521 record navigation architecture and capability audit
+Verified baseline: 688cc72c99c0ef5e85a7f8fdea33b0c4c0c57759
+Candidate runtime version: 0.0.384-dev
+PREWRITE: 379/379 STATIC PASS
+POSTWRITE: 379/379 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: NO RUNTIME FILES CHANGED
+Commit/push performed: NO
+
+Changed paths:
+docs/design/navigation/P0521_NAVIGATION_ARCHITECTURE_AUDIT.md
+docs/memory/CURRENT.md
+P0521_MANIFEST.txt

@@ -35,8 +35,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Verified State
 
-- P0440 `bec4038` #11161 target12/secondary17/combat29/targeting4; zero errors. P0439 deferred, P0437 visual PASS; attachment unproven.
-
+- P0440 `bec4038` #11161 target12/secondary17/combat29/targeting4.
 - P0422 FAIL; P0423 PASS.
 
 - P0420 `bd55e34` H.2; P0421 V6 translated 15 owned regions.
@@ -80,6 +79,7 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
+- docs/design/navigation/P0521_NAVIGATION_ARCHITECTURE_AUDIT.md
 - docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
 - docs/memory/evidence/P0519_STOCK_PLAYER_DEBUFF_STYLE.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md
