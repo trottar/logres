@@ -111,7 +111,8 @@ end
 local function readAddonValue(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, ...)
-    return ok and ordinary(value) or nil
+    if not ok then return nil end
+    return ordinary(value) -- false is an actual load-state result
 end
 
 local function addonFacts(probe)

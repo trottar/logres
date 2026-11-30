@@ -1,3 +1,22 @@
+## P0517 — L-030 major QuestieDB provider failure (2026-11-29)
+
+P0516 main `7c40b963` tree `ced6bc65` verified. Forever build 71139,
+0.0.381-dev #26723/#26931/#27116 provider unavailable before map/NPC
+indexing; Lakeshire quest givers absent. Latest manual probe remains
+historical v1.0.6; actual installed/load failure unclassified. Upstream
+v1.1.7 (Nov 28) supports contracts 1–5. P0517 captures provider health at
+startup/zone transitions, makes at most one enabled/loadable OOC load
+attempt, handles exact ADDON_LOADED, warns once per problem, and preserves
+all eligibility and native fallback. Updates use ordinary addon manager,
+not a custom launcher. L-030 OPEN / MAJOR; client UNVERIFIED.
+Evidence: `docs/memory/evidence/P0517_QUESTIEDB_PROVIDER_HEALTH.md`.
+
+Initial full audit: 322/376; 54 historical failures from exceeding the
+CURRENT/HANDOFF byte budgets. Condensed redundant archived reference
+pointers (evidence files unchanged) and retained the exact P0486 heading.
+No historical checker weakened. Corrected exact-byte full sweep required;
+release receipt binds final suite, payload, and rollback checks.
+
 ## P0516 — L-062 trainer profession sidebar fit (2026-11-29)
 
 Verified P0515 main `3b6b2546` tree `804b2c61`. Forever session221

@@ -86,3 +86,18 @@ The **optional** QuestieDB v1.0.6 v4 contract adds historical `NpcDB.npcFlags` a
 ## P0236 discovery coverage (2026-10-17)
 
 QuestieDB remains optional. When loaded `RequireContract(4)` and the provider NPC flag enum are available, Logres prepares historical possible service-site positions for every supported named service role, independent of minimap tracking toggles. This never proves a living NPC or currently offered quest; unsupported herbalism/mining blips are not inferred. Initial test covers all supported roles with a finite 32-glyph compass pool inside 50 yards; category user filters are future work after visual verification.
+
+## P0517 — current provider update and startup policy (2026-11-29)
+
+Use a normal addon manager (e.g. CurseForge) for QuestieDB updates before
+launch; verify the game flavor is Forever. No Logres downloader or launcher.
+Latest stable upstream verified at v1.1.7, released 2026-11-28; see
+[official release](https://github.com/Questie/QuestieDB/releases/tag/v1.1.7).
+The historical v1.0.13 commands above are retained as historical install
+examples, not the current update target. For v1.1.7, the official Forever
+asset SHA-256 is `516ae36419d5ac7c9876b8775233babd11a7039e984b711d3afacaddad04e171`.
+Source advertises contract 1–5, actual loaded compatibility UNVERIFIED.
+Login-time health checks and one guarded native load attempt are distinct
+from updates. Logres does not enable disabled addons or bypass loadability.
+On failed health, native quest sources remain and the user receives a
+deduplicated warning; `/logres questiedbprobe` and bug capture report health.

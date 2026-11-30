@@ -2151,6 +2151,16 @@ function Logres:RunQuestieDBLocationProbe()
         nearby:StartIndex("panel-map-diagnostic")
         local snapshot = nearby:GetDebugStatus()
         emit(string.format(
+            "Logres questiedbhealth: health=%s registered=%s enabled=%s loaded=%s loading=%s loadable=%s version=%s flavor=%s mode=%s lib=%s npc=%s quest=%s contract=%s range=%s-%s loadAttempt=%s loadResult=%s reason=%s",
+            tostring(snapshot.providerHealth), tostring(snapshot.providerRegistered), tostring(snapshot.providerEnabled),
+            tostring(snapshot.providerLoaded), tostring(snapshot.providerLoading), tostring(snapshot.providerLoadable),
+            tostring(snapshot.providerVersion or "-"), tostring(snapshot.providerFlavor or "-"), tostring(snapshot.providerMode or "-"),
+            tostring(snapshot.providerLibrary), tostring(snapshot.providerNpc), tostring(snapshot.providerQuest),
+            tostring(snapshot.providerContract), tostring(snapshot.providerMinContract or "-"), tostring(snapshot.providerContractVersion or "-"),
+            tostring(snapshot.providerLoadAttempted), tostring(snapshot.providerLoadResult or "-"),
+            tostring(snapshot.providerLoadReason or snapshot.providerInfoReason or snapshot.providerContractReason or "-")
+        ))
+        emit(string.format(
             "Logres questiedbnearby: index=%s map=%s area=%s scanned=%s ids=%s zoneNPCs=%s questNPCs=%s spawns=%s nearby=%s radius=%s truncated=%s coverage=%s",
             tostring(snapshot.state), tostring(snapshot.map or "-"),
             tostring(snapshot.area or "-"), tostring(snapshot.scanned),

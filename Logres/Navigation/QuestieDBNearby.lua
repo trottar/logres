@@ -535,7 +535,128 @@ function Nearby:Unavailable(reason)
     self.mapID = nil
     self.areaID = nil
     self.areaMapping = nil
+    self.scanned, self.idCount, self.zoneNPCs, self.questNPCs, self.nearbyCount = 0, 0, 0, 0, 0
     self.state = reason
+end
+
+-- P0517: provider health is independent of map and eligibility. Use ordinary
+-- values only, including both IsAddOnLoaded results (loading is not loaded).
+local function providerHealth()
+    local addon = _G.C_AddOns
+    local health = {registered = "unknown", loaded = "unknown", loading = "unknown",
+        loadable = "unknown", enabled = "unknown", contract = "unknown"}
+    if addon and type(addon.GetAddOnInfo) == "function" then
+        local ok, name, _, _, loadable, reason = pcall(addon.GetAddOnInfo, "QuestieDB")
+        if ok then
+            name = ordinary(name, "string")
+            health.registered = name == "QuestieDB" and "yes" or "unknown"
+            loadable = ordinary(loadable, "boolean")
+            health.loadable = loadable == true and "yes" or loadable == false and "no" or "unknown"
+            health.infoReason = ordinary(reason, "string")
+        end
+    end
+    if addon and type(addon.IsAddOnLoaded) == "function" then
+        local ok, loading, loaded = pcall(addon.IsAddOnLoaded, "QuestieDB")
+        if ok then
+            loading, loaded = ordinary(loading, "boolean"), ordinary(loaded, "boolean")
+            health.loading = loaded == true and "no" or (loading == true and loaded == false) and "yes"
+                or loading == false and "no" or "unknown"
+            health.loaded = loaded == true and "yes" or loaded == false and "no" or "unknown"
+        end
+    end
+    local character = ordinary(read(_G.UnitName, "player"), "string")
+    if addon and character and health.registered == "yes" then
+        local enabled = number(read(addon.GetAddOnEnableState, "QuestieDB", character))
+        health.enabled = enabled == 0 and "no" or (enabled == 1 or enabled == 2) and "yes" or "unknown"
+    end
+    local metadata = addon and addon.GetAddOnMetadata or _G.GetAddOnMetadata
+    health.version = ordinary(read(metadata, "QuestieDB", "Version"), "string")
+    health.flavor = ordinary(read(metadata, "QuestieDB", "X-Flavor"), "string")
+    health.mode = ordinary(read(metadata, "QuestieDB", "X-Mode"), "string")
+    local lib = ordinary(_G.LibQuestieDB, "table")
+    local npc = ordinary(_G.NpcDB, "table")
+    health.library = lib and "present" or "unavailable"
+    health.npc = npc and "present" or "unavailable"
+    health.quest = ordinary(_G.QuestDB, "table") and "present" or "unavailable"
+    if lib then
+        health.contractVersion = number(lib.contractVersion)
+        health.minContract = number(lib.minSupportedContract)
+        if type(lib.RequireContract) == "function" then
+            local ok, accepted, why = pcall(lib.RequireContract, 1)
+            if ok then
+                accepted = ordinary(accepted, "boolean")
+                health.contract = accepted == true and "accepted" or accepted == false and "rejected" or "unknown"
+                health.contractReason = ordinary(why, "string")
+            else
+                health.contract = "call-failed"
+            end
+        else
+            health.contract = "missing-check"
+        end
+    end
+    if health.library == "present" and health.npc == "present" and health.contract == "accepted" then
+        health.reason = health.quest == "present" and "compatible" or "quest-reader-unavailable"
+    elseif health.enabled == "no" then health.reason = "disabled"
+    elseif health.registered ~= "yes" then health.reason = "registration-unverified"
+    elseif health.loading == "yes" and health.loaded == "no" then health.reason = "loading"
+    elseif health.loaded == "no" then health.reason = "not-loaded"
+    elseif health.library ~= "present" then health.reason = "library-unavailable"
+    elseif health.npc ~= "present" then health.reason = "npc-library-unavailable"
+    else health.reason = "contract-" .. health.contract end
+    return health
+end
+
+function Nearby:CaptureProviderHealth(reason)
+    local health = providerHealth()
+    self.providerHealth = health
+    if self.providerLastReason ~= health.reason or self.providerLastVersion ~= health.version then
+        self.providerLastReason, self.providerLastVersion = health.reason, health.version
+        if type(Logres.TraceEvent) == "function" then
+            Logres:TraceEvent("navigation", "questiedb-health", {
+                reason = reason, result = health.reason, source = health.version})
+        end
+    end
+    return health
+end
+
+-- Only once per UI session, at startup, for a positively enabled and loadable
+-- registered addon. Never enable a disabled addon or bypass a load restriction.
+function Nearby:TryProviderLoad()
+    if self.providerStartupChecked then return end
+    self.providerStartupChecked = true
+    local health = self:CaptureProviderHealth("startup")
+    if health.reason == "compatible" then return end
+    local addon = _G.C_AddOns
+    if not addon or type(addon.LoadAddOn) ~= "function" or health.registered ~= "yes"
+        or health.enabled ~= "yes" or health.loadable ~= "yes"
+        or health.loading ~= "no" or health.loaded ~= "no" then return end
+    if type(_G.InCombatLockdown) ~= "function" or readBoolean(_G.InCombatLockdown) ~= false then return end
+    self.providerLoadAttempted = true
+    self.providerLoadInProgress = true
+    local ok, loaded, reason = pcall(addon.LoadAddOn, "QuestieDB")
+    self.providerLoadInProgress = false
+    if ok then
+        loaded = ordinary(loaded, "boolean")
+        self.providerLoadResult = loaded == true and "loaded" or "refused-or-unknown"
+        self.providerLoadReason = ordinary(reason, "string")
+    else self.providerLoadResult = "call-failed" end
+    self:CaptureProviderHealth("startup-load-result")
+end
+
+function Nearby:WarnProviderUnavailable()
+    local health = self.providerHealth
+    if not health then return end
+    local problem
+    if health.reason ~= "compatible" then problem = health.reason
+    elseif self.state == "provider-unavailable-or-incompatible" or self.state == "forever-flavor-unverified" or self.state == "npc-reader-unavailable"
+        or self.state == "provider-map-table-unavailable" or self.state == "npc-id-list-unavailable" then
+        problem = self.state
+    end
+    if not problem then self.providerWarning = nil; return end
+    if self.providerWarning == problem then return end
+    self.providerWarning = problem
+    print("|cffc9aa71Logres|r: Quest discovery limited (" .. problem
+        .. "). Check QuestieDB in AddOns; /logres questiedbprobe.")
 end
 
 function Nearby:StartIndex(reason)
@@ -545,6 +666,7 @@ function Nearby:StartIndex(reason)
     self.mapTrace = nil
     self.mappingEntries = 0
     self.resolutionFailure = nil
+    self:CaptureProviderHealth(reason)
     local lib = ordinary(_G.LibQuestieDB, "table")
     local npc = ordinary(_G.NpcDB, "table")
     if not lib or not npc or type(lib.RequireContract) ~= "function"
@@ -615,7 +737,7 @@ function Nearby:StartIndex(reason)
         end
     end
     local ids = ordinary(read(npc.GetAllIds), "table")
-    if not ids then self.state = "npc-id-list-unavailable"; return end
+    if not ids then self:Unavailable("npc-id-list-unavailable"); return end
     self.npc = npc
     self.ids = ids -- provider-owned read-only list; never modify.
     self.idCount = #ids
@@ -763,6 +885,7 @@ end
 function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
     self.serviceNearby = 0
     self.serviceNearbyKinds = 0
+    self.nearbyCount = 0
     self.questEligibilityChecksThisRefresh = 0
     self.questEligibilityQualifiedNPCs = 0
     self.questEligibilityRejectedNPCs = 0
@@ -947,7 +1070,20 @@ function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
 end
 
 function Nearby:GetDebugStatus()
+    local health = self.providerHealth or {}
     return {
+        providerHealth = health.reason or "not-sampled",
+        providerRegistered = health.registered, providerLoaded = health.loaded,
+        providerLoading = health.loading, providerEnabled = health.enabled,
+        providerLoadable = health.loadable, providerInfoReason = health.infoReason,
+        providerVersion = health.version, providerFlavor = health.flavor, providerMode = health.mode,
+        providerLibrary = health.library, providerNpc = health.npc, providerQuest = health.quest,
+        providerContract = health.contract, providerContractReason = health.contractReason,
+        providerContractVersion = health.contractVersion, providerMinContract = health.minContract,
+        providerLoadAttempted = self.providerLoadAttempted == true,
+        providerLoadResult = self.providerLoadResult, providerLoadReason = self.providerLoadReason,
+        providerWarning = self.providerWarning,
+
         state = self.state, map = self.mapID, area = self.areaID,
         requestedMap = self.requestedMap, mapTrace = self.mapTrace,
         mappingEntries = self.mappingEntries,
@@ -1004,6 +1140,7 @@ function Nearby:OnInitialize()
     self.serviceEnabled = false
     self.serviceNearby = 0
     self.frame = CreateFrame("Frame")
+    self.frame:RegisterEvent("ADDON_LOADED")
     self.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
     self.frame:RegisterEvent("PLAYER_MAP_CHANGED")
     self.frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
@@ -1015,7 +1152,16 @@ function Nearby:OnInitialize()
         "CALENDAR_UPDATE_EVENT_LIST"}) do
         self.frame:RegisterEvent(event)
     end
-    self.frame:SetScript("OnEvent", function(_, event)
+    self.frame:SetScript("OnEvent", function(_, event, addonName)
+        if event == "ADDON_LOADED" then
+            if ordinary(addonName, "string") == "QuestieDB" and self.moduleEnabled
+                and not self.providerLoadInProgress then
+                self:InvalidateEligibility(event)
+                self:StartIndex(event)
+                if self.providerWorldEntered then self:WarnProviderUnavailable() end
+            end
+            return
+        end
         if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
             self:ObserveNativeAvailableQuests(event)
             return
@@ -1024,12 +1170,15 @@ function Nearby:OnInitialize()
         if self.moduleEnabled and (event == "PLAYER_ENTERING_WORLD"
             or event == "PLAYER_MAP_CHANGED" or event == "ZONE_CHANGED_NEW_AREA") then
             self:StartIndex(event)
+            if event == "PLAYER_ENTERING_WORLD" then self.providerWorldEntered = true end
+            if self.providerWorldEntered then self:WarnProviderUnavailable() end
         end
     end)
 end
 
 function Nearby:OnEnable()
     self.moduleEnabled = true
+    self:TryProviderLoad()
     self:StartIndex("enable")
 end
 

@@ -504,7 +504,12 @@ function Logres:CaptureBugIncident()
         "eligibilityLastQuestID", "eligibilityLastNPCID", "eligibilityLastInvalidation",
         "eligibilityClosestRejectedNPCID", "eligibilityClosestRejectedQuestID",
         "eligibilityClosestRejectedReason", "eligibilityFirstQualifiedNPCID",
-        "eligibilityFirstQualifiedQuestID"})
+        "eligibilityFirstQualifiedQuestID", "lastTrigger", "requestedMap", "mappingEntries",
+        "resolutionFailure", "providerHealth", "providerRegistered", "providerLoaded", "providerLoading",
+        "providerEnabled", "providerLoadable", "providerInfoReason", "providerVersion", "providerFlavor",
+        "providerMode", "providerLibrary", "providerNpc", "providerQuest", "providerContract",
+        "providerContractReason", "providerContractVersion", "providerMinContract",
+        "providerLoadAttempted", "providerLoadResult", "providerLoadReason", "providerWarning"})
     incident.snapshot.questPresentation = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("QuestDialogue"):GetDebugStatus()
     end), {"rootShown", "presentationShown", "lastPresentationReason",

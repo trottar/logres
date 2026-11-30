@@ -1,0 +1,29 @@
+P0517 QuestieDB provider startup health and guarded recovery
+Verified baseline: 7c40b9633689f25da1455529b3be9ec3df5ed78e
+Candidate runtime version: 0.0.382-dev
+PREWRITE: 376/376 STATIC PASS
+POSTWRITE: 376/376 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Commands.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/QuestieDBLocationProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/DEPENDENCIES.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0517_QUESTIEDB_PROVIDER_HEALTH.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0517_QUESTIEDB_PROVIDER_HEALTH.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0517_questiedb_health_contract.py
+tools/test_p0517_questiedb_health.lua
+P0517_MANIFEST.txt

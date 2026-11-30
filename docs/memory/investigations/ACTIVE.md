@@ -13,6 +13,20 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0517 — L-030 major QuestieDB provider failure (2026-11-29)
+
+P0516 main `7c40b963` tree `ced6bc65` verified. Forever build 71139,
+0.0.381-dev #26723/#26931/#27116 provider unavailable before map/NPC
+indexing; Lakeshire quest givers absent. Latest manual probe remains
+historical v1.0.6; actual installed/load failure unclassified. Upstream
+v1.1.7 (Nov 28) supports contracts 1–5. P0517 captures provider health at
+startup/zone transitions, makes at most one enabled/loadable OOC load
+attempt, handles exact ADDON_LOADED, warns once per problem, and preserves
+all eligibility and native fallback. Updates use ordinary addon manager,
+not a custom launcher. L-030 OPEN / MAJOR; client UNVERIFIED.
+Evidence: `docs/memory/evidence/P0517_QUESTIEDB_PROVIDER_HEALTH.md`.
+
+
 ## P0510 — L-030 generalized holiday eligibility (2026-11-22)
 
 P0509 `b7552e8` verified. User rejected Lunar-only patch as insufficient.

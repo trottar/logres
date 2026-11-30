@@ -17,7 +17,7 @@ P0491 P0492 P0493 P0494; P0499 L-055 scoped PASS, monitor.
 P0500 backlog; P0502 camera PASS; P0504 L-002/030 trial.
 P0505 flight visual PASS; P0506 L-030 exceptions PARTIAL.
 P0510/11 PENDING; P0512 PARTIAL; P0513 PASS; P0514 q579 intermittent; P0515 L-041; P0516 L-062.
-L-056 BLOCKED.
+P0517 provider health; L-030 MAJOR. L-056 BLOCKED.
 **P0488** L-054 P0497 layout PASS; L-057 cast-above PASS scoped. L-030 q37 PASS.
 **P0485** FAIL retained.
 **P0484** FAIL; **P0483** turn PARTIAL; **P0482** est2/3/native3/4.
@@ -67,6 +67,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
+P0517 L-030 MAJOR: confirm provider load and Lakeshire markers.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
 P0497 PASS; P0501 L-002 OPEN.
@@ -79,6 +80,7 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
+- docs/memory/evidence/P0517_QUESTIEDB_PROVIDER_HEALTH.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md
 - docs/memory/evidence/P0497_AURA_ANCHOR_WORLD_CAST_PLACEMENT.md
 - docs/memory/evidence/P0496_NATIVE_BUFF_AND_WORLD_CAST.md
@@ -131,11 +133,6 @@ Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret re
 - docs/memory/evidence/P0410_CHAT_STAGING_AUDIT.md
 - docs/memory/evidence/P0412_CHAT_AUTHOR_PREFLIGHT.md
 - docs/memory/evidence/P0413_GUILD_REGISTRAR.md
-- docs/memory/evidence/P0396_MERCHANT_PAGE_CHEVRONS.md
-- docs/memory/evidence/P0395_MERCHANT_TAB_LABELS.md
-- docs/memory/evidence/P0394_MERCHANT_GOODBYE.md
-- docs/memory/evidence/P0393_TRAINER_STYLE_MERCHANT.md
-- docs/memory/evidence/P0392_MERCHANT_CATALOGUE.md
 - `docs/memory/PRE_HANDOFF_AUDIT.md`
 - `docs/memory/evidence/P0380_INTEGRATED_GAMEPLAY_REPAIR.md`
 - `docs/memory/evidence/P0379_COMPLETION_INPUT_PROVENANCE.md`
