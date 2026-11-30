@@ -1,3 +1,7 @@
+## P0527 — Larger live minimap viewport (2026-11-30)
+
+P0526 `b14317be` ring absence scoped user PASS (#29670); L-063 restoration still OPEN. L-064 small terrain: P0527 live-only square 328x328 viewport, 360x417 shell; complete native cluster uniformly fitted with guarded screen bounds. Accepted fixture and art unchanged; preserve ring lease, native controls, mask, zoom, input and restoration. No native child edits. Client UNVERIFIED; evidence `docs/memory/evidence/P0527_LIVE_MINIMAP_FIT.md`.
+
 ## P0526 — Fixed native minimap ring removal (2026-11-30)
 
 P0525 `fe03015c` scoped functional PASS / visual PARTIAL; Forever session249 #29591, user clarifies redundant Blizzard frame only. P0526 L-063 leases the named fixed-ring decorative texture and restores it with native layout; preserve live terrain, circular mask, stock controls, compass, zoom, saved position, binding, combat deferral. Unknown/rotating atlas remains native. Terrain recoloring and NPC overlay deferred. Client UNVERIFIED; P0520 pending. Evidence `docs/memory/evidence/P0526_MINIMAP_RING_REMOVAL.md`.

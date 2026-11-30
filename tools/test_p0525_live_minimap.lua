@@ -99,6 +99,15 @@ assert(preview:Toggle());local fixtureRoot=preview.root
 assert(native:ToggleLiveMinimap("fixture"))
 local s=native.liveMapShell
 assert(s.root~=fixtureRoot and not fixtureRoot.shown and s.root.shown and s.root.alpha==0.75)
+assert(fixtureRoot.width==360 and fixtureRoot.height==310)
+assert(preview.viewport.width==328 and preview.viewport.height==221)
+assert(s.root.width==360 and s.root.height==417 and s.viewport.width==328 and s.viewport.height==328)
+assert(cluster.scale==328/256 and cluster.scale>221/256)
+assert(cluster.scale*cluster.width<=s.viewport.width and cluster.scale*cluster.height<=s.viewport.height)
+assert(s.root.point[4]==290 and s.root.point[5]==460)
+local debug=native:GetDebugStatus()
+assert(debug.liveMinimapFitScale==328/256 and debug.liveMinimapViewWidth==328 and debug.liveMinimapViewHeight==328)
+assert(debug.liveMinimapClusterWidth==256 and debug.liveMinimapClusterHeight==256)
 assert(cluster.shown and cluster.point[2]==s.viewport and cluster.alpha==0.75)
 assert(not s.terrain.shown and not s.viewport.mouse and not s.viewport.wheel and s.title.text=="Local map")
 assert(s.zoomLabel.text=="1/6" and not s.minus.enabled and s.plus.enabled)
@@ -193,3 +202,30 @@ ringOpen();assert(native:Toggle("navigation"));assert(ring.shown and cluster.sho
 assert(native:Toggle("navigation"));ringOpen();immersion=false;native:Reconcile("preference")
 assert(ring.shown and cluster.shown and not s.root.shown);stockLayout()
 print("P0526 fixed-ring-only lease, preserved controls, rotation withdrawal, secret and unknown fallback, rollback and OFF PASS")
+
+-- P0527: use only whole-cluster scaling with larger addon-owned live geometry.
+immersion=true;native:Reconcile("preference")
+-- Original P0526 fixture ended with stock visible; fold before trials.
+if native.manualOpen.navigation then native:Toggle("navigation") end
+Logres.db.meta.minimapPosition={x=0.99,y=0.99}
+cluster:SetSize(300,240)
+ringOpen()
+assert(cluster.scale==328/300 and cluster.scale*cluster.height<=328)
+assert(s.root.point[4]==820 and s.root.point[5]==800-417/2)
+assert(native:ToggleLiveMinimap("binding"));stockLayout();assert(ring.shown)
+cluster:SetSize(256,256)
+local function rejectedSize()
+    assert(not native:ToggleLiveMinimap("binding"))
+    assert(native.liveMapReason=="stock-fallback-size" and not native.liveMapLease)
+    assert(cluster.shown and not s.root.shown and ring.shown);stockLayout()
+    assert(native:ToggleLiveMinimap("binding"))
+end
+UIParent:SetSize(1000,400);rejectedSize();UIParent:SetSize(1000,800)
+local getWidth=s.viewport.GetWidth;s.viewport.GetWidth=function() return secret end
+rejectedSize();s.viewport.GetWidth=getWidth
+local getHeight=UIParent.GetHeight;UIParent.GetHeight=function() return secret end
+rejectedSize();UIParent.GetHeight=getHeight
+cluster:SetSize(100,100);rejectedSize();cluster:SetSize(256,256)
+ringOpen();assert(cluster.scale==328/256);assert(native:ToggleLiveMinimap("binding"));stockLayout()
+assert(ring.shown and not native.liveMapLease and not s.root.shown)
+print("P0527 larger live-only viewport, guarded uniform fit, saved clamp, small/secret screen and scale fallback PASS")

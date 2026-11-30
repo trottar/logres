@@ -1,0 +1,27 @@
+P0527 Larger live minimap viewport
+Verified baseline: b14317be4dac15645c820177b0d03bc257c5f065
+Candidate runtime version: 0.0.390-dev
+PREWRITE: 385/385 STATIC PASS
+POSTWRITE: 385/385 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0527_LIVE_MINIMAP_FIT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0527_LIVE_MINIMAP_FIT.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0527_minimap_fit_contract.py
+tools/test_p0525_live_minimap.lua
+P0527_MANIFEST.txt

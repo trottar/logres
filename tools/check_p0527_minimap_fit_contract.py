@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Live-only viewport geometry, uniform native root fit, no child mutation."""
+from pathlib import Path
+import shutil, subprocess
+R=Path(__file__).resolve().parents[1]
+read=lambda p:(R/p).read_text()
+n=read('Logres/Immersion/NativeAccess.lua');p=read('Logres/Navigation/MinimapPreview.lua')
+for token in ('local WIDTH, HEIGHT = 360, 310','local VIEW_WIDTH, FIXTURE_VIEW_HEIGHT = 328, 221','local LIVE_VIEW_HEIGHT = VIEW_WIDTH','self.liveGeometry and LIVE_VIEW_HEIGHT or FIXTURE_VIEW_HEIGHT','root:SetSize(WIDTH, height)','}, WIDTH, height)','viewport:SetSize(VIEW_WIDTH, viewHeight)','setmetatable({liveGeometry = true}', 'theme.assets.panel'):
+    assert token in p,token
+opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function NativeAccess:RequestLiveMinimap',1)[0]
+for token in ('if not self:PlaceLiveMinimapShell(shell) then return nil end','mapNumber(width, 1, 2000)','mapNumber(height, 1, 2000)','math.min(width / lease.width, height / lease.height)','mapNumber(scale, 0.5, 2)','lease.fitScale, lease.viewWidth, lease.viewHeight = scale, vw, vh','frame:SetScale(scale)'):
+    assert token in opening,token
+assert opening.index('mapNumber(scale, 0.5, 2)') < opening.index('self.liveMapLease = lease') < opening.index('frame:SetScale(scale)')
+assert 'mapNumber(w, sw, 100000)' in n and 'mapNumber(h, sh, 100000)' in n
+for token in ('SetMaskTexture(', 'SetParent(', 'GetChildren(', 'GetRegions(', 'Minimap:SetSize(', 'Minimap:SetScale(', 'MinimapContainer:SetSize(', 'MinimapBackdrop:Hide()', 'OnUpdate', 'C_Timer'):
+    assert token not in n,token
+for key in ('FitScale','ViewWidth','ViewHeight','ClusterWidth','ClusterHeight'):
+    assert 'liveMinimap'+key in n and 'liveMinimap'+key in read('Logres/Dev/Panel.lua')
+engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
+assert engine
+subprocess.run([engine,str(R/'tools/test_p0525_live_minimap.lua'),str(R)],cwd=R,check=True)
+print('P0527 live geometry and native lease contract PASS; Forever UNVERIFIED')

@@ -5,6 +5,8 @@ local _, Logres = ...
 local Preview = {}
 Logres.MinimapPreview = Preview
 local WIDTH, HEIGHT = 360, 310
+local VIEW_WIDTH, FIXTURE_VIEW_HEIGHT = 328, 221
+local LIVE_VIEW_HEIGHT = VIEW_WIDTH
 local MIN_ZOOM, MAX_ZOOM = 0, 4
 local FIXTURE = Logres.Theme.mediaRoot .. "Compass\\minimap_preview_fixture.tga"
 
@@ -41,9 +43,13 @@ end
 function Preview:Build()
     if self.root then return self.root end
     if self.buildFailed then return nil end
+    -- Preserve the accepted fixture proportions. The live whole-cluster
+    -- host needs a square budget, not a stretched native map or clipped controls.
+    local viewHeight = self.liveGeometry and LIVE_VIEW_HEIGHT or FIXTURE_VIEW_HEIGHT
+    local height = HEIGHT + viewHeight - FIXTURE_VIEW_HEIGHT
     local root = CreateFrame("Frame", nil, UIParent)
     root:Hide()
-    root:SetSize(WIDTH, HEIGHT)
+    root:SetSize(WIDTH, height)
     root:SetPoint("CENTER", UIParent, "CENTER", -210, 60)
     root:SetFrameStrata("FULLSCREEN_DIALOG")
     root:SetAlpha(0.75)
@@ -56,7 +62,7 @@ function Preview:Build()
             texture = theme.assets.panel, layer = "BACKGROUND", sublevel = 0},
         divider = {texture = theme.assets.dividerPlain, layer = "ARTWORK", sublevel = 0,
             horizontalInset = 32, height = 2, x = 0, y = -40},
-    }, WIDTH, HEIGHT)
+    }, WIDTH, height)
     if not surface then self.buildFailed = true; return nil end
     self.surface = surface
     self.title = addLabel(root, "Map preview", theme.titleFont, "TOPLEFT", 24, -15)
@@ -76,7 +82,7 @@ function Preview:Build()
     self.close = addControl(root, "X", 26, "TOPRIGHT", root, "TOPRIGHT", -12, -8,
         function() self:Hide() end)
     local viewport = CreateFrame("Frame", nil, root)
-    viewport:SetSize(328, 221)
+    viewport:SetSize(VIEW_WIDTH, viewHeight)
     viewport:SetPoint("TOP", root, "TOP", 0, -43)
     viewport:EnableMouse(true)
     viewport:EnableMouseWheel(true)
@@ -135,7 +141,7 @@ end
 
 -- Shared shell only; the live owner supplies ordinary zoom data and controls.
 function Preview:NewLiveShell()
-    return setmetatable({}, {__index = function(_, key)
+    return setmetatable({liveGeometry = true}, {__index = function(_, key)
         local method = Preview[key]
         if type(method) == "function" then return method end
     end})

@@ -591,15 +591,21 @@ end
 
 function NativeAccess:PlaceLiveMinimapShell(shell)
     local pos = Logres.db and Logres.db.meta and Logres.db.meta.minimapPosition
-    if type(pos) ~= "table" or not mapNumber(pos.x, 0, 1) or not mapNumber(pos.y, 0, 1) then return end
     local w, h = UIParent:GetWidth(), UIParent:GetHeight()
     local sw, sh = shell.root:GetWidth(), shell.root:GetHeight()
     if not mapNumber(sw, 1, 100000) or not mapNumber(sh, 1, 100000)
-        or not mapNumber(w, sw, 100000) or not mapNumber(h, sh, 100000) then return end
-    local x = math.max(sw / 2, math.min(w - sw / 2, pos.x * w))
-    local y = math.max(sh / 2, math.min(h - sh / 2, pos.y * h))
+        or not mapNumber(w, sw, 100000) or not mapNumber(h, sh, 100000) then return false end
+    -- Clamp even the first open. A display too small for the full shell
+    -- cannot safely host the native controls; keep stock available instead.
+    local x, y = w / 2 - 210, h / 2 + 60
+    if type(pos) == "table" and mapNumber(pos.x, 0, 1) and mapNumber(pos.y, 0, 1) then
+        x, y = pos.x * w, pos.y * h
+    end
+    x = math.max(sw / 2, math.min(w - sw / 2, x))
+    y = math.max(sh / 2, math.min(h - sh / 2, y))
     shell.root:ClearAllPoints()
     shell.root:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    return true
 end
 
 function NativeAccess:RefreshLiveMinimapZoom()
@@ -712,11 +718,16 @@ function NativeAccess:OpenLiveMinimap()
     if not ok or not mapOrdinary(shown) or shown ~= true then return fallback("stock-map-not-shown") end
     local built, shell = pcall(self.BuildLiveMinimap, self)
     if not built or not shell then return fallback("stock-fallback-shell") end
-    local prepared, scale = pcall(function()
-        self:PlaceLiveMinimapShell(shell)
-        return math.min(shell.viewport:GetWidth() / lease.width, shell.viewport:GetHeight() / lease.height)
+    local prepared, scale, vw, vh = pcall(function()
+        if not self:PlaceLiveMinimapShell(shell) then return nil end
+        local width, height = shell.viewport:GetWidth(), shell.viewport:GetHeight()
+        if not mapNumber(width, 1, 2000) or not mapNumber(height, 1, 2000) then return nil end
+        -- Fit the complete captured cluster. Never crop/resize the map child,
+        -- its mask or buttons; those have no proven restoration contract.
+        return math.min(width / lease.width, height / lease.height), width, height
     end)
     if not prepared or not mapNumber(scale, 0.5, 2) then return fallback("stock-fallback-size") end
+    lease.fitScale, lease.viewWidth, lease.viewHeight = scale, vw, vh
     -- All getters are captured before writes. One owner retains the lease
     -- until exact restoration succeeds, including on partial setup failure.
     if self.liveMapTrimEvent then
@@ -963,6 +974,12 @@ function NativeAccess:GetDebugStatus()
         liveMinimapClosePending = self.liveMapClosePending == true,
         liveMinimapTrimLease = self.liveMapLease ~= nil and self.liveMapLease.trim ~= nil,
         liveMinimapTrimReason = self.liveMapTrimReason or "not-attempted",
+        -- Requested geometry from the addon-owned lease, not native readback.
+        liveMinimapFitScale = self.liveMapLease and self.liveMapLease.fitScale or 0,
+        liveMinimapViewWidth = self.liveMapLease and self.liveMapLease.viewWidth or 0,
+        liveMinimapViewHeight = self.liveMapLease and self.liveMapLease.viewHeight or 0,
+        liveMinimapClusterWidth = self.liveMapLease and self.liveMapLease.width or 0,
+        liveMinimapClusterHeight = self.liveMapLease and self.liveMapLease.height or 0,
         objectiveTrackerSecureGateArmed = self.objectiveSecureGateArmed == true,
         objectiveTrackerReason = self.lastReasons.objectives or "not-attempted",
         objectiveTrackerPending = self.pendingRefolds.objectives == true,
