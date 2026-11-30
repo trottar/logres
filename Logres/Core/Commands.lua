@@ -3712,6 +3712,7 @@ local function printHelp()
     emit("  /logres aurastatusprobe")
     emit("  /logres worldtargetprobe")
     emit("  /logres ambientnpc [radius 10–200|category on/off]")
+    emit("  /logres minimapartpreview | minimapcapability")
     emit("  /logres questiedbprobe")
     emit("  /logres navigationsourceprobe")
     emit("  /logres classpetspecialprobe")
@@ -3789,6 +3790,17 @@ local function handleCommand(message)
 
     if command == "panel" then
         emit("Logres panel: right-click the on-screen Report Bug button to open diagnostics.")
+        return
+    end
+
+    if command == "minimapartpreview" then
+        local ok, reason = Logres.MinimapPreview:Toggle()
+        emit("Logres minimap preview: " .. reason)
+        return
+    end
+
+    if command == "minimapcapability" then
+        Logres.MinimapPreview:Probe(emit)
         return
     end
 
@@ -5414,6 +5426,13 @@ Logres:RegisterDevPanelAction(
     "PvP Badges OFF",
     "pvppreview off",
     "P"
+)
+
+Logres:RegisterDevPanelAction(
+    "minimapArtPreview", "Minimap Art Preview", "minimapartpreview", "P"
+)
+Logres:RegisterDevPanelAction(
+    "minimapCapability", "Minimap Capability", "minimapcapability", "E"
 )
 
 SLASH_LOGRES1 = "/logres"

@@ -66,7 +66,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0522 scoped PASS `33e6c897`; P0523 UI gate; P0524 minimap next.
+P0522 P0523 PASS; P0524 preview/probe gate.
 P0520 L-001/005 live gate; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.

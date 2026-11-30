@@ -105,9 +105,9 @@ need(C.count('        runWorldTargetProbe()')==1,
 need('HUD\\WorldTargetProbe.lua' in T and 'Core\\Commands.lua' in T and
      T.index('HUD\\WorldTargetProbe.lua') < T.index('Core\\Commands.lua'),
      'WorldTargetProbe not preloaded before Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')])==96,
+need(len([x for x in T.splitlines() if x.endswith('.lua')])==97,
      'addon load entry inventory changed')
-need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==122,
+need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==124,
      'developer-panel action registration inventory changed')
 tv=re.search(r'(?m)^## Version: (\S+)$',T)
 bv=re.search(r'(?m)^Logres.VERSION = "([^"]+)"$',B)

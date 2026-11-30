@@ -2,7 +2,7 @@
 ## Title: Logres
 ## Notes: Immersive, world-first interface for World of Warcraft Forever.
 ## Author: trottar
-## Version: 0.0.386-dev
+## Version: 0.0.387-dev
 ## SavedVariables: LogresDB, LogresDiagnosticsDB
 ## OptionalDeps: QuestieDB
 
@@ -45,6 +45,7 @@ Navigation\Compass.lua
 Navigation\NavigationSourceProbe.lua
 Navigation\QuestieDBLocationProbe.lua
 Navigation\QuestieDBNearby.lua
+Navigation\MinimapPreview.lua
 UI\OptionList.lua
 UI\NarrativePages.lua
 UI\DecisionVisual.lua

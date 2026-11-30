@@ -14,7 +14,12 @@ lines = [x.strip() for x in toc.splitlines() if x.strip().endswith(".lua")]
 errors=[]
 def need(ok, why):
     if not ok: errors.append(why)
-need(len(lines)==96 and len(set(lines))==96,"TOC expected 96 unique loaded Lua files")
+# P0323 remains an immutable historical mapping. P0524 explicitly adds one
+# independently audited NAV fixture/probe source; retain every original row.
+need(len(lines)==97 and len(set(lines))==97,"TOC expected 97 unique loaded Lua files")
+need(lines.count("Navigation\\MinimapPreview.lua")==1,"P0524 source missing/duplicated")
+lines = [line for line in lines if line != "Navigation\\MinimapPreview.lua"]
+need(len(lines)==96,"original P0323 mapping count changed")
 for relative in lines:
     path="Logres/"+relative.replace("\\","/")
     need((ROOT/path).is_file(),"missing TOC source: "+path)

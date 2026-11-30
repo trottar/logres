@@ -39,7 +39,7 @@ for path in ('docs/ROADMAP.md', 'docs/memory/investigations/ACTIVE.md',
 assert '| L-011 | World-attached target anchor | PARTIAL |' in read('docs/memory/investigations/ISSUE_LEDGER.md')
 assert 'P0443' in read('docs/memory/CURRENT.md')
 assert len(read('docs/memory/CURRENT.md').encode()) < 9800
-assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', c)) == 122
+assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', c)) == 124
 v=re.search(r'(?m)^## Version: (\S+)$',read('Logres/Logres.toc')).group(1)
 assert v==re.search(r'^Logres.VERSION = "([^"]+)"$', read('Logres/Core/Bootstrap.lua'), re.M).group(1)
 print('P0443 HISTORICAL PASS: rejected backing absent, negative evidence retained')

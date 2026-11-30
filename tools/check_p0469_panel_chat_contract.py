@@ -22,7 +22,7 @@ assert 'and not snapshot.quiet.manualOpen' in CMD
 assert 'and not Logres:GetModule("QuietMode").manualOpen' in CMD
 for s in ('if command == "chat" then','SetChatVisible(visible)','chat [on|off|auto|toggle|status]'):
  assert s in CMD,s
-assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',CMD))==122
+assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',CMD))==124
 assert '            row * (iconSize + gap)' in H and '-row * (iconSize + gap)' not in H
 assert 'Logres.Layout.Bind(root, "passiveStatus", "LEFT", "CENTER")' in H
 assert 'local MAX_ICONS = 40' in H and 'local COLUMNS = 4' in H

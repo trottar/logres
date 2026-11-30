@@ -37,6 +37,8 @@ required.add('merchantCataloguePreview')  # P0392 inert merchant preview
 if len(required) != 39: errors.append('unexpected P0392 visual preview inventory')
 required.add('flightWindowPreview')  # P0397 inert flight preview
 if len(required) != 40: errors.append('unexpected P0397 visual preview inventory')
+required.add('minimapArtPreview')  # P0524 inert parchment fixture
+if len(required) != 41: errors.append('unexpected P0524 visual preview inventory')
 if set(id_ for id_,label,cmd,phase in actions if phase=='P') != required:
     errors.append('P gallery has missing or unreviewed additional actions')
 for id_,label,command,phase in actions:

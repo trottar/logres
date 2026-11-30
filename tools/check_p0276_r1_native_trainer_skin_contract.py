@@ -64,6 +64,8 @@ for fragment in ('if command == "nativetrainerskin" then',
     need(fragment in c, 'dedicated tester missing: '+fragment)
 rg = re.compile(r'Logres:RegisterDevPanelAction\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([0A-HP])"\s*\)', re.S)
 acts = rg.findall(c)
+# P0524: the exact additional reviewed preview is checked by P0256/P0524.
+acts = [row for row in acts if row[0] != "minimapArtPreview"]
 need(len(acts) >= 108 and sum(z[3]=='H' for z in acts)>=20 and
      sum(z[3]=='P' for z in acts if z[0] not in ('pvpBadgePreviewOn','pvpBadgePreviewOff','merchantCataloguePreview','flightWindowPreview'))==36 and sum(z[3]=='P' for z in acts)==40, 'action inventory must be total108/H20/P35')
 need(len({z[0] for z in acts})==len(acts), 'no duplicate action IDs')

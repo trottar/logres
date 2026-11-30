@@ -50,6 +50,8 @@ print('P0289 R1 H live trainer developer panel and migration contract')
 # checkers pin the now-stale 108/H20 inventory. Preserve the exact P gallery,
 # while allowing H to grow through existing pagination with explicit actions.
 registry = re.findall(r'Logres:RegisterDevPanelAction\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([0A-HP])"\s*\)', cmd, re.S)
+# P0524: the exact additional reviewed preview is checked by P0256/P0524.
+registry = [row for row in registry if row[0] != "minimapArtPreview"]
 need(len(registry) >= 110 and sum(phase == 'H' for _, phase in registry) >= 22
      and sum(phase == 'P' for name, phase in registry if name not in ('pvpBadgePreviewOn','pvpBadgePreviewOff','merchantCataloguePreview','flightWindowPreview')) == 36 and sum(phase == 'P' for _, phase in registry) == 40,
      'R1 action inventory must contain two additional H controls and unchanged P gallery')

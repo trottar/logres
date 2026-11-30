@@ -37,7 +37,7 @@ assert 'function Logres:HandleLiveWorldEnemyCommand(argument)' in c
 assert 'if command == "worldenemy" then' in c
 for label in ('World Enemy ON', 'World Enemy OFF', 'World Enemy Status'):
     assert 'label = "' + label + '"' in d
-assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', c)) == 122
+assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', c)) == 124
 assert 'incident.snapshot.worldEnemyLive' in d
 for field in ('worldEnemyLiveRequested','worldEnemyLiveVisible','worldEnemyLiveLastReason',
               'worldEnemyLiveAttachments','worldEnemyLiveFailures','worldEnemySecondaryEnabled'):

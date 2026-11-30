@@ -63,6 +63,8 @@ need("'if len(actions) < 108:' in preview_check" in x and
  'P0270 checker historical inventory')
 rg=re.compile(r'Logres:RegisterDevPanelAction\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([0A-HP])"\s*\)',re.S)
 entries=rg.findall(c)
+# P0524: the exact additional reviewed preview is checked by P0256/P0524.
+entries = [row for row in entries if row[0] != "minimapArtPreview"]
 need(len(entries)>=108 and len([i for i,phase in entries if phase=='P' and i not in ('pvpBadgePreviewOn','pvpBadgePreviewOff','merchantCataloguePreview','flightWindowPreview')])==36 and len([i for i,phase in entries if phase=='P'])==40,
  'exact registry 108/34')
 need(len([i for i,phase in entries if phase=='H'])>=20,'H <= 18 button limit')

@@ -82,9 +82,9 @@ need(C.index('    runQuietModeCheck()')<C.index('    runPlayerFrameCheck()')<
 need('Immersion\\PlayerFrameReplacement.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Immersion\\PlayerFrameReplacement.lua')<T.index('Core\\Commands.lua'),
      'module load order changed')
-need(len([x for x in T.splitlines() if x.endswith('.lua')])==96,
+need(len([x for x in T.splitlines() if x.endswith('.lua')])==97,
      'Lua entry count changed')
-need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==122,
+need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==124,
      'developer panel inventory changed')
 tv=re.search(r'(?m)^## Version: (\S+)$',T)
 bv=re.search(r'(?m)^Logres.VERSION = "([^"]+)"$',B)

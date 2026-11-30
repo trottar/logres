@@ -45,7 +45,7 @@ assert 'function Logres:HandleNameplateLifecycleStatus()' in c
 assert 'if command == "nameplatelifecycle" then' in c
 assert 'label = "Nameplate Lifecycle", command = "nameplatelifecycle"' in d
 assert 'WORLD_TRIAL_PANEL_ACTIONS = {' in d
-assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', c)) == 122
+assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', c)) == 124
 assert 'incident.snapshot.nameplateLifecycle' in d
 for field in ('lifecycleAddedEvents', 'lifecycleRemovedEvents',
               'lifecycleSecondaryAnchorsSeen','lifecycleTargetAnchorsSeen',

@@ -12,7 +12,7 @@ binding=X[0]
 assert binding.tag=='Binding' and binding.attrib=={'name':'LOGRES_NEXT_FOCUSED_QUEST','header':'LOGRES','category':'ADDONS'}
 assert (binding.text or '').strip()=='Logres_NextFocusedQuest()'
 assert 'Bindings.xml' not in T, 'native client loads binding XML automatically'
-assert len([s for s in T.splitlines() if s.endswith('.lua')])==96
+assert len([s for s in T.splitlines() if s.endswith('.lua')])==97
 assert 'BINDING_HEADER_LOGRES = "Logres"' in A
 assert 'BINDING_NAME_LOGRES_NEXT_FOCUSED_QUEST = "Next focused quest"' in A
 assert 'function Logres_NextFocusedQuest()' in A and 'active:CycleFocusedQuest("binding")' in A

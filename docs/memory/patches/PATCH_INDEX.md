@@ -1,3 +1,7 @@
+## P0524 — Parchment minimap preview and capability probe (2026-11-30)
+
+P0523 `503fd207` verified; user reports “Works really nice” scoped settings PASS, individual variants not separately attested. P0524 adds an explicit P-gallery parchment fixture and E capability sample. Existing quest-focus frame art and approved concept crop; 75% opacity, session drag and five fixture zoom steps, close. No live terrain, native writes, binding or saved position change. Native probe only reports ordinary guarded scalar public API results. Visual acceptance and native capability still UNVERIFIED; P0525 gated. P0520 pending; see `docs/memory/evidence/P0524_MINIMAP_PREVIEW.md`.
+
 ## P0523 — Navigation settings (2026-11-30)
 
 P0522 `33e6c897` exact tree verified; user reports “Works great!” scoped ambient discovery PASS. Individual category, radius, cross-zone, performance and reload persistence variants not independently attested. P0523 adds a Gameplay/Navigation page to the existing settings module, 17 policy-driven toggles, integer radius slider, atomic enable/disable/reset, isolated preference refresh with owned subscription cleanup. P0520 pending; minimap unchanged. Client UNVERIFIED. Evidence `docs/memory/evidence/P0523_NAVIGATION_SETTINGS.md`.

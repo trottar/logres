@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# P0517/18 PASS; P0519 PASS; P0520; P0522 PASS; P0523.
+# P0517/18 PASS; P0519; P0520; P0522 P0523 PASS; P0524.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.

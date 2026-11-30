@@ -22,7 +22,7 @@ assert 'local state = hud:GetDebugStatus()' in command
 assert 'state.worldTrialAttachCount' in command and 'state.worldTrialLastReason' in command
 assert 'hud:SetWorldTargetTrial(argument == "on")' in command
 assert 'if command == "worldtrial" then' in command
-assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',command)) == 122
+assert len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',command)) == 124
 assert 'bugButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")' in panel
 assert 'Logres:ToggleDevPanel()' in panel and 'Logres:CaptureBugIncident()' in panel
 assert 'incident.snapshot.worldTargetTrial' in panel

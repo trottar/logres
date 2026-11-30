@@ -91,6 +91,6 @@ bv=re.search(r'^Logres.VERSION = "([^"\n]+)"$',B,re.M)
 tv=re.search(r'^## Version: (\S+)$',TOC,re.M)
 need(bv and tv and bv.group(1)==tv.group(1),
      'source versions not synchronized')
-need(len([x for x in TOC.splitlines() if x.endswith('.lua')])==96,
+need(len([x for x in TOC.splitlines() if x.endswith('.lua')])==97,
      'loaded source inventory changed')
 print('P0468 four-column compatible aura grid: PASS (STATIC; WoW UNVERIFIED)')

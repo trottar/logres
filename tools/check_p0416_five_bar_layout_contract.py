@@ -150,7 +150,7 @@ need('primary.cluster:SetAlpha(primaryAlpha)' in context and
      "role-based context alpha not applied to all source clusters")
 need(all(x not in context for x in ('.frame:Hide(', '.frame:Show(', 'SetAlpha(0)',                                      'SetBinding(', 'UseAction(')),
      "context introduced action/visibility/binding mutation")
-need(len([line for line in toc.splitlines() if line.endswith('.lua')]) == 96,
+need(len([line for line in toc.splitlines() if line.endswith('.lua')]) == 97,
      "original 96 Lua TOC entries changed")
 need('Action_Bars' not in toc and "LayoutProfile.lua" not in toc,
      "new runtime Lua editing module introduced")
