@@ -16,6 +16,11 @@ assert 'if Logres.MinimapLiveActive then return false, "live-map-open" end' in p
 x=ET.parse(R/'Logres/Bindings.xml').getroot()
 assert len(x)==2 and x[0].attrib=={'name':'LOGRES_NEXT_FOCUSED_QUEST','category':'ADDONS','header':'LOGRES'} and x[0].text.strip()=='Logres_NextFocusedQuest()'
 assert x[1].attrib=={'name':'LOGRES_TOGGLE_MINIMAP','category':'ADDONS','header':'LOGRES'} and x[1].text.strip()=='Logres_ToggleMinimap()'
+# P0528 allows exactly one captured-token mask setter wrapper; preserve the
+# historical ban on every direct or additional native mask write.
+assert n.count('pcall(lease.map.SetMaskTexture, lease.map, asset)') == 1
+assert n.count('SetMaskTexture') == 3  # presence gate, exact posthook, guarded writer
+assert 'lease.mask.touched = true' in n and 'lease.mask.external' in n
 engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
 assert engine
 subprocess.run([engine,str(R/'tools/test_p0525_live_minimap.lua'),str(R)],cwd=R,check=True)

@@ -360,8 +360,10 @@ function Logres:CaptureBugIncident()
         "objectiveTrackerSecureGateArmed", "liveMinimapRequested", "liveMinimapLease",
         "liveMinimapFallback", "liveMinimapReason", "liveMinimapZoomEvent", "liveMinimapClosePending",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
+        "liveMinimapMaskReason", "liveMinimapMaskObserved", "liveMinimapMaskObserver", "liveMinimapMaskLease",
+        "liveMinimapLauncherReason", "liveMinimapLauncherCount", "liveMinimapZoneFontReason",
         "liveMinimapFitScale", "liveMinimapViewWidth", "liveMinimapViewHeight",
-        "liveMinimapClusterWidth", "liveMinimapClusterHeight",
+        "liveMinimapClusterWidth", "liveMinimapClusterHeight", "liveMinimapTerrainWidth", "liveMinimapTerrainHeight",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
         "refoldFailures", "lastRefoldEvent"})
     incident.snapshot.nameplateLifecycle = pickTraceStatus(ownedTraceStatus(function()

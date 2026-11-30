@@ -1,0 +1,30 @@
+P0528 Rectangular minimap capability and launcher isolation
+Verified baseline: c1ce23dec5a9c4d95e5d3faee78e9e8f071e0250
+Candidate runtime version: 0.0.391-dev
+PREWRITE: 386/386 STATIC PASS
+POSTWRITE: 386/386 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0528_MINIMAP_SHAPE_AND_LAUNCHERS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0528_MINIMAP_SHAPE_AND_LAUNCHERS.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_native_access_contract.py
+tools/check_p0525_live_minimap_contract.py
+tools/check_p0526_minimap_ring_contract.py
+tools/check_p0527_minimap_fit_contract.py
+tools/check_p0528_minimap_shape_contract.py
+tools/test_p0525_live_minimap.lua
+P0528_MANIFEST.txt

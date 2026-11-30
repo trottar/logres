@@ -229,3 +229,114 @@ cluster:SetSize(100,100);rejectedSize();cluster:SetSize(256,256)
 ringOpen();assert(cluster.scale==328/256);assert(native:ToggleLiveMinimap("binding"));stockLayout()
 assert(ring.shown and not native.liveMapLease and not s.root.shown)
 print("P0527 larger live-only viewport, guarded uniform fit, saved clamp, small/secret screen and scale fallback PASS")
+
+-- P0528: real source, no guessed mask restore token, narrowly observed
+-- native setter, optional exact getter, ordinary launchers and zone font.
+local function named(parent,name,kind)
+    local f=widget(parent);f.name=name;f.kind=kind
+    function f:GetName() return self.name end
+    function f:GetObjectType() return self.kind end
+    return f
+end
+local addonA=named(Minimap,"LibDBIcon10_A","Button")
+local addonHidden=named(Minimap,"LibDBIcon10_Hidden","Button");addonHidden:Hide()
+local addonProtected=named(Minimap,"LibDBIcon10_Protected","Button");addonProtected.protected=true
+local wrongParent=named(cluster,"LibDBIcon10_Wrong","Button")
+local unknown=named(Minimap,"UnknownButton","Button")
+AddonCompartmentFrame=named(cluster,"AddonCompartmentFrame","DropdownButton")
+local icons={A=addonA,Hidden=addonHidden,Protected=addonProtected,Wrong=wrongParent}
+local names={"A","Hidden","Protected","Wrong",secret,"A"}
+local lib={GetButtonList=function() return names end,GetMinimapButton=function(_,name) return icons[name] end}
+LibStub={GetLibrary=function(_,name,silent) assert(name=="LibDBIcon-1.0" and silent);return lib end}
+local zoneButton=named(cluster,"ZoneTextButton","Button");cluster.ZoneTextButton=zoneButton
+MinimapZoneText=named(zoneButton,"MinimapZoneText","FontString")
+local zone=MinimapZoneText;zone:SetSize(110,12);zone.font={"stock.ttf",10,"OUTLINE"}
+function zone:GetFont() return table.unpack(self.font,1,3) end
+function zone:SetFont(path,size,flags) self.font={path,size,flags} end
+zone:SetText("Stormwind");zone:SetTextColor(0.1,1,0.1,1)
+GameFontNormalLarge={GetFont=function() return "logres.ttf",16,"" end}
+Minimap:SetSize(200,180)
+function Minimap:GetEffectiveScale() return 0.6 end
+function cluster:GetEffectiveScale() return 0.8 end
+local square="Interface\\Buttons\\WHITE8X8"
+local original="custom/stock-mask"
+Minimap.mask=original
+local callbacks, installs, writes={},0,0
+local setupFail,restoreFail=false,false
+function Minimap:SetMaskTexture(asset)
+    assert(not locked)
+    writes=writes+1;self.mask=asset
+    if (setupFail and asset==square) or (restoreFail and asset==original) then error("injected mask setter failure") end
+    for _,cb in ipairs(callbacks) do cb(self,asset) end
+end
+function hooksecurefunc(frame,key,cb)
+    assert(frame==Minimap and key=="SetMaskTexture")
+    installs=installs+1;callbacks[#callbacks+1]=cb
+end
+local function p528open()
+    assert(native:ToggleLiveMinimap("binding"));assert(s.root.shown and not ring.shown)
+    assert(zone.font[1]=="logres.ttf" and zone.font[2]==12 and zone.font[3]=="")
+    assert(zone.text=="Stormwind" and zone.color[2]==1 and zoneButton.shown)
+    assert(not addonA.shown and not AddonCompartmentFrame.shown and not addonHidden.shown)
+    assert(addonProtected.shown and wrongParent.shown and unknown.shown and control.shown)
+    local status=native:GetDebugStatus()
+    assert(status.liveMinimapLauncherCount==2 and status.liveMinimapLauncherReason=="registry-partial")
+    assert(status.liveMinimapTerrainWidth==200*(0.6/0.8)*(328/256))
+    assert(status.liveMinimapZoneFontReason=="zone-font-requested")
+end
+local function p528restored()
+    assert(not native.liveMapLease and not s.root.shown and ring.shown)
+    assert(addonA.shown and AddonCompartmentFrame.shown and not addonHidden.shown)
+    assert(addonProtected.shown and wrongParent.shown and unknown.shown and control.shown)
+    assert(zone.font[1]=="stock.ttf" and zone.font[2]==10 and zone.font[3]=="OUTLINE")
+    assert(zone.color[2]==1 and zone.text=="Stormwind" and zoneButton.shown)
+    stockLayout()
+end
+-- Initial mask unobserved: never guess or invoke setter, other independent styling works.
+p528open();assert(installs==1 and writes==0 and Minimap.mask==original)
+assert(native.liveMapMaskReason=="mask-restore-token-unobserved")
+assert(native:ToggleLiveMinimap("binding"));p528restored()
+-- An ordinary source setter observed after hook installation supplies the actual token.
+Minimap:SetMaskTexture(original);p528open()
+assert(Minimap.mask==square and native.liveMapMaskReason=="square-mask-requested")
+assert(native:GetDebugStatus().liveMinimapMaskObserved and native:GetDebugStatus().liveMinimapMaskLease)
+locked=true;assert(not native:ToggleLiveMinimap("binding"));assert(Minimap.mask==square and s.root.shown)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");p528restored();assert(Minimap.mask==original)
+-- A newer foreign configuration wins, no periodic reassertion or stale restore.
+p528open();Minimap:SetMaskTexture("foreign-new-mask")
+assert(native.liveMapMaskReason=="external-mask-change" and Minimap.mask=="foreign-new-mask")
+local beforeWrites=writes;assert(native:ToggleLiveMinimap("binding"));p528restored()
+assert(writes==beforeWrites and Minimap.mask=="foreign-new-mask")
+p528open();assert(Minimap.mask==square);assert(native:ToggleLiveMinimap("binding"));p528restored()
+assert(Minimap.mask=="foreign-new-mask")
+-- Unknown/restricted getter and observed secret token fail open without inspecting them.
+Minimap:SetMaskTexture(secret);p528open();assert(native.liveMapMaskReason=="mask-restore-token-unobserved")
+assert(Minimap.mask==secret);assert(native:ToggleLiveMinimap("binding"));p528restored()
+Minimap:SetMaskTexture(original)
+function Minimap:GetMaskTexture() return secret end
+p528open();assert(native.liveMapMaskReason=="mask-getter-restricted-or-invalid" and Minimap.mask==original)
+assert(native:ToggleLiveMinimap("binding"));p528restored()
+function Minimap:GetMaskTexture() return self.mask end
+p528open();assert(Minimap.mask==square);assert(native:ToggleLiveMinimap("binding"));p528restored()
+assert(Minimap.mask==original);Minimap.GetMaskTexture=nil
+-- Setup setter throws after write: exact prior restoration and visible stock fallback.
+setupFail=true;assert(not native:ToggleLiveMinimap("binding"));setupFail=false
+p528restored();assert(cluster.shown and Minimap.mask==original);assert(native:ToggleLiveMinimap("binding"))
+-- Restore setter throws; retain lease, retry on regen, then restore all state.
+p528open();restoreFail=true;assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown)
+restoreFail=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");p528restored();assert(Minimap.mask==original)
+-- Native config changes during rotation; observer sees the foreign mask before withdrawal.
+p528open();Minimap:SetMaskTexture("rotation-mask");ring.atlas="UI-HUD-Minimap-Frame-Pointer"
+native:OnNativeEvent("CVAR_UPDATE","rotateMinimap");p528restored();assert(Minimap.mask=="rotation-mask")
+ring.atlas="ui-hud-minimap-frame"
+-- An optional launcher or label can fail during setup without losing stock access.
+local origHide=addonA.Hide;addonA.Hide=function(self) origHide(self);error("launcher failure") end
+assert(not native:ToggleLiveMinimap("binding"));addonA.Hide=origHide;p528restored();assert(cluster.shown)
+assert(native:ToggleLiveMinimap("binding"))
+local origFont=zone.GetFont;zone.GetFont=function() return secret,10,"" end
+assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapZoneFontReason=="zone-font-unavailable")
+assert(zone.font[1]=="stock.ttf");assert(native:ToggleLiveMinimap("binding"));zone.GetFont=origFont;p528restored()
+-- Immersion OFF restores native control visibility, original font and exact mask.
+p528open();immersion=false;native:Reconcile("preference");p528restored();assert(cluster.shown and Minimap.mask=="rotation-mask")
+assert(installs==1)
+print("P0528 actual-source observed/getter mask token, external supersession, launcher identity, zone font, geometry, combat, rollback and OFF PASS")

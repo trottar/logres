@@ -16,6 +16,11 @@ for token in ('SetMaskTexture(', 'SetParent(', 'GetChildren(', 'GetRegions(', 'M
     assert token not in n,token
 for key in ('FitScale','ViewWidth','ViewHeight','ClusterWidth','ClusterHeight'):
     assert 'liveMinimap'+key in n and 'liveMinimap'+key in read('Logres/Dev/Panel.lua')
+# P0528 allows exactly one captured-token mask setter wrapper; preserve the
+# historical ban on every direct or additional native mask write.
+assert n.count('pcall(lease.map.SetMaskTexture, lease.map, asset)') == 1
+assert n.count('SetMaskTexture') == 3  # presence gate, exact posthook, guarded writer
+assert 'lease.mask.touched = true' in n and 'lease.mask.external' in n
 engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
 assert engine
 subprocess.run([engine,str(R/'tools/test_p0525_live_minimap.lua'),str(R)],cwd=R,check=True)

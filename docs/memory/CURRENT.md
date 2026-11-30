@@ -66,7 +66,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0522–24 PASS; P0526 ring PASS; P0527 L-064 fit gate.
+P0522–24 PASS; P0526 ring PASS; P0528 L-064/65/66 gate.
 P0520 L-001/005 live gate; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
@@ -80,10 +80,9 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
-- docs/memory/evidence/P0527_LIVE_MINIMAP_FIT.md
+- docs/memory/evidence/P0528_MINIMAP_SHAPE_AND_LAUNCHERS.md
 - docs/design/navigation/P0521_NAVIGATION_ARCHITECTURE_AUDIT.md
 - docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
-- docs/memory/evidence/P0519_STOCK_PLAYER_DEBUFF_STYLE.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md
 - docs/memory/evidence/P0497_AURA_ANCHOR_WORLD_CAST_PLACEMENT.md
 - docs/memory/evidence/P0496_NATIVE_BUFF_AND_WORLD_CAST.md

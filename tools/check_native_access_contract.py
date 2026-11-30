@@ -28,7 +28,22 @@ if module.is_file():
                   'Logres.Layout.Bind(dock, "nativeAccess", "TOPRIGHT", "TOPRIGHT")',
                   'mainAndPetStockRetained = true'):
         if token not in code: errors.append('missing module token: '+token)
-    for bad in ('OnUpdate', 'C_Timer.', 'hooksecurefunc', 'SetParent(',
+    # P0528 permits exactly one read-only posthook on the native mask setter.
+    # Preserve P0172's prohibition on any other hooks in NativeAccess.
+    begin = 'function NativeAccess:InstallLiveMapMaskObserver()'
+    end = 'function NativeAccess:CaptureLiveMapMask(lease)'
+    if code.count(begin) != 1 or code.count(end) != 1 or code.index(begin) >= code.index(end):
+        errors.append('missing bounded minimap mask observer')
+        observer = ''
+    else:
+        observer = code.split(begin, 1)[1].split(end, 1)[0]
+    if (code.count('hooksecurefunc') != 2 or observer.count('hooksecurefunc') != 2
+            or observer.count('type(hooksecurefunc)') != 1
+            or observer.count('pcall(hooksecurefunc, map, "SetMaskTexture", function(frame, asset)') != 1):
+        errors.append('forbidden hook outside exact P0528 mask observer')
+    for token in ('WriteLiveMapMask', 'SetAlpha(', ':Hide()', ':Show()', ':SetPoint(', 'RequestLiveMinimap'):
+        if token in observer: errors.append('mask observer must not mutate presentation: ' + token)
+    for bad in ('OnUpdate', 'C_Timer.', 'SetParent(',
                 'SetAlpha(0)', 'SetCVar(', 'RegisterStateDriver(',
                 'SetOverrideBinding', 'SetBinding('):
         if bad in code: errors.append('forbidden module token: '+bad)

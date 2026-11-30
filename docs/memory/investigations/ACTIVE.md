@@ -2668,3 +2668,7 @@ quest flash and #20897 Sergeant De Vries false quest marker. P0504 retains
 P0503 service and P0502 camera behavior, adds one-shot validated quest-link
 continuity and exact-NPC observed no-offer suppression of DB-only candidate.
 L-002/L-030 remain client UNVERIFIED; see P0504 evidence.
+
+## P0528 — Rectangular minimap capability and launcher isolation (2026-11-30)
+
+P0527 `c1ce23d` verified; user rejects circle and addon launchers, wants Logres location text. L-064/065/066 OPEN. P0528 observes exact mask setter token, trials square only when reversible, hides named addon launchers and restyles native zone font. Preserve ring, controls, PvP colors and stock restoration. Forever UNVERIFIED; evidence `docs/memory/evidence/P0528_MINIMAP_SHAPE_AND_LAUNCHERS.md`.

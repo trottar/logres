@@ -1,3 +1,7 @@
+## P0528 — Rectangular minimap capability and launcher isolation (2026-11-30)
+
+P0527 `c1ce23d` verified; user rejects circle and addon launchers, wants Logres location text. L-064/065/066 OPEN. P0528 observes exact mask setter token, trials square only when reversible, hides named addon launchers and restyles native zone font. Preserve ring, controls, PvP colors and stock restoration. Forever UNVERIFIED; evidence `docs/memory/evidence/P0528_MINIMAP_SHAPE_AND_LAUNCHERS.md`.
+
 ## P0527 — Larger live minimap viewport (2026-11-30)
 
 P0526 `b14317be` ring absence scoped user PASS (#29670); L-063 restoration still OPEN. L-064 small terrain: P0527 live-only square 328x328 viewport, 360x417 shell; complete native cluster uniformly fitted with guarded screen bounds. Accepted fixture and art unchanged; preserve ring lease, native controls, mask, zoom, input and restoration. No native child edits. Client UNVERIFIED; evidence `docs/memory/evidence/P0527_LIVE_MINIMAP_FIT.md`.

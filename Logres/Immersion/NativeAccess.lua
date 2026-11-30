@@ -131,6 +131,7 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
             self.events:UnregisterAllEvents()
         end)
         self:InstallRefoldHooks()
+        self:InstallLiveMapMaskObserver()
         self:Reconcile("module-enable")
     end,
 
@@ -467,9 +468,9 @@ function NativeAccess:Fold(key)
     return true
 end
 
--- P0525: one reversible, explicit native-cluster lease. Keep every native
--- child, script, mask, blip and control. P0526 additionally leases only
--- the source-proven fixed north-up decorative ring texture.
+-- P0525/26: reversible native-cluster and fixed north-up ring lease.
+-- P0528 adds only separately captured mask, zone-font and addon-launcher
+-- tokens. Native terrain, blips, scripts and map controls stay native.
 local MAP_POINTS = { TOP=true, BOTTOM=true, LEFT=true, RIGHT=true,
     CENTER=true, TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true }
 local MAP_STRATA = { BACKGROUND=true, LOW=true, MEDIUM=true, HIGH=true,
@@ -552,6 +553,175 @@ local function captureMapTrim()
     end)
     if not ok then return nil, "ring-capture-failed" end
     return trim, reason
+end
+
+-- P0528: the pinned native API documents a setter but no getter. A
+-- source-proven stock reset is not proof of the prior asset in a modded UI.
+-- Observe precisely this setter, never replace it or reassert a mask. An
+-- ordinary observed asset (or an actual ordinary getter, if exposed by the
+-- client) is the only restoration token. Nothing is persisted across reload.
+local SQUARE_MAP_MASK = "Interface\\Buttons\\WHITE8X8"
+local function mapAsset(asset)
+    return mapOrdinary(asset) and ((type(asset) == "string" and #asset > 0 and #asset <= 512)
+        or mapNumber(asset, 1, 2147483647, true))
+end
+
+function NativeAccess:InstallLiveMapMaskObserver()
+    local map = Minimap
+    if not mapUnlocked() or not mapFrameSafe(map) then return false end
+    if self.liveMapMaskObserverFrame == map then return true end
+    if type(hooksecurefunc) ~= "function" or type(map.SetMaskTexture) ~= "function" then return false end
+    local owner = self
+    local ok = pcall(hooksecurefunc, map, "SetMaskTexture", function(frame, asset)
+        if not mapOrdinary(frame) or frame ~= owner.liveMapMaskObserverFrame then return end
+        -- The wrapper is synchronous. Ignore only our exact ordinary write;
+        -- a nested or later foreign write supersedes our mask lease.
+        local ordinary = mapAsset(asset)
+        if ordinary and owner.liveMapMaskWriting ~= nil and asset == owner.liveMapMaskWriting then return end
+        owner.liveMapMaskObserved = ordinary and asset or nil
+        local lease = owner.liveMapLease
+        if lease and lease.mask and lease.map == frame then
+            lease.mask.external = true
+            owner.liveMapMaskReason = "external-mask-change"
+        end
+    end)
+    if not ok then return false end
+    self.liveMapMaskObserverFrame = map
+    self.liveMapMaskObserved = nil
+    return true
+end
+
+function NativeAccess:CaptureLiveMapMask(lease)
+    if not lease.trim then return nil, "fixed-layout-required" end
+    if not self:InstallLiveMapMaskObserver() then return nil, "mask-observer-unavailable" end
+    local map = lease.map
+    local asset = self.liveMapMaskObserved
+    -- Some clients may expose an additional getter. Do not assume it exists.
+    if type(map.GetMaskTexture) == "function" then
+        local ok, observed = pcall(map.GetMaskTexture, map)
+        if not ok or not mapAsset(observed) then
+            self.liveMapMaskObserved = nil
+            return nil, "mask-getter-restricted-or-invalid"
+        end
+        asset = observed
+        self.liveMapMaskObserved = asset
+    end
+    if not mapAsset(asset) then return nil, "mask-restore-token-unobserved" end
+    return {asset=asset}, "mask-token-captured"
+end
+
+function NativeAccess:WriteLiveMapMask(lease, asset)
+    if not mapUnlocked() or not mapFrameSafe(lease.map) or not mapAsset(asset)
+        or lease.map ~= self.liveMapMaskObserverFrame then return false end
+    self.liveMapMaskWriting = asset
+    local ok = pcall(lease.map.SetMaskTexture, lease.map, asset)
+    self.liveMapMaskWriting = nil
+    return ok
+end
+
+-- Only named addon launchers from the public LibDBIcon registry and the
+-- native addon-only compartment are eligible. Do not enumerate children or
+-- alter another addon's saved hide preference. Hide removes the hit region.
+local function captureMapLauncher(button, parent, expectedName, compartment)
+    if not mapFrameSafe(button) then return nil, false end
+    local ok, token, valid = pcall(function()
+        local owner, name, kind, shown = button:GetParent(), button:GetName(), button:GetObjectType(), button:IsShown()
+        if not mapOrdinary(owner) or owner ~= parent or not mapOrdinary(name) or name ~= expectedName
+            or not mapOrdinary(kind) or (kind ~= "Button" and not (compartment and kind == "DropdownButton"))
+            or not mapOrdinary(shown) or type(shown) ~= "boolean" then return nil, false end
+        if not shown then return nil, true end
+        return {button=button, parent=parent}, true
+    end)
+    return ok and token or nil, ok and valid == true
+end
+
+local function captureMapLaunchers(lease)
+    local tokens, rejected = {}, 0
+    local compartment = captureMapLauncher(AddonCompartmentFrame, lease.frame, "AddonCompartmentFrame", true)
+    if compartment then tokens[#tokens+1] = compartment end
+    local ok, library, names = pcall(function()
+        if not mapOrdinary(LibStub) or type(LibStub) ~= "table" or type(LibStub.GetLibrary) ~= "function" then return end
+        local lib = LibStub:GetLibrary("LibDBIcon-1.0", true)
+        if not mapOrdinary(lib) or type(lib) ~= "table" or type(lib.GetButtonList) ~= "function"
+            or type(lib.GetMinimapButton) ~= "function" then return end
+        return lib, lib:GetButtonList()
+    end)
+    if not ok or not mapOrdinary(names) or type(names) ~= "table" or not mapNumber(#names, 0, 128, true) then
+        return tokens, "registry-unavailable"
+    end
+    local seen = {}
+    for i=1,#names do
+        local name = names[i]
+        if mapOrdinary(name) and type(name) == "string" and #name > 0 and #name <= 128 and not seen[name] then
+            seen[name] = true
+            local found, button = pcall(library.GetMinimapButton, library, name)
+            if found then
+                local token, known = captureMapLauncher(button, lease.map, "LibDBIcon10_" .. name, false)
+                if token then tokens[#tokens+1] = token end
+                if not known then rejected = rejected + 1 end
+            else
+                rejected = rejected + 1
+            end
+        else
+            rejected = rejected + 1
+        end
+    end
+    return tokens, rejected > 0 and "registry-partial" or "registry-captured"
+end
+
+local function mapFont(path, size, flags)
+    return mapOrdinary(path) and type(path) == "string" and #path > 0 and #path <= 512
+        and mapNumber(size, 1, 100) and mapOrdinary(flags)
+        and (flags == nil or (type(flags) == "string" and #flags <= 128))
+end
+
+local function captureMapTerrainFit(lease)
+    local ok, w, h, childScale, clusterScale = pcall(function()
+        return lease.map:GetWidth(), lease.map:GetHeight(), lease.map:GetEffectiveScale(), lease.frame:GetEffectiveScale()
+    end)
+    if not ok or not mapNumber(w, 1, 2000) or not mapNumber(h, 1, 2000)
+        or not mapNumber(childScale, 0.001, 100) or not mapNumber(clusterScale, 0.001, 100) then return end
+    local ratio = childScale / clusterScale
+    local width, height = w * ratio * lease.fitScale, h * ratio * lease.fitScale
+    if mapNumber(width, 1, 2000) and mapNumber(height, 1, 2000) then
+        lease.terrainWidth, lease.terrainHeight = width, height
+    end
+end
+
+local function captureMapZoneFont(lease)
+    local ok, token = pcall(function()
+        local region, button = MinimapZoneText, lease.frame.ZoneTextButton
+        if not mapFrameSafe(region) or not mapFrameSafe(button) then return nil end
+        local owner, parent, kind = region:GetParent(), button:GetParent(), region:GetObjectType()
+        if not mapOrdinary(owner) or owner ~= button or not mapOrdinary(parent) or parent ~= lease.frame
+            or not mapOrdinary(kind) or kind ~= "FontString" then return nil end
+        local path, size, flags = region:GetFont()
+        local theme = _G[Logres.Theme.activeQuest.titleFont]
+        if not mapOrdinary(theme) or not theme then return nil end
+        local targetPath, targetSize, targetFlags = theme:GetFont()
+        local height = region:GetHeight()
+        if not mapFont(path,size,flags) or not mapFont(targetPath,targetSize,targetFlags)
+            or not mapNumber(height, 1, 100) or type(region.SetFont) ~= "function" then return nil end
+        -- Keep native text, PvP/faction color, tooltips, and world-map click.
+        -- The compact title face is bounded to the stock label height.
+        return {region=region, parent=button, path=path, size=size, flags=flags,
+            targetPath=targetPath, targetSize=math.min(targetSize, height, 12), targetFlags=targetFlags}
+    end)
+    if not ok or not token then return nil, "zone-font-unavailable" end
+    return token, "zone-font-captured"
+end
+
+local function writeMapZoneFont(region, path, size, flags)
+    local result = region:SetFont(path, size, flags)
+    -- FontString implementations may return nil (void). Explicit false or
+    -- restricted results are not treated as successful.
+    if not mapOrdinary(result) or result == false then error("zone-font-write-failed") end
+end
+
+local function mapLeaseParentSafe(region, parent)
+    if not mapFrameSafe(region) or not mapFrameSafe(parent) then return false end
+    local ok, current = pcall(region.GetParent, region)
+    return ok and mapOrdinary(current) and current == parent
 end
 
 function NativeAccess:BuildLiveMinimap()
@@ -642,6 +812,35 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         local function restore(fn)
             if not pcall(fn) then result = false end
         end
+        if lease.mask then
+            if lease.mask.external then
+                -- Do not overwrite a newer foreign native configuration.
+                self.liveMapMaskReason = "external-mask-preserved"
+            elseif not lease.mask.touched then
+                -- Setup did not reach the mask setter.
+            elseif self:WriteLiveMapMask(lease, lease.mask.asset) then
+                self.liveMapMaskReason = "mask-restored"
+            else
+                result = false
+            end
+        end
+        if lease.zoneFont and lease.zoneFont.touched then
+            local z = lease.zoneFont
+            if mapLeaseParentSafe(z.region, z.parent) then
+                restore(function() writeMapZoneFont(z.region, z.path, z.size, z.flags) end)
+            else
+                result = false
+            end
+        end
+        for _, token in ipairs(lease.launchers or {}) do
+            if token.touched then
+                if mapLeaseParentSafe(token.button, token.parent) then
+                    restore(function() token.button:Show() end)
+                else
+                    result = false
+                end
+            end
+        end
         if lease.trim then
             local trim = lease.trim
             if mapFrameSafe(trim.parent) and mapFrameSafe(trim.region) then
@@ -722,12 +921,13 @@ function NativeAccess:OpenLiveMinimap()
         if not self:PlaceLiveMinimapShell(shell) then return nil end
         local width, height = shell.viewport:GetWidth(), shell.viewport:GetHeight()
         if not mapNumber(width, 1, 2000) or not mapNumber(height, 1, 2000) then return nil end
-        -- Fit the complete captured cluster. Never crop/resize the map child,
-        -- its mask or buttons; those have no proven restoration contract.
+        -- Fit the complete captured cluster. Never crop or resize native
+        -- children; decoration tokens are independently capability-gated.
         return math.min(width / lease.width, height / lease.height), width, height
     end)
     if not prepared or not mapNumber(scale, 0.5, 2) then return fallback("stock-fallback-size") end
     lease.fitScale, lease.viewWidth, lease.viewHeight = scale, vw, vh
+    captureMapTerrainFit(lease)
     -- All getters are captured before writes. One owner retains the lease
     -- until exact restoration succeeds, including on partial setup failure.
     if self.liveMapTrimEvent then
@@ -735,6 +935,9 @@ function NativeAccess:OpenLiveMinimap()
     else
         self.liveMapTrimReason = "rotation-event-unavailable"
     end
+    lease.mask, self.liveMapMaskReason = self:CaptureLiveMapMask(lease)
+    lease.launchers, self.liveMapLauncherReason = captureMapLaunchers(lease)
+    lease.zoneFont, self.liveMapZoneFontReason = captureMapZoneFont(lease)
     local prior = self.liveMapPrior
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
@@ -751,6 +954,21 @@ function NativeAccess:OpenLiveMinimap()
         if lease.trim then
             lease.trim.region:Hide()
             self.liveMapTrimReason = "fixed-ring-hide-requested"
+        end
+        if lease.mask and not lease.mask.external then
+            lease.mask.touched = true
+            assert(self:WriteLiveMapMask(lease, SQUARE_MAP_MASK))
+            if not lease.mask.external then self.liveMapMaskReason = "square-mask-requested" end
+        end
+        for _, token in ipairs(lease.launchers) do
+            token.touched = true
+            token.button:Hide()
+        end
+        if lease.zoneFont then
+            local z = lease.zoneFont
+            z.touched = true
+            writeMapZoneFont(z.region, z.targetPath, z.targetSize, z.targetFlags)
+            self.liveMapZoneFontReason = "zone-font-requested"
         end
     end)
     if not applied then
@@ -974,12 +1192,21 @@ function NativeAccess:GetDebugStatus()
         liveMinimapClosePending = self.liveMapClosePending == true,
         liveMinimapTrimLease = self.liveMapLease ~= nil and self.liveMapLease.trim ~= nil,
         liveMinimapTrimReason = self.liveMapTrimReason or "not-attempted",
+        liveMinimapMaskReason = self.liveMapMaskReason or "not-attempted",
+        liveMinimapMaskObserved = self.liveMapMaskObserved ~= nil,
+        liveMinimapMaskObserver = self.liveMapMaskObserverFrame ~= nil,
+        liveMinimapMaskLease = self.liveMapLease ~= nil and self.liveMapLease.mask ~= nil,
+        liveMinimapLauncherReason = self.liveMapLauncherReason or "not-attempted",
+        liveMinimapLauncherCount = self.liveMapLease and #(self.liveMapLease.launchers or {}) or 0,
+        liveMinimapZoneFontReason = self.liveMapZoneFontReason or "not-attempted",
         -- Requested geometry from the addon-owned lease, not native readback.
         liveMinimapFitScale = self.liveMapLease and self.liveMapLease.fitScale or 0,
         liveMinimapViewWidth = self.liveMapLease and self.liveMapLease.viewWidth or 0,
         liveMinimapViewHeight = self.liveMapLease and self.liveMapLease.viewHeight or 0,
         liveMinimapClusterWidth = self.liveMapLease and self.liveMapLease.width or 0,
         liveMinimapClusterHeight = self.liveMapLease and self.liveMapLease.height or 0,
+        liveMinimapTerrainWidth = self.liveMapLease and self.liveMapLease.terrainWidth or 0,
+        liveMinimapTerrainHeight = self.liveMapLease and self.liveMapLease.terrainHeight or 0,
         objectiveTrackerSecureGateArmed = self.objectiveSecureGateArmed == true,
         objectiveTrackerReason = self.lastReasons.objectives or "not-attempted",
         objectiveTrackerPending = self.pendingRefolds.objectives == true,
