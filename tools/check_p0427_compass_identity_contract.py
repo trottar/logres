@@ -22,7 +22,7 @@ assert '"distance unavailable"' in C and 'math.floor(yards + 0.5)' in C
 assert 'Possible repair:' not in C and 'Possible quest giver:' not in C
 assert 'nativeCurrentQuestOffers[row.questID] == true' in C
 assert 'self.dbHistoricalQuestExcluded = self.dbHistoricalQuestExcluded + 1' in C
-assert 'local cap=row.potential == true and 50' in C
+assert 'local cap=ambientNPC and ambient.radius' in C
 assert 'reserveMarkerBearing(candidate.x, markerWidth, occupied)' in C
 assert 'glyph:SetVertexColor(style.r, style.g, style.b, 1)' in C
 assert 'distanceYards = dist, potential = true' in N

@@ -1,0 +1,35 @@
+P0522 Configurable ambient NPC discovery
+Verified baseline: 30d90fc7caa622528459f9d53e1b28b5a614a771
+Candidate runtime version: 0.0.385-dev
+PREWRITE: 380/380 STATIC PASS
+POSTWRITE: 380/380 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Commands.lua
+Logres/Core/Database.lua
+Logres/Core/Preferences.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/Compass.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0522_AMBIENT_NPC_POLICY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0522_AMBIENT_NPC_POLICY.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0230_dynamic_nearby_contract.py
+tools/check_p0235_service_candidates_contract.py
+tools/check_p0347_subscription_lifecycle_contract.py
+tools/check_p0427_compass_identity_contract.py
+tools/check_p0522_ambient_npc_contract.py
+tools/test_p0476_npc_near_center.lua
+tools/test_p0522_ambient_npc.lua
+P0522_MANIFEST.txt

@@ -66,7 +66,8 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0520 L-001/005 live gate; QuestieDB only; L-030 PARTIAL.
+P0522 policy UNVERIFIED; P0523 UI next.
+P0520 L-001/005 live gate; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
 P0497 PASS; P0501 L-002 OPEN.

@@ -40,7 +40,12 @@ for src,name,event,depth,compact,announce in (
          name+' must collect/rethrow dispatch failure')
     need('if subscription.active then' in pub and 'subscription.handler(' in pub,
          name+' must skip unsubscribed callbacks')
-    sub_start=src.index(f'function Logres:{announce}(')
+    # P0522 keeps the same tombstone lifecycle in a shared domain-aware registrar.
+    sub_start=src.index('local function subscribePreferenceDomain(') if name=='preference' else src.index(f'function Logres:{announce}(')
+    if name=='preference':
+        need('return subscribePreferenceDomain(handler, "general")' in src and
+             'return subscribePreferenceDomain(handler, "ambient")' in src,
+             'both preference channels must share the original cleanup lifecycle')
     sub=src[sub_start:src.index('    return unsubscribe\nend',sub_start)+len('    return unsubscribe\nend')]
     need('if not subscription.active then' in sub and
          'subscription.active = false' in sub and 'subscription.handler = nil' in sub and

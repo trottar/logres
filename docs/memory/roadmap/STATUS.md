@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0522 — Configurable ambient NPC discovery (2026-11-30)
+
+P0521 `30d90fc7` verified. Additive schema-3 categories/radius and isolated preference subscription; provider multi-role, current-area service spawns, distance-first role selection, bounded cache and diagnostics. Existing quest eligibility, focus, tracking, native sources, P0520 interaction pending preserved. Client UNVERIFIED. P0523 settings UI next. Evidence: `docs/memory/evidence/P0522_AMBIENT_NPC_POLICY.md`.
+
 ## P0520 — NPC stage and required-item readiness (2026-11-30)
 
 P0519 main `27aff5b66439564a0c0aa1ea7d202f507beb2cce` verified, exact tree

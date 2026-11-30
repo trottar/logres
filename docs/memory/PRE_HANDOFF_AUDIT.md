@@ -2283,3 +2283,7 @@ checker. The check-name inventory matches GitHub P0509 + P0510 exactly
 (370 entries; FNV64 cd72d828cd7145a3). Corrected candidate has no
 observed static test failures; exact-final archive/payload revalidation
 remains the release gate. Client remains UNVERIFIED.
+
+## P0522 — Ambient NPC policy (2026-11-30)
+
+Exact P0521 tree reconstructed from the verified P0511 author snapshot, guarded P0512–P0520 payloads and verified P0521 documentation diff. Four deliberate historical policy migrations (P0230/P0235/P0427 radius/cache and P0347 shared registrar) retain the underlying invariants and are covered by actual-source regression fixtures. Initial sweep exposed prior-field snapshot literals, dispatcher capture budget and the P0476 extracted fixture dependency. Restored explicit prior fields and dispatcher capture budget; provided the default ambient policy in the existing fixture harness without altering its assertions. No other historical checkers altered. The 8192-row dense single-role offline fixture led to replacing full sorting with bounded nearest-per-role selection (33.725 to 6.942 ms mean, synthetic only). Release gate: exact candidate 380/380 static checks, 97 Lua 5.4 parses, diff hygiene, verified payload and transactional refusal/rollback. Exact results are recorded in the P0522 release receipt. Client UNVERIFIED.

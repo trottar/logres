@@ -500,6 +500,9 @@ function Logres:CaptureBugIncident()
         return self:GetModule("QuestieDBNearby"):GetDebugStatus()
     end), {"state", "map", "area", "zoneNPCs", "questNPCs", "spawns",
         "nearby", "truncated", "questIDTruncated", "serviceNearby", "serviceStatus",
+        "radius", "questCategoryFiltered", "questRadiusExcluded", "serviceCategoryFiltered",
+        "serviceRadiusExcluded", "serviceQuotaExcluded", "serviceQuestDuplicates",
+        "serviceCached", "serviceTruncated", "serviceCrossZoneNPCs", "serviceCrossZoneSpawns",
         "eligibilityQualified", "eligibilityRejected", "eligibilityLimited",
         "eligibilityChecks", "eligibilityCache", "eligibilityLastReason",
         "eligibilityLastQuestID", "eligibilityLastNPCID", "eligibilityLastInvalidation",
@@ -600,6 +603,11 @@ Logres:RegisterEvent("PLAYER_LOGIN", function()
         end
     end)
     Logres:SubscribePreferences(function(_, _, changes, reason)
+        for field in pairs(changes) do
+            Logres:TraceEvent("preference", field, {reason = reason})
+        end
+    end)
+    Logres:SubscribeAmbientNPCPreferences(function(_, _, changes, reason)
         for field in pairs(changes) do
             Logres:TraceEvent("preference", field, {reason = reason})
         end

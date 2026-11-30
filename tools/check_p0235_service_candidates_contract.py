@@ -13,7 +13,7 @@ def has(s,words,context):
     for w in words:
         if w not in s: errors.append(f'{context}: missing {w}')
 has(n,('LOCAL_RADIUS_YARDS = 50','IDS_PER_FRAME = 96',
-    'MAX_SERVICE_SPAWNS_PER_NPC = 16','MAX_SERVICE_SPAWNS_PER_CATEGORY = 96',
+    'MAX_SERVICE_SPAWNS_PER_NPC = 16','MAX_SERVICE_CACHED_SPAWNS = 8192',
     'MAX_NEARBY_SERVICES = 32','MAX_NEARBY_PER_SERVICE_KIND = 2',
     'read(lib.RequireContract, 1)','read(lib.RequireContract, 4)',
     'ordinary(lib.Enum, "table")','ordinary(enums.npcFlags, "table")',
@@ -24,7 +24,7 @@ has(n,('LOCAL_RADIUS_YARDS = 50','IDS_PER_FRAME = 96',
     'questIDs = questIDs',
     'self.serviceCategoryCached', 'self.serviceStatus',
     'self.serviceNearby = #serviceHits','function Nearby:GetNearbyRows(',
-    'return unique, self.state, services', 'SERVICE_PRIORITY',
+    'return unique, self.state, services', 'for _, role in ipairs(SERVICE_ROLES) do',
     'self.state = self.truncated and "ready-partial" or "ready"'), 'nearby')
 has(n,('"FLIGHT_MASTER"','"INNKEEPER"','"REPAIR"'), 'role names')
 if n.count('read(npc.GetAllIds)') != 1:errors.append('multiple full NPC ID scans')
@@ -36,7 +36,7 @@ has(c,('db:GetNearbyRows(', 'self.serviceMarkers',
     'candidate.serviceKind','role = "flight"',
     'role = "inn"','role = "repair"',
     'glyph:SetVertexColor', 'self.dbCandidateShown',
-    'local cap=row.potential == true and 50'), 'compass')
+    'local cap=ambientNPC and ambient.radius'), 'compass')
 has(cmd,('Logres compass services:', 'Logres questiedbservices:',
     'local function runCompassCheck()',
     'nearby:StartIndex("panel-map-diagnostic")'), 'panel')

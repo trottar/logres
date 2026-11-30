@@ -754,6 +754,9 @@ local Compass = Logres:RegisterModule("Compass", {
         self:SubscribePreferences(function()
             self:ReconcilePolicy("preference")
         end)
+        self:OwnCleanup(Logres:SubscribeAmbientNPCPreferences(function()
+            self:RefreshAvailableQuestPOIs("ambient-preference")
+        end))
 
         self:ReconcilePolicy("enable")
     end,
@@ -891,6 +894,8 @@ function Compass:RefreshAvailableQuestPOIs(reason)
         if okRadius and not isSecret(value) and type(value)=="number"
             and value>0 then radius=value end
     end
+    local ambient = Logres.GetAmbientNPCPolicy and Logres:GetAmbientNPCPolicy()
+        or {radius = 50, enabled = {}}
     local localPOIs,majorQuests,tracked={},{},{}
     local services={}
     -- SourceProbe sampled a non-secret, ordinary super-track ID. A missing
@@ -958,6 +963,11 @@ function Compass:RefreshAvailableQuestPOIs(reason)
     local seenQuest={}
     local function add(row,role,key)
         if type(row)~="table" then return end
+        local ambientNPC = role == "service" or (role == "poi"
+            and type(row.questID) == "number" and row.questID > 0)
+        if ambientNPC and ambient.enabled[role == "service" and row.serviceKind or "quest"] == false then
+            return
+        end
         local dx,dy
         if row.potential == true then
             -- Provider canonical-map positions have already been compared to
@@ -971,7 +981,7 @@ function Compass:RefreshAvailableQuestPOIs(reason)
             dy=(row.y-py)*source.mapHeight
         end
         local distance=math.sqrt(dx*dx+dy*dy)
-        local cap=row.potential == true and 50
+        local cap=ambientNPC and ambient.radius
             or (radius and (role=="quest" and radius*8 or radius))
         if not cap or distance>cap then return end
         -- Native quest/POI markers retain their accepted 3/4yd hysteresis.
@@ -1069,7 +1079,7 @@ function Compass:RefreshAvailableQuestPOIs(reason)
         local candidate={distance=distance,relative=relative,magnitude=magnitude,
             x=relative*PIXELS_PER_DEGREE,
             name=focusedIdentity(row.name, identityRole),
-            potential=row.potential == true, sortKey=tostring(key),
+            potential=row.potential == true, sortKey=tostring(key), ambientNPC=ambientNPC,
             mapOnly=providerNPC, liveProof=liveProof, uncertainNear=uncertainNearNPC,
             arrivalMagnitude=arrivalMagnitude, rotationRecovered=rotationRecovered,
             currentQuestOffer=role=="poi" and type(row.questID)=="number"
@@ -1139,6 +1149,7 @@ function Compass:RefreshAvailableQuestPOIs(reason)
         local dbRows, dbStatus, serviceRows = db:GetNearbyRows(mapID,px,py,source.mapWidth,source.mapHeight,nativeCurrentQuestOffers)
         self.dbNearbyStatus = dbStatus
         self.dbServiceStatus = db.serviceStatus or "unavailable"
+        self.dbDualRoleServiceSuppressed = db.serviceQuestDuplicates or 0
         local confirmedQuestNPCs = {}
         if type(dbRows) == "table" then
             self.dbNearbyCount = #dbRows
@@ -1263,7 +1274,7 @@ function Compass:RefreshAvailableQuestPOIs(reason)
                 scale, band = manualWaypointDepthScaleForDistance(candidate.distance, radius)
                 scale = clamp(scale, MANUAL_RENDER_SCALE_MIN, MANUAL_RENDER_SCALE_MAX)
             else
-                local cap = candidate.potential and 50 or radius
+                local cap = candidate.ambientNPC and ambient.radius or radius
                 scale = nearbySizeScale(candidate.distance, cap)
             end
             local markerWidth = (role == "quest" and (roleStyle.width or 10)

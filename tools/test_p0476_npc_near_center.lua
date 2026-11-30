@@ -22,6 +22,7 @@ local chunk = "return function(self, row, role, prior)\n" .. [[
     local mapID=1
     local px,py = 0,0
     local radius = 50
+    local ambient = {radius=50, enabled={}} -- P0522 default policy, same historical radius
     local localPOIs,majorQuests,tracked,services={},{},{},{}
     self.nearQuestCenterKeys = prior or {}
     self.liveNearbyNPCIDs = self.liveNearbyNPCIDs or {}

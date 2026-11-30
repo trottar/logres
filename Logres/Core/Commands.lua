@@ -2190,6 +2190,12 @@ function Logres:RunQuestieDBLocationProbe()
             tostring(snapshot.serviceRoleCount or 0),
             tostring(snapshot.serviceNearbyKinds or 0)
         ))
+        emit(string.format(
+            "Logres ambientnpc: radius=%s questCategory=%s questRadius=%s serviceCategory=%s serviceRadius=%s serviceQuota=%s serviceQuestDuplicates=%s crossZoneNPCs=%s crossZoneSpawns=%s",
+            tostring(snapshot.radius), tostring(snapshot.questCategoryFiltered), tostring(snapshot.questRadiusExcluded),
+            tostring(snapshot.serviceCategoryFiltered), tostring(snapshot.serviceRadiusExcluded), tostring(snapshot.serviceQuotaExcluded),
+            tostring(snapshot.serviceQuestDuplicates), tostring(snapshot.serviceCrossZoneNPCs), tostring(snapshot.serviceCrossZoneSpawns)
+        ))
     end
 end
 
@@ -3705,6 +3711,7 @@ local function printHelp()
     emit("  /logres gossipsourcecheck  (READ-ONLY)")
     emit("  /logres aurastatusprobe")
     emit("  /logres worldtargetprobe")
+    emit("  /logres ambientnpc [radius 10–200|category on/off]")
     emit("  /logres questiedbprobe")
     emit("  /logres navigationsourceprobe")
     emit("  /logres classpetspecialprobe")
@@ -3788,6 +3795,33 @@ local function handleCommand(message)
     if command == "settings" then
         if not Logres:ToggleSettingsPanel() then
             emit("Logres: settings panel is not available yet.")
+        end
+        return
+    end
+
+    if command == "ambientnpc" then
+        local policy = Logres:GetAmbientNPCPolicy()
+        if argument == "" then
+            emit("Logres ambient NPC radius: " .. policy.radius .. " yd")
+            for categoryIndex, kind in ipairs(Logres:GetAmbientNPCCategories()) do
+                emit(kind .. ": " .. (policy.enabled[kind] and "on" or "off"))
+            end
+        else
+            local kind, value = argument:match("^(%S+)%s+(%S+)$")
+            if kind == "radius" then
+                local yards = tonumber(value)
+                if not yards or yards < 10 or yards > 200 or yards ~= math.floor(yards) then
+                    emit("Logres: radius must be an integer 10–200 yards.")
+                else
+                    Logres:SetPreference("ambientNPCRadius", yards, "ambientnpc")
+                    emit("Logres ambient NPC radius: " .. yards .. " yd")
+                end
+            elseif kind and policy.enabled[kind] ~= nil and (value == "on" or value == "off") then
+                Logres:SetPreference("ambientNPC_" .. kind, value == "on", "ambientnpc")
+                emit("Logres ambient NPC " .. kind .. ": " .. value)
+            else
+                emit("Usage: /logres ambientnpc [radius 10–200|category on/off]")
+            end
         end
         return
     end

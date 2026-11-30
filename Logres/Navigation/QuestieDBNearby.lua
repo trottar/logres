@@ -34,10 +34,8 @@ local SERVICE_ROLES = {
     { kind = "reforge", flag = "ARCANE_REFORGER" },
     { kind = "transmog", flag = "TRANSMOGRIFIER" },
 }
-local SERVICE_PRIORITY = {}
-for index, role in ipairs(SERVICE_ROLES) do SERVICE_PRIORITY[role.kind] = index end
 local MAX_SERVICE_SPAWNS_PER_NPC = 16
-local MAX_SERVICE_SPAWNS_PER_CATEGORY = 96
+local MAX_SERVICE_CACHED_SPAWNS = 8192 -- zone-wide safety bound; no per-role pre-distance cap
 local MAX_NEARBY_SERVICES = 32
 local MAX_NEARBY_PER_SERVICE_KIND = 2
 
@@ -532,6 +530,7 @@ function Nearby:Unavailable(reason)
     self.serviceStatus = reason
     self.serviceNearby = 0
     self.serviceNearbyKinds = 0
+    self.serviceCrossZoneNPCs, self.serviceCrossZoneSpawns = 0, 0
     self.mapID = nil
     self.areaID = nil
     self.areaMapping = nil
@@ -752,6 +751,8 @@ function Nearby:StartIndex(reason)
     self.serviceCategoryCached = {}
     for _, role in ipairs(SERVICE_ROLES) do self.serviceCategoryCached[role.kind] = 0 end
     self.serviceTruncated = false
+    self.serviceCrossZoneNPCs = 0
+    self.serviceCrossZoneSpawns = 0
     self.serviceNearby = 0
     self.serviceNearbyKinds = 0
     self.mapID = map
@@ -771,9 +772,13 @@ function Nearby:ScanChunk()
     for idx = self.scanIndex, last do
         self.scanned = self.scanned + 1
         local id = number(self.ids[idx])
-        if id and id > 0 and number(read(npc.zoneID, id)) == self.areaID then
-            self.zoneNPCs = self.zoneNPCs + 1
-            local quests = ordinary(read(npc.questStarts, id), "table")
+        if id and id > 0 then
+            local primaryArea = number(read(npc.zoneID, id))
+            local homeZone = primaryArea == self.areaID
+            if homeZone then self.zoneNPCs = self.zoneNPCs + 1 end
+            -- Preserve the proven home-zone quest eligibility path. Services
+            -- may have source-backed spawns outside their primary zone.
+            local quests = homeZone and ordinary(read(npc.questStarts, id), "table") or nil
             local startQuestID = quests and number(quests[1])
             local questIDs, questSeen = {}, {}
             if quests then
@@ -794,15 +799,15 @@ function Nearby:ScanChunk()
             -- A service is a service regardless of the NPC's quest history.
             -- Only the optional v4 capability uses npcFlags; v1 quest indexing
             -- continues unchanged if that contract or enum is unavailable.
-            local serviceKind
+            local serviceKind, serviceKinds = nil, {}
             if self.serviceEnabled then
                 local bits = number(read(npc.npcFlags, id))
                 if bits and bits >= 0 and bits == math.floor(bits) then
                     for _, role in ipairs(SERVICE_ROLES) do
                         local mask = self.serviceRoleMasks[role.kind]
                         if mask and bits % (mask * 2) >= mask then
-                            serviceKind = role.kind
-                            break -- one preferred service category per NPC
+                            serviceKind = serviceKind or role.kind
+                            serviceKinds[#serviceKinds + 1] = role.kind
                         end
                     end
                 end
@@ -813,6 +818,7 @@ function Nearby:ScanChunk()
                 local here = spawns and ordinary(spawns[self.areaID], "table")
                 if here then
                     local name = ordinary(read(npc.name, id), "string") or "Unknown NPC"
+                    local crossZoneCounted = false
                     for j = 1, MAX_SPAWNS_PER_NPC do
                         local row = ordinary(here[j], "table")
                         if not row then break end
@@ -834,14 +840,23 @@ function Nearby:ScanChunk()
                                 end
                             end
                             if serviceKind and j <= MAX_SERVICE_SPAWNS_PER_NPC then
-                                local count = self.serviceCategoryCached[serviceKind]
-                                if count < MAX_SERVICE_SPAWNS_PER_CATEGORY then
+                                if #self.serviceRows < MAX_SERVICE_CACHED_SPAWNS then
                                     self.serviceRows[#self.serviceRows + 1] = {
                                         x = x / 100, y = y / 100,
                                         npcID = id, name = name,
-                                        serviceKind = serviceKind, potential = true,
+                                        serviceKind = serviceKind, serviceKinds = serviceKinds,
+                                        potential = true,
                                     }
-                                    self.serviceCategoryCached[serviceKind] = count + 1
+                                    for _, kind in ipairs(serviceKinds) do
+                                        self.serviceCategoryCached[kind] = (self.serviceCategoryCached[kind] or 0) + 1
+                                    end
+                                    if primaryArea and not homeZone then
+                                        self.serviceCrossZoneSpawns = (self.serviceCrossZoneSpawns or 0) + 1
+                                        if not crossZoneCounted then
+                                            self.serviceCrossZoneNPCs = (self.serviceCrossZoneNPCs or 0) + 1
+                                            crossZoneCounted = true
+                                        end
+                                    end
                                 else
                                     self.serviceTruncated = true
                                 end
@@ -883,6 +898,14 @@ local function readVector(value)
 end
 
 function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
+    local policy = Logres.GetAmbientNPCPolicy and Logres:GetAmbientNPCPolicy()
+        or {radius = LOCAL_RADIUS_YARDS, enabled = {}}
+    local radius = policy.radius
+    local enabled = policy.enabled
+    self.ambientRadius = radius
+    self.questCategoryFiltered, self.questRadiusExcluded = 0, 0
+    self.serviceCategoryFiltered, self.serviceRadiusExcluded, self.serviceQuotaExcluded = 0, 0, 0
+    self.serviceQuestDuplicates = 0
     self.serviceNearby = 0
     self.serviceNearbyKinds = 0
     self.nearbyCount = 0
@@ -927,7 +950,11 @@ function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
         local dx = (item.x - px) * width
         local dy = (item.y - py) * height
         local dist = math.sqrt(dx * dx + dy * dy)
-        if dist <= LOCAL_RADIUS_YARDS then
+        if enabled.quest == false then
+            self.questCategoryFiltered = self.questCategoryFiltered + 1
+        elseif dist > radius then
+            self.questRadiusExcluded = self.questRadiusExcluded + 1
+        else
             hits[#hits + 1] = {
                 dxYards = dx, dyYards = dy, name = item.name,
                     sourceX = item.x, sourceY = item.y,
@@ -938,8 +965,10 @@ function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
         end
     end
     table.sort(hits, function(a,b)
-        if a.distanceYards == b.distanceYards then return a.npcID < b.npcID end
-        return a.distanceYards < b.distanceYards
+        if a.distanceYards ~= b.distanceYards then return a.distanceYards < b.distanceYards end
+        if a.npcID ~= b.npcID then return a.npcID < b.npcID end
+        if a.sourceX ~= b.sourceX then return a.sourceX < b.sourceX end
+        return a.sourceY < b.sourceY
     end)
     self.nearbyCount = #hits
     local unique, seen = {}, {}
@@ -1023,47 +1052,87 @@ function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
             end
         end
     end
-    local serviceHits = {}
+    local serviceHits, roleHits = {}, {}
     if self.serviceEnabled then
         for i = 1, #self.serviceRows do
             local item = self.serviceRows[i]
             local dx = (item.x - px) * width
             local dy = (item.y - py) * height
             local dist = math.sqrt(dx * dx + dy * dy)
-            if dist <= LOCAL_RADIUS_YARDS then
-                serviceHits[#serviceHits + 1] = {
-                    dxYards = dx, dyYards = dy, name = item.name,
-                    sourceX = item.x, sourceY = item.y,
-                    npcID = item.npcID, serviceKind = item.serviceKind,
-                    distanceYards = dist, potential = true,
-                }
+            if dist > radius then
+                self.serviceRadiusExcluded = self.serviceRadiusExcluded + 1
+            else
+                local hit
+                for _, kind in ipairs(item.serviceKinds or {item.serviceKind}) do
+                    if enabled[kind] ~= false then
+                        if not hit then
+                            hit = {dxYards = dx, dyYards = dy, name = item.name,
+                                sourceX = item.x, sourceY = item.y, npcID = item.npcID,
+                                distanceYards = dist, potential = true}
+                            serviceHits[#serviceHits + 1] = hit
+                        end
+                        local bucket = roleHits[kind]
+                        if not bucket then bucket = {}; roleHits[kind] = bucket end
+                        bucket[#bucket + 1] = hit
+                    end
+                end
+                if not hit then self.serviceCategoryFiltered = self.serviceCategoryFiltered + 1 end
             end
         end
     end
     self.serviceNearby = #serviceHits
-    local kinds = {}
-    for _, hit in ipairs(serviceHits) do kinds[hit.serviceKind] = true end
     local count = 0
-    for _ in pairs(kinds) do count = count + 1 end
+    for _ in pairs(roleHits) do count = count + 1 end
     self.serviceNearbyKinds = count
-    -- Flight masters retain first choice among services in the capped pool.
-    -- This ordering does not change native POI or accepted quest lanes.
-    table.sort(serviceHits, function(a, b)
-        local first = SERVICE_PRIORITY[a.serviceKind] or 99
-        local second = SERVICE_PRIORITY[b.serviceKind] or 99
-        if first ~= second then return first < second end
-        if a.distanceYards == b.distanceYards then return a.npcID < b.npcID end
-        return a.distanceYards < b.distanceYards
-    end)
-    local services, seenService, perKind = {}, {}, {}
-    for i = 1, #serviceHits do
-        local row = serviceHits[i]
-        local count = perKind[row.serviceKind] or 0
-        if not seenService[row.npcID] and count < MAX_NEARBY_PER_SERVICE_KIND then
-            seenService[row.npcID] = true
-            perKind[row.serviceKind] = count + 1
-            services[#services + 1] = row
-            if #services >= MAX_NEARBY_SERVICES then break end
+    -- Preserve role priority, but find only the nearest two distinct NPCs
+    -- per enabled role. No full sort of an arbitrarily crowded local bucket.
+    local function nearest(a, b)
+        if not b then return true end
+        if a.distanceYards ~= b.distanceYards then return a.distanceYards < b.distanceYards end
+        if a.npcID ~= b.npcID then return a.npcID < b.npcID end
+        if a.sourceX ~= b.sourceX then return a.sourceX < b.sourceX end
+        return a.sourceY < b.sourceY
+    end
+    local services, seenService = {}, {}
+    -- Preserve confirmed-quest priority before consuming service slots.
+    local qualified = {}
+    for _, row in ipairs(unique) do
+        if row.providerEligible == true then qualified[row.npcID] = true end
+        if type(currentQuestOffers) == "table" then
+            for _, qid in ipairs(row.questIDs or {}) do
+                if currentQuestOffers[qid] == true then qualified[row.npcID] = true; break end
+            end
+        end
+    end
+    for _, role in ipairs(SERVICE_ROLES) do
+        if #services >= MAX_NEARBY_SERVICES then break end
+        local kind = role.kind
+        local bucket = roleHits[kind]
+        if bucket then
+            for slot = 1, MAX_NEARBY_PER_SERVICE_KIND do
+                if #services >= MAX_NEARBY_SERVICES then break end
+                local best
+                for _, row in ipairs(bucket) do
+                    if not qualified[row.npcID] and not seenService[row.npcID] and nearest(row, best) then
+                        best = row
+                    end
+                end
+                if not best then break end
+                seenService[best.npcID] = true
+                best.serviceKind = kind
+                services[#services + 1] = best
+            end
+        end
+    end
+    local quotaNPCs = {}
+    for _, row in ipairs(serviceHits) do
+        if not seenService[row.npcID] and not quotaNPCs[row.npcID] then
+            quotaNPCs[row.npcID] = true
+            if qualified[row.npcID] then
+                self.serviceQuestDuplicates = self.serviceQuestDuplicates + 1
+            else
+                self.serviceQuotaExcluded = self.serviceQuotaExcluded + 1
+            end
         end
     end
     return unique, self.state, services
@@ -1111,7 +1180,15 @@ function Nearby:GetDebugStatus()
         observedNoOfferLastReason = self.observedNoOfferLastReason,
 
         nearby = self.nearbyCount or 0, truncated = self.truncated == true,
-        radius = LOCAL_RADIUS_YARDS,
+        radius = self.ambientRadius or LOCAL_RADIUS_YARDS,
+        questCategoryFiltered = self.questCategoryFiltered or 0,
+        questRadiusExcluded = self.questRadiusExcluded or 0,
+        serviceCategoryFiltered = self.serviceCategoryFiltered or 0,
+        serviceRadiusExcluded = self.serviceRadiusExcluded or 0,
+        serviceQuotaExcluded = self.serviceQuotaExcluded or 0,
+        serviceQuestDuplicates = self.serviceQuestDuplicates or 0,
+        serviceCrossZoneNPCs = self.serviceCrossZoneNPCs or 0,
+        serviceCrossZoneSpawns = self.serviceCrossZoneSpawns or 0,
         serviceEnabled = self.serviceEnabled == true,
         serviceStatus = self.serviceStatus or "not-started",
         serviceCached = #(self.serviceRows or {}),
@@ -1126,7 +1203,7 @@ function Nearby:GetDebugStatus()
         serviceInnCached = self.serviceCategoryCached and self.serviceCategoryCached.inn or 0,
         serviceRepairCached = self.serviceCategoryCached and self.serviceCategoryCached.repair or 0,
         serviceTruncated = self.serviceTruncated == true,
-        coverage = "provider-canonical-zone-primary-NPCs-only",
+        coverage = "provider-canonical-zone-quests-and-service-spawns",
     }
 end
 

@@ -36,6 +36,33 @@ local PREFERENCE_SPECS = {
     },
 }
 
+-- P0522: flat scalar settings preserve existing schema-3 saves and snapshot isolation.
+local AMBIENT_NPC_CATEGORIES = {"quest", "flight", "inn", "repair", "vendor", "trainer", "banker", "auction", "stable", "battle", "healer", "guide", "tabard", "petition", "barber", "reforge", "transmog"}
+local AMBIENT_RADIUS_DEFAULT, AMBIENT_RADIUS_MIN, AMBIENT_RADIUS_MAX = 50, 10, 200
+PREFERENCE_SPECS.ambientNPCRadius = {valueType = "number"}
+for _, kind in ipairs(AMBIENT_NPC_CATEGORIES) do
+    PREFERENCE_SPECS["ambientNPC_" .. kind] = {valueType = "boolean"}
+end
+
+local function validAmbientRadius(value)
+    return type(value) == "number" and value >= AMBIENT_RADIUS_MIN
+        and value <= AMBIENT_RADIUS_MAX and value == math.floor(value)
+end
+
+local function isAmbientPreference(name)
+    return name == "ambientNPCRadius" or name:sub(1, 11) == "ambientNPC_"
+end
+
+local function readPreferenceValue(name)
+    local value = Logres.db.settings[name]
+    if name == "ambientNPCRadius" then
+        return validAmbientRadius(value) and value or AMBIENT_RADIUS_DEFAULT
+    elseif name:sub(1, 11) == "ambientNPC_" then
+        return value ~= false
+    end
+    return value
+end
+
 local function requireDatabase()
     if not Logres.db or not Logres.db.settings then
         error("Logres preferences require an initialized database")
@@ -53,13 +80,50 @@ end
 local function copyPreferences()
     requireDatabase()
 
-    return {
+    local result = {
         revision = preferenceRevision,
         immersionEnabled = Logres.db.settings.immersionEnabled and true or false,
         activeQuestEnabled = Logres.db.settings.activeQuestEnabled and true or false,
         worldEnemyEnabled = Logres.db.settings.worldEnemyEnabled == true,
         screenSpaceEnemyFrameEnabled = Logres.db.settings.screenSpaceEnemyFrameEnabled == true,
     }
+    result.ambientNPCRadius = readPreferenceValue("ambientNPCRadius")
+    for _, kind in ipairs(AMBIENT_NPC_CATEGORIES) do
+        local key = "ambientNPC_" .. kind
+        result[key] = readPreferenceValue(key)
+    end
+    return result
+end
+
+function Logres:GetAmbientNPCPolicy()
+    requireDatabase()
+    local policy = {radius = readPreferenceValue("ambientNPCRadius"), enabled = {}}
+    for _, kind in ipairs(AMBIENT_NPC_CATEGORIES) do
+        policy.enabled[kind] = readPreferenceValue("ambientNPC_" .. kind)
+    end
+    return policy
+end
+
+function Logres:GetAmbientNPCCategories()
+    local result = {}
+    for i, kind in ipairs(AMBIENT_NPC_CATEGORIES) do result[i] = kind end
+    return result
+end
+
+local function copySnapshot(previous)
+    local result = {
+        revision = previous.revision,
+        immersionEnabled = previous.immersionEnabled,
+        activeQuestEnabled = previous.activeQuestEnabled,
+        worldEnemyEnabled = previous.worldEnemyEnabled,
+        screenSpaceEnemyFrameEnabled = previous.screenSpaceEnemyFrameEnabled,
+        ambientNPCRadius = previous.ambientNPCRadius,
+    }
+    for _, kind in ipairs(AMBIENT_NPC_CATEGORIES) do
+        local key = "ambientNPC_" .. kind
+        result[key] = previous[key]
+    end
+    return result
 end
 
 local function copyChanges(source)
@@ -75,7 +139,7 @@ local function copyChanges(source)
     return result
 end
 
-local function publishPreferenceChange(previous, changes, reason)
+local function publishPreferenceChange(previous, changes, reason, domain)
     local current = copyPreferences()
 
     preferenceDispatchDepth = preferenceDispatchDepth + 1
@@ -84,18 +148,14 @@ local function publishPreferenceChange(previous, changes, reason)
             local subscription = preferenceListeners[index]
 
             if subscription.active then
-                subscription.handler(
-                    copyPreferences(),
-                    {
-                        revision = previous.revision,
-                        immersionEnabled = previous.immersionEnabled,
-                        activeQuestEnabled = previous.activeQuestEnabled,
-                        worldEnemyEnabled = previous.worldEnemyEnabled,
-                        screenSpaceEnemyFrameEnabled = previous.screenSpaceEnemyFrameEnabled,
-                    },
-                    copyChanges(changes),
-                    reason
-                )
+                if subscription.domain == domain then
+                    subscription.handler(
+                        copyPreferences(),
+                        copySnapshot(previous),
+                        copyChanges(changes),
+                        reason
+                    )
+                end
             end
         end
     end)
@@ -117,10 +177,10 @@ end
 function Logres:GetPreference(name)
     requireDatabase()
     requirePreference(name)
-    return self.db.settings[name]
+    return readPreferenceValue(name)
 end
 
-function Logres:SubscribePreferences(handler)
+local function subscribePreferenceDomain(handler, domain)
     if type(handler) ~= "function" then
         error("Logres:SubscribePreferences requires a function handler")
     end
@@ -128,6 +188,7 @@ function Logres:SubscribePreferences(handler)
     local subscription = {
         active = true,
         handler = handler,
+        domain = domain,
     }
 
     preferenceListeners[#preferenceListeners + 1] = subscription
@@ -148,6 +209,16 @@ function Logres:SubscribePreferences(handler)
     return unsubscribe
 end
 
+-- The existing preference channel continues to notify the existing owners.
+-- Ambient changes are local to navigation: no quest/HUD/native UI reconcile.
+function Logres:SubscribePreferences(handler)
+    return subscribePreferenceDomain(handler, "general")
+end
+
+function Logres:SubscribeAmbientNPCPreferences(handler)
+    return subscribePreferenceDomain(handler, "ambient")
+end
+
 function Logres:SetPreference(name, value, reason)
     requireDatabase()
 
@@ -162,7 +233,10 @@ function Logres:SetPreference(name, value, reason)
         ))
     end
 
-    local oldValue = self.db.settings[name]
+    if name == "ambientNPCRadius" and not validAmbientRadius(value) then
+        error("Ambient NPC radius must be an integer from 10 to 200 yards")
+    end
+    local oldValue = readPreferenceValue(name)
 
     if oldValue == value then
         return false
@@ -180,7 +254,8 @@ function Logres:SetPreference(name, value, reason)
         },
     }
 
-    publishPreferenceChange(previous, changes, reason or "manual")
+    publishPreferenceChange(previous, changes, reason or "manual",
+        isAmbientPreference(name) and "ambient" or "general")
     return true
 end
 

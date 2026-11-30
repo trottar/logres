@@ -25,7 +25,7 @@ if f.count('read(npc.GetAllIds)')!=1:err.append('NPC list should be read once pe
 for term in ('Logres:GetModule("QuestieDBNearby")','db:GetNearbyRows(',
  'self.dbCandidateShown', 'focusedIdentity(row.name, identityRole)',
  'candidate.potential', 'self.dbNearbyStatus',
- 'local cap=row.potential == true and 50'):
+ 'local cap=ambientNPC and ambient.radius'):
  if term not in c:err.append('compass integration missing '+term)
 if 'Logres questiedbnearby:' not in cmd or '"questieDBLocationProbe"' not in cmd:
  err.append('existing Phase E panel probe not wired')
