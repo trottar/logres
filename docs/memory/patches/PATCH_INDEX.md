@@ -1,3 +1,7 @@
+## P0523 — Navigation settings (2026-11-30)
+
+P0522 `33e6c897` exact tree verified; user reports “Works great!” scoped ambient discovery PASS. Individual category, radius, cross-zone, performance and reload persistence variants not independently attested. P0523 adds a Gameplay/Navigation page to the existing settings module, 17 policy-driven toggles, integer radius slider, atomic enable/disable/reset, isolated preference refresh with owned subscription cleanup. P0520 pending; minimap unchanged. Client UNVERIFIED. Evidence `docs/memory/evidence/P0523_NAVIGATION_SETTINGS.md`.
+
 ## P0522 — Configurable ambient NPC discovery (2026-11-30)
 
 P0521 `30d90fc7` verified. Additive schema-3 categories/radius and isolated preference subscription; provider multi-role, current-area service spawns, distance-first role selection, bounded cache and diagnostics. Existing quest eligibility, focus, tracking, native sources, P0520 interaction pending preserved. Client UNVERIFIED. P0523 settings UI next. Evidence: `docs/memory/evidence/P0522_AMBIENT_NPC_POLICY.md`.

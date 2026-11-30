@@ -35,7 +35,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Verified State
 
-- P0440 `bec4038` #11161 target12/secondary17/combat29/targeting4.
+- P0440 `bec4038` scoped PASS; see evidence.
 - P0422 FAIL; P0423 PASS.
 
 - P0420 `bd55e34` H.2; P0421 V6 translated 15 owned regions.
@@ -66,7 +66,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0522 policy UNVERIFIED; P0523 UI next.
+P0522 scoped PASS `33e6c897`; P0523 UI gate; P0524 minimap next.
 P0520 L-001/005 live gate; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.

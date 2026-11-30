@@ -110,6 +110,11 @@ function Logres:GetAmbientNPCCategories()
     return result
 end
 
+-- P0523: the settings UI reads the same limits/default as the policy.
+function Logres:GetAmbientNPCRadiusBounds()
+    return AMBIENT_RADIUS_MIN, AMBIENT_RADIUS_MAX, AMBIENT_RADIUS_DEFAULT
+end
+
 local function copySnapshot(previous)
     local result = {
         revision = previous.revision,
@@ -256,6 +261,32 @@ function Logres:SetPreference(name, value, reason)
 
     publishPreferenceChange(previous, changes, reason or "manual",
         isAmbientPreference(name) and "ambient" or "general")
+    return true
+end
+
+-- Bulk changes are a single ambient transaction, never 17 compass refreshes.
+-- Reset is deliberately scoped to ambient NPC preferences, not gameplay settings.
+function Logres:SetAmbientNPCAll(enabled, resetRadius, reason)
+    requireDatabase()
+    if type(enabled) ~= "boolean" or type(resetRadius) ~= "boolean" then
+        error("Ambient NPC bulk settings require booleans")
+    end
+    local previous = copyPreferences()
+    local changes = {}
+    for _, kind in ipairs(AMBIENT_NPC_CATEGORIES) do
+        local key = "ambientNPC_" .. kind
+        if previous[key] ~= enabled then
+            changes[key] = {old = previous[key], new = enabled}
+            self.db.settings[key] = enabled
+        end
+    end
+    if resetRadius and previous.ambientNPCRadius ~= AMBIENT_RADIUS_DEFAULT then
+        changes.ambientNPCRadius = {old = previous.ambientNPCRadius, new = AMBIENT_RADIUS_DEFAULT}
+        self.db.settings.ambientNPCRadius = AMBIENT_RADIUS_DEFAULT
+    end
+    if next(changes) == nil then return false end
+    preferenceRevision = preferenceRevision + 1
+    publishPreferenceChange(previous, changes, reason or "ambient-bulk", "ambient")
     return true
 end
 

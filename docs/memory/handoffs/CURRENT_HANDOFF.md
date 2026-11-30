@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# P0517/18 PASS; P0519 PASS; P0520; P0522.
+# P0517/18 PASS; P0519 PASS; P0520; P0522 PASS; P0523.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -15,13 +15,13 @@
 # P0481:
 # P0480: unproven.
 # P0479: no tildes.
-# P0478: FAIL; P0477 FAIL.
-# P0477: #16399 false-floor 2yd.
+# P0478: FAIL.
+# P0477: FAIL; #16399 false-floor 2yd.
 # P0476: snap FAIL; L-002 OPEN.
 # P0475: L-037 PARTIAL; P0474 PASS.
 # P0474: P0473 #16018 FAIL.
 # P0468: L-051 auras; UNVERIFIED.
-# P0466: scoped names PASS.
+# P0466: names PASS.
 # P0465: Sheet04 accepted.
 # P0464: per-unit transaction retained.
 # P0463: #13743/#13745/#13748 regression.

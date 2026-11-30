@@ -1,0 +1,26 @@
+P0523 Navigation settings
+Verified baseline: 33e6c8975d937c82dc79ffbe79dff4e4a6650ef8
+Candidate runtime version: 0.0.386-dev
+PREWRITE: 381/381 STATIC PASS
+POSTWRITE: 381/381 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Preferences.lua
+Logres/Logres.toc
+Logres/Settings/Panel.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0523_NAVIGATION_SETTINGS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0523_NAVIGATION_SETTINGS.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0523_navigation_settings_contract.py
+tools/test_p0523_navigation_settings.lua
+P0523_MANIFEST.txt
