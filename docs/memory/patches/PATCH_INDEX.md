@@ -1,3 +1,7 @@
+## P0529 — Independent minimap terrain and header layout (2026-11-30)
+
+P0528 `25de9ece` verified; #29912 square capability PASS, fill/header FAIL, launcher PARTIAL; first-open #29908 mask unobserved. P0529 independent container/header lease, 328x328 requested terrain, expanded exact registry parents, explicit incident-only button inventory. Exact mask restoration unchanged; automatic acquisition BLOCKED, unknown buttons OPEN. Forever UNVERIFIED. Evidence `docs/memory/evidence/P0529_MINIMAP_TERRAIN_HEADER.md`.
+
 ## P0528 — Rectangular minimap capability and launcher isolation (2026-11-30)
 
 P0527 `c1ce23d` verified; user rejects circle and addon launchers, wants Logres location text. L-064/065/066 OPEN. P0528 observes exact mask setter token, trials square only when reversible, hides named addon launchers and restyles native zone font. Preserve ring, controls, PvP colors and stock restoration. Forever UNVERIFIED; evidence `docs/memory/evidence/P0528_MINIMAP_SHAPE_AND_LAUNCHERS.md`.

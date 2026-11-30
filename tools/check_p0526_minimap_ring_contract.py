@@ -5,7 +5,7 @@ import subprocess, shutil
 R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text()
 n=read('Logres/Immersion/NativeAccess.lua')
-capture=n.split('local function captureMapTrim()',1)[1].split('function NativeAccess:BuildLiveMinimap()',1)[0]
+capture=n.split('local function captureMapTrim()',1)[1].split('local SQUARE_MAP_MASK',1)[0]
 for t in ('MinimapCompassTexture, MinimapBackdrop','mapFrameSafe(region)','mapFrameSafe(parent)','region:GetParent()','parent:GetParent()','backdropOwner ~= Minimap','region:GetObjectType()','kind ~= "Texture"','mapOrdinary(atlas)','atlas:lower() ~= "ui-hud-minimap-frame"','mapOrdinary(shown)','if not shown then','return {region=region, parent=parent}'):
     assert t in capture,t
 assert ':Hide()' not in capture and ':Show()' not in capture
@@ -14,7 +14,7 @@ assert release.index('mapFrameSafe(trim.region)') < release.index('trim.region:S
 opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function NativeAccess:RequestLiveMinimap',1)[0]
 assert opening.index('captureMapTrim()') < opening.index('self.liveMapLease = lease') < opening.index('lease.trim.region:Hide()')
 assert 'if self.liveMapTrimEvent then' in opening and 'self:ReleaseLiveMinimap("setup-rolled-back")' in opening
-for t in ('MinimapBackdrop:Hide()', 'Minimap:Hide()', 'MinimapCompassTextureUnderlay:Hide()', 'SetMaskTexture(', 'SetParent(', 'GetChildren(', 'GetRegions(', 'SetCVar(', 'OnUpdate', 'C_Timer'):
+for t in ('MinimapBackdrop:Hide()', 'Minimap:Hide()', 'MinimapCompassTextureUnderlay:Hide()', 'SetMaskTexture(', 'SetParent(', 'GetRegions(', 'SetCVar(', 'OnUpdate', 'C_Timer'):
     assert t not in n,t
 assert 'self.events, "CVAR_UPDATE")' in n and 'arg:lower() == "rotateminimap"' in n and 'self:RequestLiveMinimap(false, "rotation-changed")' in n
 p=read('Logres/Dev/Panel.lua')
@@ -26,6 +26,11 @@ assert '| L-063 |' in read('docs/memory/investigations/ISSUE_LEDGER.md')
 assert n.count('pcall(lease.map.SetMaskTexture, lease.map, asset)') == 1
 assert n.count('SetMaskTexture') == 3  # presence gate, exact posthook, guarded writer
 assert 'lease.mask.touched = true' in n and 'lease.mask.external' in n
+# P0529 permits only one explicit, bounded incident-only button inventory.
+audit=n.split('function NativeAccess:CaptureLiveMapButtonAudit()',1)[1].split('function NativeAccess:BuildLiveMinimap()',1)[0]
+assert n.count('GetChildren(')==1 and audit.count('GetChildren(')==1
+for token in ('SetPoint(', 'SetSize(', ':Hide()', ':Show()', 'SetScale(', 'SetAlpha(', 'SetVertexColor(', 'SetScript('):
+    assert token not in audit,token
 engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
 assert engine
 subprocess.run([engine,str(R/'tools/test_p0525_live_minimap.lua'),str(R)],cwd=R,check=True)

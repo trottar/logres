@@ -635,6 +635,12 @@ local function captureMapLauncher(button, parent, expectedName, compartment)
     return ok and token or nil, ok and valid == true
 end
 
+local function mapLeaseParentSafeContainer(container, frame)
+    if not mapFrameSafe(container) or not mapFrameSafe(frame) then return false end
+    local ok, owner = pcall(container.GetParent, container)
+    return ok and mapOrdinary(owner) and owner == frame
+end
+
 local function captureMapLaunchers(lease)
     local tokens, rejected = {}, 0
     local compartment = captureMapLauncher(AddonCompartmentFrame, lease.frame, "AddonCompartmentFrame", true)
@@ -656,7 +662,16 @@ local function captureMapLaunchers(lease)
             seen[name] = true
             local found, button = pcall(library.GetMinimapButton, library, name)
             if found then
-                local token, known = captureMapLauncher(button, lease.map, "LibDBIcon10_" .. name, false)
+                local parentOK, parent = false, nil
+                if mapFrameSafe(button) then parentOK, parent = pcall(button.GetParent, button) end
+                local container = lease.frame.MinimapContainer
+                local accepted = parentOK and mapOrdinary(parent) and (parent == lease.map
+                    or parent == lease.frame or (mapOrdinary(container) and container ~= nil and parent == container
+                        and mapLeaseParentSafeContainer(container, lease.frame))
+                    or (mapOrdinary(MinimapBackdrop) and MinimapBackdrop ~= nil and parent == MinimapBackdrop
+                        and mapLeaseParentSafeContainer(MinimapBackdrop, lease.map)))
+                local token, known
+                if accepted then token, known = captureMapLauncher(button, parent, "LibDBIcon10_" .. name, false) end
                 if token then tokens[#tokens+1] = token end
                 if not known then rejected = rejected + 1 end
             else
@@ -724,6 +739,160 @@ local function mapLeaseParentSafe(region, parent)
     return ok and mapOrdinary(current) and current == parent
 end
 
+-- P0529: independent, reversible geometry of the source-identified native
+-- MinimapContainer and native zone header. Only a centered, square-sized
+-- fixed layout with fully captured ordinary geometry is eligible. Shape
+-- remains a separate exact-token mask trial; do not guess the original.
+local function captureMapPoints(frame, allowedParent)
+    local count = frame:GetNumPoints()
+    if not mapNumber(count, 1, 8, true) then return nil end
+    local points = {}
+    for i=1,count do
+        local p, rel, rp, x, y = frame:GetPoint(i)
+        if not mapOrdinary(p) or not mapOrdinary(rel) or not mapOrdinary(rp)
+            or type(p) ~= "string" or not MAP_POINTS[p] or type(rp) ~= "string" or not MAP_POINTS[rp]
+            or (rel ~= allowedParent and rel ~= nil) or not mapNumber(x,-100000,100000)
+            or not mapNumber(y,-100000,100000) then return nil end
+        points[i] = {p,rel,rp,x,y}
+    end
+    return points
+end
+
+local function captureMapHeaderTexture(region, button)
+    if not mapLeaseParentSafe(region, button) then return nil end
+    local kind, atlas = region:GetObjectType(), region:GetAtlas()
+    if not mapOrdinary(kind) or kind ~= "Texture" or not mapOrdinary(atlas)
+        or type(atlas) ~= "string" or atlas:lower() ~= "ui-hud-minimap-header-button" then return nil end
+    local r,g,b,a = region:GetVertexColor()
+    if not mapNumber(r,0,1) or not mapNumber(g,0,1) or not mapNumber(b,0,1) or not mapNumber(a,0,1) then return nil end
+    return {region=region,parent=button,r=r,g=g,b=b,a=a}
+end
+
+local function captureMapIndependentLayout(lease)
+    if not lease.trim or not lease.zoneFont then return nil, "fixed-layout-and-header-required" end
+    local ok, token, reason = pcall(function()
+        local container, map, frame = lease.frame.MinimapContainer, lease.map, lease.frame
+        if not mapLeaseParentSafe(container,frame) or not mapLeaseParentSafe(map,container)
+            or not mapOrdinary(container.Minimap) or container.Minimap ~= map then return nil, "container-identity-unavailable" end
+        local mp = captureMapPoints(map,container)
+        if not mp or #mp ~= 1 or mp[1][1] ~= "CENTER" or mp[1][3] ~= "CENTER"
+            or mp[1][4] ~= 0 or mp[1][5] ~= 0 then return nil, "terrain-not-centered" end
+        local cp = captureMapPoints(container,frame)
+        local cs = container:GetScale()
+        local mw,mh = lease.terrainWidth,lease.terrainHeight
+        if not cp or not mapNumber(cs,0.1,10) or not mapNumber(mw,1,2000) or not mapNumber(mh,1,2000)
+            or math.abs(mw-mh)>1 then return nil, "terrain-geometry-unavailable" end
+        local factor = math.min(lease.viewWidth/mw,lease.viewHeight/mh)
+        local target = cs*factor
+        if not mapNumber(factor,0.5,2) or not mapNumber(target,0.1,3) then return nil, "terrain-fit-out-of-range" end
+        local z=lease.zoneFont
+        local button,region = z.parent,z.region
+        if not mapLeaseParentSafe(button,frame) or not mapLeaseParentSafe(region,button) then return nil,"header-identity-unavailable" end
+        local bp,rp = captureMapPoints(button,frame),captureMapPoints(region,button)
+        local bw,bh,rw,rh = button:GetWidth(),button:GetHeight(),region:GetWidth(),region:GetHeight()
+        local bs,rs,fs = button:GetEffectiveScale(),region:GetEffectiveScale(),frame:GetEffectiveScale()
+        if not bp or not rp or not mapNumber(bw,1,1000) or not mapNumber(bh,1,100)
+            or not mapNumber(rw,1,1000) or not mapNumber(rh,1,100)
+            or not mapNumber(bs,0.001,100) or not mapNumber(rs,0.001,100) or not mapNumber(fs,0.001,100)
+            or math.abs(bs/fs-1)>0.001 or math.abs(rs/bs-1)>0.001 then return nil,"header-geometry-unavailable" end
+        local base, hover = captureMapHeaderTexture(button.StateTexture,button),captureMapHeaderTexture(button.AddTexture,button)
+        if not base or not hover then return nil,"header-art-unavailable" end
+        -- The native clock and calendar are adjacent to this button. Keep
+        -- dedicated horizontal space for tracking (left) and clock/calendar (right).
+        local scale=lease.fitScale
+        local headerW=212/scale
+        local labelW=168/scale
+        if not mapNumber(headerW,120,424) or not mapNumber(labelW,90,336) or bh*scale>32 then return nil,"header-fit-out-of-range" end
+        return {container=container,frame=frame,points=cp,scale=cs,targetScale=target,
+            width=mw*factor,height=mh*factor,button=button,buttonPoints=bp,buttonWidth=bw,buttonHeight=bh,
+            region=region,regionPoints=rp,regionWidth=rw,regionHeight=rh,
+            targetButtonWidth=headerW,targetRegionWidth=labelW,headerTextures={base,hover}},"independent-layout-captured"
+    end)
+    if not ok then return nil,"independent-layout-capture-failed" end
+    return token,reason
+end
+
+local function restoreMapPoints(frame, points, fallback)
+    local ok=pcall(function()
+        frame:ClearAllPoints()
+        for _,p in ipairs(points) do frame:SetPoint(p[1],p[2],p[3],p[4],p[5]) end
+    end)
+    if not ok then
+        -- Retain the lease and an explicit usable anchor for a later retry.
+        pcall(function() frame:ClearAllPoints();frame:SetPoint(fallback[1],fallback[2],fallback[3],fallback[4],fallback[5]) end)
+        error("independent-anchor-restore-failed")
+    end
+end
+
+local function applyMapIndependentLayout(lease, shell)
+    local t=lease.independentLayout
+    t.containerTouched=true
+    t.container:SetScale(t.targetScale)
+    t.container:ClearAllPoints()
+    t.container:SetPoint("CENTER",shell.viewport,"CENTER",0,0)
+    t.buttonTouched=true
+    t.button:SetSize(t.targetButtonWidth,t.buttonHeight)
+    t.button:ClearAllPoints()
+    t.button:SetPoint("TOPLEFT",shell.root,"TOPLEFT",60/lease.fitScale,-8/lease.fitScale)
+    t.regionTouched=true
+    t.region:SetSize(t.targetRegionWidth,t.regionHeight)
+    t.region:ClearAllPoints()
+    t.region:SetPoint("LEFT",t.button,"LEFT",4,0)
+    for _,v in ipairs(t.headerTextures) do
+        v.touched=true
+        -- Decorative texture only. The visible native label, button and
+        -- hover/click/PvP scripts remain native; vertex alpha is independent
+        -- of the native hover animation's alpha setter.
+        v.region:SetVertexColor(v.r,v.g,v.b,0)
+    end
+    lease.terrainWidth,lease.terrainHeight=t.width,t.height
+end
+
+-- P0529 explicit incident-only, bounded named button inventory. Never use
+-- this evidence as a suppression list. Skip protected/restricted surfaces.
+function NativeAccess:CaptureLiveMapButtonAudit()
+    local lease=self.liveMapLease
+    if not lease or not mapUnlocked() then return "unavailable",0,0,{} end
+    local names,unnamed,skipped={},0,0
+    local roots={lease.frame,lease.map}
+    local container=lease.frame.MinimapContainer
+    if mapLeaseParentSafe(container,lease.frame) then roots[#roots+1]=container end
+    if mapLeaseParentSafe(MinimapBackdrop,lease.map) then roots[#roots+1]=MinimapBackdrop end
+    for _,parent in ipairs(roots) do
+        if mapFrameSafe(parent) then
+            local ok,children=pcall(function()
+                local n=parent:GetNumChildren()
+                if not mapNumber(n,0,128,true) then return nil end
+                return {parent:GetChildren()}
+            end)
+            if ok and mapOrdinary(children) and type(children)=="table" and #children<=128 then
+                for _,button in ipairs(children) do
+                    if mapLeaseParentSafe(button,parent) then
+                        local good,name=pcall(function()
+                            local kind=button:GetObjectType()
+                            if not mapOrdinary(kind) or (kind~="Button" and kind~="DropdownButton" and kind~="CheckButton") then return false end
+                            local shown=button:IsShown()
+                            if not mapOrdinary(shown) or shown~=true then return false end
+                            local n=button:GetName()
+                            if not mapOrdinary(n) then return nil end
+                            if n==nil and type(button.GetDebugName)=="function" then n=button:GetDebugName() end
+                            if mapOrdinary(n) and type(n)=="string" and #n>0 and #n<=72
+                                and n:match("^[%w _%-%./:]+$") then return n end
+                            return nil
+                        end)
+                        if good and type(name)=="string" then
+                            if #names<32 then names[#names+1]=name else skipped=skipped+1 end
+                        elseif good and name==nil then unnamed=unnamed+1
+                        elseif not good then skipped=skipped+1 end
+                    else skipped=skipped+1 end
+                end
+            else skipped=skipped+1 end
+        else skipped=skipped+1 end
+    end
+    table.sort(names)
+    return skipped>0 and "partial" or "captured",#names,unnamed,names
+end
+
 function NativeAccess:BuildLiveMinimap()
     if self.liveMapShell then return self.liveMapShell end
     local shell = Logres.MinimapPreview:NewLiveShell()
@@ -781,7 +950,7 @@ end
 function NativeAccess:RefreshLiveMinimapZoom()
     if not self.liveMapLease then return end
     local z, n = mapZoom()
-    self.liveMapShell:RenderNative({kind="native", zoom=z, levels=n})
+    self.liveMapShell:RenderNative({kind="native", zoom=z, levels=n, terrainFit=self.liveMapLease.independentLayout ~= nil})
 end
 
 function NativeAccess:StepLiveMinimapZoom(delta)
@@ -822,6 +991,34 @@ function NativeAccess:ReleaseLiveMinimap(reason)
                 self.liveMapMaskReason = "mask-restored"
             else
                 result = false
+            end
+        end
+        local t=lease.independentLayout
+        if t then
+            for _,v in ipairs(t.headerTextures) do
+                if v.touched then
+                    if mapLeaseParentSafe(v.region,v.parent) then
+                        restore(function() v.region:SetVertexColor(v.r,v.g,v.b,v.a) end)
+                    else result=false end
+                end
+            end
+            if t.regionTouched then
+                if mapLeaseParentSafe(t.region,t.button) then
+                    restore(function() t.region:SetSize(t.regionWidth,t.regionHeight) end)
+                    restore(function() restoreMapPoints(t.region,t.regionPoints,{"LEFT",t.button,"LEFT",4,0}) end)
+                else result=false end
+            end
+            if t.buttonTouched then
+                if mapLeaseParentSafe(t.button,t.frame) then
+                    restore(function() t.button:SetSize(t.buttonWidth,t.buttonHeight) end)
+                    restore(function() restoreMapPoints(t.button,t.buttonPoints,{"TOPLEFT",self.liveMapShell.root,"TOPLEFT",60/lease.fitScale,-8/lease.fitScale}) end)
+                else result=false end
+            end
+            if t.containerTouched then
+                if mapLeaseParentSafe(t.container,t.frame) then
+                    restore(function() t.container:SetScale(t.scale) end)
+                    restore(function() restoreMapPoints(t.container,t.points,{"CENTER",self.liveMapShell.viewport,"CENTER",0,0}) end)
+                else result=false end
             end
         end
         if lease.zoneFont and lease.zoneFont.touched then
@@ -921,8 +1118,8 @@ function NativeAccess:OpenLiveMinimap()
         if not self:PlaceLiveMinimapShell(shell) then return nil end
         local width, height = shell.viewport:GetWidth(), shell.viewport:GetHeight()
         if not mapNumber(width, 1, 2000) or not mapNumber(height, 1, 2000) then return nil end
-        -- Fit the complete captured cluster. Never crop or resize native
-        -- children; decoration tokens are independently capability-gated.
+        -- Fit the stock cluster first. A separate square-capable container
+        -- lease may enlarge its terrain without resizing the map itself.
         return math.min(width / lease.width, height / lease.height), width, height
     end)
     if not prepared or not mapNumber(scale, 0.5, 2) then return fallback("stock-fallback-size") end
@@ -938,12 +1135,13 @@ function NativeAccess:OpenLiveMinimap()
     lease.mask, self.liveMapMaskReason = self:CaptureLiveMapMask(lease)
     lease.launchers, self.liveMapLauncherReason = captureMapLaunchers(lease)
     lease.zoneFont, self.liveMapZoneFontReason = captureMapZoneFont(lease)
+    lease.independentLayout, self.liveMapIndependentReason = captureMapIndependentLayout(lease)
     local prior = self.liveMapPrior
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
     local applied = pcall(function()
         Logres.MinimapPreview:Hide()
-        assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels}))
+        assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels, terrainFit=lease.independentLayout ~= nil}))
         shell.root:Show()
         frame:SetScale(scale)
         frame:SetAlpha(0.75)
@@ -969,6 +1167,10 @@ function NativeAccess:OpenLiveMinimap()
             z.touched = true
             writeMapZoneFont(z.region, z.targetPath, z.targetSize, z.targetFlags)
             self.liveMapZoneFontReason = "zone-font-requested"
+        end
+        if lease.independentLayout then
+            applyMapIndependentLayout(lease,shell)
+            self.liveMapIndependentReason="independent-layout-requested"
         end
     end)
     if not applied then
@@ -1199,6 +1401,8 @@ function NativeAccess:GetDebugStatus()
         liveMinimapLauncherReason = self.liveMapLauncherReason or "not-attempted",
         liveMinimapLauncherCount = self.liveMapLease and #(self.liveMapLease.launchers or {}) or 0,
         liveMinimapZoneFontReason = self.liveMapZoneFontReason or "not-attempted",
+        liveMinimapIndependentReason = self.liveMapIndependentReason or "not-attempted",
+        liveMinimapIndependentLease = self.liveMapLease ~= nil and self.liveMapLease.independentLayout ~= nil,
         -- Requested geometry from the addon-owned lease, not native readback.
         liveMinimapFitScale = self.liveMapLease and self.liveMapLease.fitScale or 0,
         liveMinimapViewWidth = self.liveMapLease and self.liveMapLease.viewWidth or 0,

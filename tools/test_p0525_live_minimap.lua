@@ -18,6 +18,8 @@ function methods:SetAlpha(v) self.alpha=v end
 function methods:SetMovable(v) self.movable=v end
 function methods:SetClampedToScreen(v) self.clamped=v end
 function methods:SetTexture(t) self.texture=t end
+function methods:SetVertexColor(...) self.vertex={...} end
+function methods:GetVertexColor() return table.unpack(self.vertex or {1,1,1,1}) end
 function methods:SetTexCoord(...) self.coords={...} end
 function methods:SetText(t) self.text=t end
 function methods:SetTextColor(...) self.color={...} end
@@ -241,7 +243,7 @@ end
 local addonA=named(Minimap,"LibDBIcon10_A","Button")
 local addonHidden=named(Minimap,"LibDBIcon10_Hidden","Button");addonHidden:Hide()
 local addonProtected=named(Minimap,"LibDBIcon10_Protected","Button");addonProtected.protected=true
-local wrongParent=named(cluster,"LibDBIcon10_Wrong","Button")
+local wrongParent=named(UIParent,"LibDBIcon10_Wrong","Button")
 local unknown=named(Minimap,"UnknownButton","Button")
 AddonCompartmentFrame=named(cluster,"AddonCompartmentFrame","DropdownButton")
 local icons={A=addonA,Hidden=addonHidden,Protected=addonProtected,Wrong=wrongParent}
@@ -340,3 +342,100 @@ assert(zone.font[1]=="stock.ttf");assert(native:ToggleLiveMinimap("binding"));zo
 p528open();immersion=false;native:Reconcile("preference");p528restored();assert(cluster.shown and Minimap.mask=="rotation-mask")
 assert(installs==1)
 print("P0528 actual-source observed/getter mask token, external supersession, launcher identity, zone font, geometry, combat, rollback and OFF PASS")
+
+
+-- P0529: exact source-identified centered container and widened native header.
+immersion=true;native:Reconcile("preference")
+if native.manualOpen.navigation then native:Toggle("navigation") end
+cluster:SetSize(273,283)
+local container=named(cluster,"MinimapContainer","Frame")
+cluster.MinimapContainer=container;container.Minimap=Minimap;Minimap.parent=container
+container:SetSize(215,226);container:SetScale(1)
+container:SetPoint("TOP",cluster,"TOP",10,-30)
+Minimap:SetSize(198,198);Minimap:SetPoint("CENTER",container,"CENTER",0,0)
+function Minimap:GetEffectiveScale() return 0.8*container.scale end
+function zoneButton:GetEffectiveScale() return 0.8 end
+function zone:GetEffectiveScale() return 0.8 end
+zoneButton:SetSize(152,23);zoneButton:SetPoint("TOP",cluster,"TOP",10,0)
+zone:SetPoint("LEFT",zoneButton,"LEFT",8,-1);zone:SetText("Thunderbrew Distillery")
+local baseTexture=named(zoneButton,"HeaderState","Texture")
+local hoverTexture=named(zoneButton,"HeaderHover","Texture")
+for _,texture in ipairs({baseTexture,hoverTexture}) do
+    function texture:GetAtlas() return "ui-hud-minimap-header-button" end
+    texture:SetVertexColor(0.9,0.8,0.7,0.6)
+end
+zoneButton.StateTexture=baseTexture;zoneButton.AddTexture=hoverTexture
+local extraCluster=named(cluster,"LibDBIcon10_Cluster","Button")
+local extraContainer=named(container,"LibDBIcon10_Container","Button")
+local extraBackdrop=named(MinimapBackdrop,"LibDBIcon10_Backdrop","Button")
+icons.Cluster=extraCluster;icons.Container=extraContainer;icons.Backdrop=extraBackdrop
+names={"A","Hidden","Protected","Wrong","Cluster","Container","Backdrop"}
+-- GetChildren and GetNumChildren model ordinary API results; no protected read.
+function methods:GetChildren()
+    assert(not self.protected)
+    local children={}
+    for _,f in ipairs(frames) do if f.parent==self then children[#children+1]=f end end
+    return table.unpack(children)
+end
+function methods:GetNumChildren() local children={self:GetChildren()};return #children end
+local function near(a,b) return math.abs(a-b)<0.00001 end
+local function restored529()
+    assert(not native.liveMapLease and not s.root.shown and ring.shown)
+    assert(container.scale==1 and container.point[1]=="TOP" and container.point[2]==cluster
+        and container.point[3]=="TOP" and container.point[4]==10 and container.point[5]==-30)
+    assert(zoneButton.width==152 and zoneButton.height==23 and zoneButton.point[1]=="TOP"
+        and zoneButton.point[2]==cluster and zoneButton.point[4]==10 and zoneButton.point[5]==0)
+    assert(zone.width==110 and zone.height==12 and zone.point[1]=="LEFT" and zone.point[2]==zoneButton
+        and zone.point[4]==8 and zone.point[5]==-1)
+    assert(baseTexture.vertex[4]==0.6 and hoverTexture.vertex[4]==0.6)
+    assert(zone.font[1]=="stock.ttf" and zone.font[2]==10 and zone.text=="Thunderbrew Distillery" and zone.color[2]==1)
+    assert(extraCluster.shown and extraContainer.shown and extraBackdrop.shown and unknown.shown and addonProtected.shown)
+    stockLayout()
+end
+local function open529()
+    assert(native:ToggleLiveMinimap("binding"));local lease=native.liveMapLease;assert(lease.independentLayout,native.liveMapIndependentReason)
+    assert(near(lease.fitScale,328/283) and near(lease.terrainWidth,328) and near(lease.terrainHeight,328))
+    assert(near(container.scale,283/198) and container.point[1]=="CENTER" and container.point[2]==s.viewport)
+    assert(near(zoneButton.width,212/lease.fitScale) and near(zone.width,168/lease.fitScale)
+        and zoneButton.point[2]==s.root and zone.point[2]==zoneButton)
+    assert(baseTexture.vertex[4]==0 and hoverTexture.vertex[4]==0 and zoneButton.shown and zone.shown)
+    assert(zone.font[1]=="logres.ttf" and zone.text=="Thunderbrew Distillery" and zone.color[2]==1)
+    assert(not extraCluster.shown and not extraContainer.shown and not extraBackdrop.shown and unknown.shown and addonProtected.shown)
+    assert(not ring.shown and control.shown and Minimap.shown and MinimapBackdrop.shown and container.shown)
+    assert(Minimap.point[2]==container and Minimap.width==198 and Minimap.height==198)
+    assert(s.title.text=="" and s.grip.width==24 and #s.dragMarks==9 and s.dragMarks[1].shown)
+    assert(native:GetDebugStatus().liveMinimapIndependentLease)
+end
+-- Independent geometry works on first open even when no mask token exists;
+-- preserve the original circular/foreign mask until actually observed.
+native.liveMapMaskObserved=nil;local prev=Minimap.mask;local writesBefore=writes
+open529();assert(Minimap.mask==prev and writes==writesBefore and not native.liveMapLease.mask)
+assert(native:ToggleLiveMinimap("binding"));restored529()
+Minimap:SetMaskTexture(original);open529();assert(Minimap.mask==square)
+local reason,count,unnamed,auditNames=native:CaptureLiveMapButtonAudit()
+assert(reason=="partial" and count>=1 and table.concat(auditNames,";"):find("UnknownButton",1,true))
+assert(not table.concat(auditNames,";"):find("LibDBIcon10_Cluster",1,true))
+-- No audit mutations, including unknown button and protected registration.
+assert(unknown.shown and addonProtected.shown)
+s.plus.scripts.OnClick();assert(s.title.text=="" and s.dragMarks[1].shown)
+locked=true;local ar=native:CaptureLiveMapButtonAudit();assert(ar=="unavailable")
+assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored529();assert(Minimap.mask==original)
+-- Unknown container anchor/secret header geometry: previous whole-cluster fallback retained.
+local oldpoint=Minimap.point;Minimap:SetPoint("LEFT",container,"LEFT",0,0)
+assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapLease.independentLayout and native.liveMapIndependentReason=="terrain-not-centered")
+assert(s.title.text=="Local map" and not s.dragMarks[1].shown);assert(native:ToggleLiveMinimap("binding"));Minimap.point=oldpoint;restored529()
+local oldW=zone.GetWidth;zone.GetWidth=function() return secret end
+assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapLease.independentLayout)
+assert(native:ToggleLiveMinimap("binding"));zone.GetWidth=oldW;restored529()
+-- Failure after native container and header writes rolls back each property.
+local oldVertex=hoverTexture.SetVertexColor
+hoverTexture.SetVertexColor=function(self,r,g,b,a) oldVertex(self,r,g,b,a);if a==0 then error("header apply") end end
+assert(not native:ToggleLiveMinimap("binding"));hoverTexture.SetVertexColor=oldVertex;restored529()
+assert(cluster.shown and native:ToggleLiveMinimap("binding"))
+open529();local oldSetPoint=container.SetPoint
+container.SetPoint=function(self,p,rel,...) if rel==cluster then error("anchor restore") end;oldSetPoint(self,p,rel,...) end
+assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown and container.point[2]==s.viewport)
+container.SetPoint=oldSetPoint;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored529()
+open529();immersion=false;native:Reconcile("preference");restored529();assert(cluster.shown and Minimap.mask==original)
+print("P0529 actual-source terrain/header layout, known registry parents, read-only audit, independent mask fallback, combat and rollback PASS")

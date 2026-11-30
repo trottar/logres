@@ -71,6 +71,21 @@ function Preview:Build()
     local grip = CreateFrame("Button", nil, root)
     grip:SetPoint("TOPLEFT", root, "TOPLEFT", 12, -8)
     grip:SetSize(WIDTH - 58, 30)
+    self.grip = grip
+    if self.liveGeometry then
+        self.dragMarks = {}
+        for row=0,2 do
+            for col=0,2 do
+                local mark=grip:CreateTexture(nil,"OVERLAY")
+                mark:SetTexture("Interface\\Buttons\\WHITE8X8")
+                mark:SetVertexColor(0.88,0.71,0.40,1)
+                mark:SetSize(3,3)
+                mark:SetPoint("TOPLEFT",grip,"TOPLEFT",5+5*col,-8-5*row)
+                mark:Hide()
+                self.dragMarks[#self.dragMarks+1]=mark
+            end
+        end
+    end
     grip:RegisterForDrag("LeftButton")
     grip:SetScript("OnDragStart", function()
         if self.CanDrag and not self:CanDrag() then return end
@@ -149,7 +164,11 @@ end
 
 function Preview:RenderNative(model)
     if not self.root or type(model) ~= "table" or model.kind ~= "native" then return false end
-    self.title:SetText("Local map")
+    self.title:SetText(model.terrainFit and "" or "Local map")
+    self.grip:SetSize(model.terrainFit and 24 or WIDTH - 58, 30)
+    for _,mark in ipairs(self.dragMarks or {}) do
+        if model.terrainFit then mark:Show() else mark:Hide() end
+    end
     self.note:SetText("")
     self.terrain:Hide()
     local z, n = model.zoom, model.levels

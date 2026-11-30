@@ -1,0 +1,31 @@
+P0529 Independent minimap terrain and header layout
+Verified baseline: 25de9eceae5d494ad3d8330e39ee93593587068c
+Candidate runtime version: 0.0.392-dev
+PREWRITE: 387/387 STATIC PASS
+POSTWRITE: 387/387 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0529_MINIMAP_TERRAIN_HEADER.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0529_MINIMAP_TERRAIN_HEADER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0525_live_minimap_contract.py
+tools/check_p0526_minimap_ring_contract.py
+tools/check_p0527_minimap_fit_contract.py
+tools/check_p0528_minimap_shape_contract.py
+tools/check_p0529_minimap_terrain_header_contract.py
+tools/test_p0525_live_minimap.lua
+P0529_MANIFEST.txt

@@ -9,7 +9,7 @@ for token in ('function NativeAccess:OpenLiveMinimap()', 'function NativeAccess:
     assert token in n, token
 release=n.split('function NativeAccess:ReleaseLiveMinimap(reason)',1)[1].split('function NativeAccess:OpenLiveMinimap()',1)[0]
 assert release.index('frame:SetFrameLevel(lease.level)') < release.index('self.liveMapLease = nil') < release.index('self.liveMapShell.root:Hide()')
-for token in ('SetParent(', 'GetChildren(', 'GetRegions(', 'SetMaskTexture(', 'SetCVar(', 'SetBinding(', 'SetOverrideBinding', 'OnUpdate', 'C_Timer', 'SetAlpha(0)'):
+for token in ('SetParent(', 'GetRegions(', 'SetMaskTexture(', 'SetCVar(', 'SetBinding(', 'SetOverrideBinding', 'OnUpdate', 'C_Timer', 'SetAlpha(0)'):
     assert token not in n, token
 assert 'function Preview:NewLiveShell()' in p and 'function Preview:RenderNative(model)' in p and 'self.terrain:Hide()' in p
 assert 'if Logres.MinimapLiveActive then return false, "live-map-open" end' in p
@@ -21,6 +21,11 @@ assert x[1].attrib=={'name':'LOGRES_TOGGLE_MINIMAP','category':'ADDONS','header'
 assert n.count('pcall(lease.map.SetMaskTexture, lease.map, asset)') == 1
 assert n.count('SetMaskTexture') == 3  # presence gate, exact posthook, guarded writer
 assert 'lease.mask.touched = true' in n and 'lease.mask.external' in n
+# P0529 permits only one explicit, bounded incident-only button inventory.
+audit=n.split('function NativeAccess:CaptureLiveMapButtonAudit()',1)[1].split('function NativeAccess:BuildLiveMinimap()',1)[0]
+assert n.count('GetChildren(')==1 and audit.count('GetChildren(')==1
+for token in ('SetPoint(', 'SetSize(', ':Hide()', ':Show()', 'SetScale(', 'SetAlpha(', 'SetVertexColor(', 'SetScript('):
+    assert token not in audit,token
 engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
 assert engine
 subprocess.run([engine,str(R/'tools/test_p0525_live_minimap.lua'),str(R)],cwd=R,check=True)

@@ -12,7 +12,7 @@ for token in ('if not self:PlaceLiveMinimapShell(shell) then return nil end','ma
     assert token in opening,token
 assert opening.index('mapNumber(scale, 0.5, 2)') < opening.index('self.liveMapLease = lease') < opening.index('frame:SetScale(scale)')
 assert 'mapNumber(w, sw, 100000)' in n and 'mapNumber(h, sh, 100000)' in n
-for token in ('SetMaskTexture(', 'SetParent(', 'GetChildren(', 'GetRegions(', 'Minimap:SetSize(', 'Minimap:SetScale(', 'MinimapContainer:SetSize(', 'MinimapBackdrop:Hide()', 'OnUpdate', 'C_Timer'):
+for token in ('SetMaskTexture(', 'SetParent(', 'GetRegions(', 'Minimap:SetSize(', 'Minimap:SetScale(', 'MinimapContainer:SetSize(', 'MinimapBackdrop:Hide()', 'OnUpdate', 'C_Timer'):
     assert token not in n,token
 for key in ('FitScale','ViewWidth','ViewHeight','ClusterWidth','ClusterHeight'):
     assert 'liveMinimap'+key in n and 'liveMinimap'+key in read('Logres/Dev/Panel.lua')
@@ -21,6 +21,11 @@ for key in ('FitScale','ViewWidth','ViewHeight','ClusterWidth','ClusterHeight'):
 assert n.count('pcall(lease.map.SetMaskTexture, lease.map, asset)') == 1
 assert n.count('SetMaskTexture') == 3  # presence gate, exact posthook, guarded writer
 assert 'lease.mask.touched = true' in n and 'lease.mask.external' in n
+# P0529 permits only one explicit, bounded incident-only button inventory.
+audit=n.split('function NativeAccess:CaptureLiveMapButtonAudit()',1)[1].split('function NativeAccess:BuildLiveMinimap()',1)[0]
+assert n.count('GetChildren(')==1 and audit.count('GetChildren(')==1
+for token in ('SetPoint(', 'SetSize(', ':Hide()', ':Show()', 'SetScale(', 'SetAlpha(', 'SetVertexColor(', 'SetScript('):
+    assert token not in audit,token
 engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
 assert engine
 subprocess.run([engine,str(R/'tools/test_p0525_live_minimap.lua'),str(R)],cwd=R,check=True)

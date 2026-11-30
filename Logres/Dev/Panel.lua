@@ -362,10 +362,27 @@ function Logres:CaptureBugIncident()
         "liveMinimapTrimLease", "liveMinimapTrimReason",
         "liveMinimapMaskReason", "liveMinimapMaskObserved", "liveMinimapMaskObserver", "liveMinimapMaskLease",
         "liveMinimapLauncherReason", "liveMinimapLauncherCount", "liveMinimapZoneFontReason",
+        "liveMinimapIndependentReason", "liveMinimapIndependentLease",
         "liveMinimapFitScale", "liveMinimapViewWidth", "liveMinimapViewHeight",
         "liveMinimapClusterWidth", "liveMinimapClusterHeight", "liveMinimapTerrainWidth", "liveMinimapTerrainHeight",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
         "refoldFailures", "lastRefoldEvent"})
+    -- Explicit Report Bug only; ordinary named button evidence, not policy.
+    local auditOK,auditReason,auditCount,auditUnnamed,auditNames = pcall(function()
+        return self:GetModule("NativeAccess"):CaptureLiveMapButtonAudit()
+    end)
+    if auditOK then
+        local audit = pickTraceStatus({reason=auditReason,count=auditCount,
+            unnamed=auditUnnamed},{"reason","count","unnamed"})
+        audit.names={}
+        if type(auditNames)=="table" then
+            for i=1,math.min(#auditNames,32) do
+                local name=ordinaryTraceValue(auditNames[i])
+                if name then audit.names[#audit.names+1]=name end
+            end
+        end
+        incident.snapshot.minimapButtonAudit=audit
+    end
     incident.snapshot.nameplateLifecycle = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("WorldTargetProbe"):GetDebugStatus()
     end), {"lifecycleEventFrameReady", "lifecycleNameplateAddedRegistered",
