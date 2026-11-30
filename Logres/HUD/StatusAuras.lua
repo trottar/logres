@@ -741,6 +741,9 @@ function StatusAuras:GetDebugStatus()
         stockPlacementRecoveries = self.nativeDebuffs and self.nativeDebuffs.stockPlacementRecoveries or 0,
         stockPlacementLastEvent = self.nativeDebuffs and self.nativeDebuffs.stockPlacementLastEvent,
         stockRestrictionRegistered = self.stockRestrictionRegistered == true,
+        stockStyleReason = self.nativeDebuffs and self.nativeDebuffs.stockStyleReason,
+        stockStyleCount = self.nativeDebuffs and self.nativeDebuffs.stockStyleCount or 0,
+        stockStylePending = self.nativeDebuffs and self.nativeDebuffs.stockStylePending == true,
         nativeReason = self.nativeReason,
         eventsReady = self.unitAuraRegistered == true
             and self.targetEventRegistered == true
@@ -814,12 +817,14 @@ function StatusAuras:OnInitialize()
             if self.moduleEnabled and not self.preview and self.nativeActive
                 and Logres:GetPreferences().immersionEnabled == true then
                 Logres.NativeDebuffs.ReconcileStockPlayerHarmful(self.nativeDebuffs, event)
+                Logres.NativeDebuffs.ReconcileStockPlayerStyle(self.nativeDebuffs, true, event)
             end
             return
         end
         if not self.moduleEnabled then
             if event == "PLAYER_REGEN_ENABLED" and self.nativeDebuffs
-                and self.nativeDebuffs.stockPlacement then self:Refresh(event) end
+                and (self.nativeDebuffs.stockPlacement or self.nativeDebuffs.stockStylePending
+                    or (self.nativeDebuffs.stockStyleCount or 0) > 0) then self:Refresh(event) end
             return
         end
         if event == "UNIT_AURA" then

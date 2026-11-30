@@ -124,3 +124,16 @@ deployment, not each separate game login. The standalone update command is
 Same-version TOC checks are version/flavor checks, not full installed-file
 integrity verification. An inaccessible upstream or incompatible future release
 requires investigation, not a bypass. L-030 remains open until runtime evidence.
+
+
+## P0519 — Verified provider-only configuration
+
+P0518 main `2acc1cfc` verified. Forever #27350 session231, build 71139,
+Logres 0.0.382-dev, installed QuestieDB v1.1.7 Baked Forever, accepted
+contract5: 145 zone NPCs, 23 quest NPCs, 3 eligible and 3 shown in Redridge.
+User confirmed compass recovery and duplicate Questie tracker removal.
+Use **Logres + QuestieDB**, with standalone Questie disabled when only
+Logres presentation is desired. QuestieDB is the data addon; standalone
+Questie provides the tracker. No automatic disabling of third-party addons.
+P0518 deployment update remains unchanged; exact cause of prior MISSING
+state and future upstream transitions are not independently verified.

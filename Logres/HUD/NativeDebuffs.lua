@@ -61,6 +61,175 @@ function Native.StockPlayerHarmful()
     if ordinary(root) and root ~= nil then return root end
 end
 
+-- P0519: skin preallocated stock player buttons in place. Only structural
+-- handles and ordinary font configuration are read; native aura data, text,
+-- timers, visibility, dispel indicators and mouse interaction are untouched.
+local function styleSafe(object)
+    if not ordinary(object) or object == nil then return false end
+    local ok, safe = pcall(function()
+        if not ordinary(object.IsProtected) or type(object.IsProtected) ~= "function"
+            or not ordinary(object.IsForbidden) or type(object.IsForbidden) ~= "function" then return false end
+        local p, f = object:IsProtected(), object:IsForbidden()
+        return ordinary(p) and p == false and ordinary(f) and f == false
+    end)
+    return ok and safe == true
+end
+
+-- Texture and FontString protection is inherited from their exact Frame
+-- parent on clients without per-region IsProtected. Never read region state.
+local function styleRegionSafe(region, button, kind)
+    if not ordinary(region) or region == nil or not styleSafe(button) then return false end
+    local ok, safe = pcall(function()
+        local parent, actualKind = region:GetParent(), region:GetObjectType()
+        if not ordinary(parent) or parent ~= button or not ordinary(actualKind)
+            or actualKind ~= kind then return false end
+        for _, method in ipairs({"IsProtected", "IsForbidden"}) do
+            local fn = region[method]
+            if not ordinary(fn) then return false end
+            if fn ~= nil then
+                if type(fn) ~= "function" then return false end
+                local restricted = fn(region)
+                if not ordinary(restricted) or restricted ~= false then return false end
+            end
+        end
+        return true
+    end)
+    return ok and safe == true
+end
+
+local function fontSnapshot(region, button)
+    if not styleRegionSafe(region, button, "FontString") then return nil end
+    local ok, file, size, flags = pcall(function() return region:GetFont() end)
+    if not ok or not ordinary(file) or not ordinary(size) or not ordinary(flags)
+        or type(file) ~= "string" or type(size) ~= "number" or size <= 0
+        or (flags ~= nil and type(flags) ~= "string") then return nil end
+    return {region = region, button = button, file = file, size = size, flags = flags or ""}
+end
+
+local function setStockFont(saved, file, size, flags)
+    if not styleRegionSafe(saved.region, saved.button, "FontString") then return false end
+    local ok, result = pcall(function() return saved.region:SetFont(file, size, flags) end)
+    return ok and ordinary(result) and result ~= false
+end
+
+local function restoreStockStyle(entry)
+    if not entry.active then return true end
+    if not styleSafe(entry.root) or not styleSafe(entry.button) then entry.pending = true; return false end
+    local restored = true
+    if entry.border and not pcall(entry.border.Hide, entry.border) then restored = false end
+    for _, font in ipairs(entry.fonts or {}) do
+        if not setStockFont(font, font.file, font.size, font.flags) then restored = false end
+    end
+    entry.pending = not restored
+    if restored then entry.active, entry.fonts = false, nil end
+    return restored
+end
+
+local function styleStockButton(state, button, root, asset)
+    if not styleSafe(button) then return false end
+    local ok, icon, duration, count, nativeBorder, private = pcall(function()
+        return button.Icon, button.Duration, button.Count, button.DebuffBorder, button.isAuraAnchor
+    end)
+    if not ok or not ordinary(private) or (private ~= nil and private ~= false)
+        or not styleRegionSafe(icon, button, "Texture")
+        or not styleRegionSafe(nativeBorder, button, "Texture")
+        or not styleRegionSafe(duration, button, "FontString")
+        or not styleRegionSafe(count, button, "FontString") then return false end
+    local entry = state.stockStyleEntries[button]
+    if entry and entry.active then
+        if entry.root ~= root or entry.icon ~= icon or entry.fonts[1].region ~= duration
+            or entry.fonts[2].region ~= count or entry.pending then
+            if not restoreStockStyle(entry) then state.stockStylePending = true; return false end
+        else
+            return true
+        end
+    end
+    local d, c = fontSnapshot(duration, button), fontSnapshot(count, button)
+    if not d or not c then return false end
+    if not entry then
+        entry = {button = button, root = root}
+        state.stockStyleEntries[button] = entry
+    end
+    if not entry.borderReady or entry.icon ~= icon or entry.root ~= root then
+        -- A passive outer trim, not another icon or input frame. Keep the
+        -- native coloured border and symbol visible inside the gold frame.
+        local created = pcall(function()
+            local border = entry.border or button:CreateTexture(nil, "OVERLAY", nil, 1)
+            if not ordinary(border) or border == nil then error("style texture unavailable") end
+            entry.border = border
+            border:Hide()
+            border:ClearAllPoints()
+            border:SetPoint("TOPLEFT", icon, "TOPLEFT", -3, 3)
+            border:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 3, -3)
+            border:SetTexture(asset)
+        end)
+        if not created then
+            if entry.border then pcall(entry.border.Hide, entry.border) end
+            entry.borderReady = false
+            return false
+        end
+        entry.borderReady = true
+    end
+    entry.root, entry.icon = root, icon
+    entry.fonts, entry.active = {d, c}, true
+    local styled = setStockFont(d, STANDARD_TEXT_FONT, 8, "OUTLINE")
+        and setStockFont(c, STANDARD_TEXT_FONT, 8, "OUTLINE")
+        and pcall(entry.border.Show, entry.border)
+    if not styled then
+        if not restoreStockStyle(entry) then state.stockStylePending = true end
+        return false
+    end
+    return true
+end
+
+function Native.ReconcileStockPlayerStyle(state, active, reason)
+    if not state then return end
+    if active and reason ~= "PLAYER_ENTERING_WORLD" and reason ~= "PLAYER_REGEN_ENABLED"
+        and reason ~= "ADDON_RESTRICTION_STATE_CHANGED" and reason ~= "preference"
+        and reason ~= "preview-off" then return end
+    local ok, locked = pcall(InCombatLockdown)
+    if not ok or not ordinary(locked) or locked ~= false then
+        state.stockStyleReason = "stock-style-combat-deferred"
+        return
+    end
+    state.stockStyleEntries = state.stockStyleEntries or {}
+    state.stockStylePending = false
+    local root = Native.StockPlayerHarmful()
+    for _, entry in pairs(state.stockStyleEntries) do
+        if not active or entry.root ~= root or entry.pending then
+            if not restoreStockStyle(entry) then state.stockStylePending = true end
+        end
+    end
+    state.stockStyleCount = 0
+    if state.stockStylePending then
+        state.stockStyleReason = "stock-style-restore-deferred"
+        return
+    end
+    if not active then state.stockStyleReason = "stock-style-default"; return end
+    if not styleSafe(root) then state.stockStyleReason = "stock-style-owner-unavailable"; return end
+    local accessed, frames = pcall(function() return root.auraFrames end)
+    if not accessed or not ordinary(frames) or type(frames) ~= "table" then
+        state.stockStyleReason = "stock-style-slots-unavailable"; return
+    end
+    local style = Logres.Theme and Logres.Theme.statusAura
+    local asset = style and style.assets and style.assets.frame
+    if type(asset) ~= "string" or not ordinary(STANDARD_TEXT_FONT) or type(STANDARD_TEXT_FONT) ~= "string" then
+        state.stockStyleReason = "stock-style-assets-unavailable"; return
+    end
+    -- Source-owned preallocated structural slots, not live aura membership.
+    -- Do not count/inspect aura payloads or any button's displayed state.
+    for i = 1, 64 do
+        local read, button = pcall(function() return frames[i] end)
+        if read and ordinary(button) and button ~= nil then
+            if styleStockButton(state, button, root, asset) then
+                state.stockStyleCount = state.stockStyleCount + 1
+            end
+        end
+    end
+    state.stockStyleReason = state.stockStylePending and "stock-style-restore-deferred"
+        or (state.stockStyleCount > 0 and "stock-style-requested" or "stock-style-no-compatible-slots")
+end
+
 -- P0515: inspect anchor identity only for a placement decision, never to
 -- prove a write. The stock renderer remains visible in every outcome.
 local function stockPlacementSafe(root)
@@ -625,6 +794,10 @@ function Native.SetActive(state, active, placementEvent)
             if visible then frame:UpdateAllAuras() end
         end
     end)
+    if type(Native.ReconcileStockPlayerStyle) == "function"
+        and (placementEvent or state.active ~= (active and ok)) then
+        Native.ReconcileStockPlayerStyle(state, active and ok, placementEvent)
+    end
     if not ok then
         for _, frame in pairs(state.frames) do
             pcall(frame.SetEnabled, frame, false)

@@ -1,0 +1,28 @@
+P0519 Style native player debuff buttons
+Verified baseline: 2acc1cfc7dc187343c76f6749fd03ad422fa1990
+Candidate runtime version: 0.0.383-dev
+PREWRITE: 378/378 STATIC PASS
+POSTWRITE: 378/378 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/NativeDebuffs.lua
+Logres/HUD/StatusAuras.lua
+Logres/Logres.toc
+docs/DEPENDENCIES.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0519_STOCK_PLAYER_DEBUFF_STYLE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0519_STOCK_PLAYER_DEBUFF_STYLE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0519_stock_debuff_style_contract.py
+tools/test_p0519_stock_debuff_style.lua
+P0519_MANIFEST.txt
