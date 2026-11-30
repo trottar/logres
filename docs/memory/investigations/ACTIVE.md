@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0526 — Fixed native minimap ring removal (2026-11-30)
+
+P0525 `fe03015c` scoped functional PASS / visual PARTIAL; Forever session249 #29591, user clarifies redundant Blizzard frame only. P0526 L-063 leases the named fixed-ring decorative texture and restores it with native layout; preserve live terrain, circular mask, stock controls, compass, zoom, saved position, binding, combat deferral. Unknown/rotating atlas remains native. Terrain recoloring and NPC overlay deferred. Client UNVERIFIED; P0520 pending. Evidence `docs/memory/evidence/P0526_MINIMAP_RING_REMOVAL.md`.
+
 ## P0525 — Live native-backed minimap trial (2026-11-30)
 
 P0524 `2f7ff05b` preview visual/functional PASS scoped; session248 build71139 probe map1426 radius150 zoom0/6 scale0.8000000119 rotation=false tracking23. P0525 NativeAccess explicit whole-cluster trial: shared parchment shell, 75% root/cluster alpha, ordinary layout snapshot, saved position, native zoom and independent binding. No terrain shader, mask, child mutation or NPC overlays; unknown/protected fallback stock. Exact layout restoration, combat deferral. Forever UNVERIFIED; P0520 pending. Evidence `docs/memory/evidence/P0525_LIVE_MINIMAP.md`.

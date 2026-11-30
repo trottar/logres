@@ -359,6 +359,7 @@ function Logres:CaptureBugIncident()
     end), {"objectiveTrackerReason", "objectiveTrackerPending", "objectiveTrackerManualOpen",
         "objectiveTrackerSecureGateArmed", "liveMinimapRequested", "liveMinimapLease",
         "liveMinimapFallback", "liveMinimapReason", "liveMinimapZoomEvent", "liveMinimapClosePending",
+        "liveMinimapTrimLease", "liveMinimapTrimReason",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
         "refoldFailures", "lastRefoldEvent"})
     incident.snapshot.nameplateLifecycle = pickTraceStatus(ownedTraceStatus(function()

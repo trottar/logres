@@ -1,0 +1,26 @@
+P0526 Fixed native minimap ring removal
+Verified baseline: fe03015c29ac74a92c095476102ac6743af5fbf8
+Candidate runtime version: 0.0.389-dev
+PREWRITE: 384/384 STATIC PASS
+POSTWRITE: 384/384 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0526_MINIMAP_RING_REMOVAL.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0526_MINIMAP_RING_REMOVAL.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0526_minimap_ring_contract.py
+tools/test_p0525_live_minimap.lua
+P0526_MANIFEST.txt

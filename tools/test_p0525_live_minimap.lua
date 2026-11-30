@@ -144,3 +144,52 @@ assert(native:ToggleLiveMinimap("binding"));immersion=false;native:Reconcile("pr
 assert(cluster.shown and not s.root.shown and not native.liveMapLease);stockLayout()
 assert(not native:ToggleLiveMinimap("binding"))
 print("P0525 actual-source native cluster lease, distinct shell, zoom, saved drag, combat, fallback, rollback and OFF PASS")
+
+-- P0526: fixed ring is an independent noninteractive texture lease.
+immersion=true;native:Reconcile("preference")
+MinimapBackdrop=widget(Minimap)
+MinimapCompassTexture=widget(MinimapBackdrop)
+local ring=MinimapCompassTexture
+ring.atlas="UI-HUD-Minimap-Frame"
+function ring:GetAtlas() return self.atlas end
+function ring:GetObjectType() return "Texture" end
+local control=widget(MinimapBackdrop);local underlay=widget(MinimapBackdrop)
+underlay:Hide()
+local function ringOpen()
+    assert(native:ToggleLiveMinimap("binding"))
+    assert(native.liveMapLease.trim and not ring.shown)
+    assert(control.shown and not underlay.shown and MinimapBackdrop.shown and Minimap.shown)
+end
+ringOpen()
+assert(native.liveMapTrimReason=="fixed-ring-hide-requested")
+native:OnNativeEvent("CVAR_UPDATE", "unrelated")
+assert(not ring.shown and native.liveMapLease)
+native:OnNativeEvent("CVAR_UPDATE", secret)
+assert(not ring.shown and native.liveMapLease)
+locked=true;assert(not native:ToggleLiveMinimap("binding"));assert(not ring.shown and s.root.shown)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");assert(ring.shown and not s.root.shown);stockLayout()
+ringOpen();ring.atlas="UI-HUD-Minimap-Frame-Pointer"
+native:OnNativeEvent("CVAR_UPDATE", "rotateMinimap");assert(ring.shown and not native.liveMapLease);stockLayout()
+-- Rotated pointer, unavailable or secret data must keep the working P0525 layout.
+local function unchangedOpen(reason)
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapLease.trim and ring.shown)
+    assert(native.liveMapTrimReason==reason);assert(native:ToggleLiveMinimap("binding"));assert(ring.shown);stockLayout()
+end
+unchangedOpen("not-fixed-ring")
+ring.atlas=secret;unchangedOpen("ring-identity-unavailable")
+ring.atlas="ui-hud-minimap-frame";ring.protected=true;unchangedOpen("ring-unavailable-or-restricted");ring.protected=false
+ring.parent=cluster;unchangedOpen("ring-identity-unavailable");ring.parent=MinimapBackdrop
+native.liveMapTrimEvent=false;unchangedOpen("rotation-event-unavailable");native.liveMapTrimEvent=true
+ring:Hide();assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapLease.trim and not ring.shown)
+assert(native:ToggleLiveMinimap("binding"));assert(not ring.shown);ring:Show()
+-- Hide can fail after a partial write; restoration and fallback must survive.
+local hide=ring.Hide;ring.Hide=function(self) hide(self);error("ring setup fail") end
+assert(not native:ToggleLiveMinimap("binding"));assert(ring.shown and cluster.shown and not s.root.shown);stockLayout()
+ring.Hide=hide;assert(native:ToggleLiveMinimap("binding"))
+ringOpen();local show=ring.Show;ring.Show=function() error("ring restore fail") end
+assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown and cluster.shown)
+ring.Show=show;native:OnNativeEvent("PLAYER_REGEN_ENABLED");assert(ring.shown and not native.liveMapLease);stockLayout()
+ringOpen();assert(native:Toggle("navigation"));assert(ring.shown and cluster.shown and not s.root.shown);stockLayout()
+assert(native:Toggle("navigation"));ringOpen();immersion=false;native:Reconcile("preference")
+assert(ring.shown and cluster.shown and not s.root.shown);stockLayout()
+print("P0526 fixed-ring-only lease, preserved controls, rotation withdrawal, secret and unknown fallback, rollback and OFF PASS")

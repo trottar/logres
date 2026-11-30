@@ -117,6 +117,7 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
         self.events:RegisterEvent("PLAYER_REGEN_ENABLED")
         self.events:RegisterEvent("PLAYER_REGEN_DISABLED")
         self.liveMapZoomEvent = pcall(self.events.RegisterEvent, self.events, "MINIMAP_UPDATE_ZOOM")
+        self.liveMapTrimEvent = pcall(self.events.RegisterEvent, self.events, "CVAR_UPDATE")
         self.events:RegisterEvent("ADDON_LOADED")
         for event in pairs(OBJECTIVE_REFRESH_EVENTS) do
             self.events:RegisterEvent(event)
@@ -467,7 +468,8 @@ function NativeAccess:Fold(key)
 end
 
 -- P0525: one reversible, explicit native-cluster lease. Keep every native
--- child, script, mask, blip and control; only the root layout is changed.
+-- child, script, mask, blip and control. P0526 additionally leases only
+-- the source-proven fixed north-up decorative ring texture.
 local MAP_POINTS = { TOP=true, BOTTOM=true, LEFT=true, RIGHT=true,
     CENTER=true, TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true }
 local MAP_STRATA = { BACKGROUND=true, LOW=true, MEDIUM=true, HIGH=true,
@@ -524,6 +526,32 @@ local function captureMapRoot(frame)
             width=w, height=h, points=points, zoom=z, levels=n}
     end)
     return ok and snapshot or nil
+end
+
+-- P0526: the upstream fixed atlas is a decorative ring. The rotated
+-- atlas includes a directional pointer, so never suppress it. Do not hide
+-- MinimapBackdrop: it contains native interactive descendants. Capture
+-- ordinary state before any write; unknown layouts retain P0525 visuals.
+local function captureMapTrim()
+    local ok, trim, reason = pcall(function()
+        local region, parent = MinimapCompassTexture, MinimapBackdrop
+        if not mapFrameSafe(Minimap) or not mapFrameSafe(parent)
+            or not mapFrameSafe(region) then return nil, "ring-unavailable-or-restricted" end
+        local owner, backdropOwner = region:GetParent(), parent:GetParent()
+        local kind, atlas, shown = region:GetObjectType(), region:GetAtlas(), region:IsShown()
+        if not mapOrdinary(owner) or not mapOrdinary(backdropOwner)
+            or owner ~= parent or backdropOwner ~= Minimap
+            or not mapOrdinary(kind) or kind ~= "Texture"
+            or not mapOrdinary(atlas) or type(atlas) ~= "string"
+            or not mapOrdinary(shown) or type(shown) ~= "boolean" then
+            return nil, "ring-identity-unavailable"
+        end
+        if atlas:lower() ~= "ui-hud-minimap-frame" then return nil, "not-fixed-ring" end
+        if not shown then return nil, "ring-already-hidden" end
+        return {region=region, parent=parent}, "fixed-ring-captured"
+    end)
+    if not ok then return nil, "ring-capture-failed" end
+    return trim, reason
 end
 
 function NativeAccess:BuildLiveMinimap()
@@ -608,6 +636,16 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         local function restore(fn)
             if not pcall(fn) then result = false end
         end
+        if lease.trim then
+            local trim = lease.trim
+            if mapFrameSafe(trim.parent) and mapFrameSafe(trim.region) then
+                -- Capture accepted only an originally shown texture. Restore
+                -- its native Show even if another layout setter fails.
+                restore(function() trim.region:Show() end)
+            else
+                result = false
+            end
+        end
         local anchored = pcall(function()
             frame:ClearAllPoints()
             for _, p in ipairs(lease.points) do frame:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
@@ -629,6 +667,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         -- Native zoom is an intentional user action, not an automatic layout
         -- mutation; preserve it as stock normally would. Tracking is untouched.
         self.liveMapLease = nil
+        self.liveMapTrimReason = "restored"
         Logres.MinimapLiveActive = false
         self.liveMapShell.root:Hide()
     end
@@ -680,6 +719,11 @@ function NativeAccess:OpenLiveMinimap()
     if not prepared or not mapNumber(scale, 0.5, 2) then return fallback("stock-fallback-size") end
     -- All getters are captured before writes. One owner retains the lease
     -- until exact restoration succeeds, including on partial setup failure.
+    if self.liveMapTrimEvent then
+        lease.trim, self.liveMapTrimReason = captureMapTrim()
+    else
+        self.liveMapTrimReason = "rotation-event-unavailable"
+    end
     local prior = self.liveMapPrior
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
@@ -693,6 +737,10 @@ function NativeAccess:OpenLiveMinimap()
         frame:SetFrameLevel(shell.root:GetFrameLevel() + 2)
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", shell.viewport, "CENTER", 0, 0)
+        if lease.trim then
+            lease.trim.region:Hide()
+            self.liveMapTrimReason = "fixed-ring-hide-requested"
+        end
     end)
     if not applied then
         self.liveMapRequested = false
@@ -842,6 +890,15 @@ function NativeAccess:Toggle(key)
 end
 
 function NativeAccess:OnNativeEvent(event, arg)
+    if event == "CVAR_UPDATE" then
+        -- Native config may replace the fixed ring with a rotating pointer.
+        -- Withdraw the lease rather than reasserting a visual mutation.
+        if self.liveMapLease and self.liveMapLease.trim and mapOrdinary(arg)
+            and type(arg) == "string" and arg:lower() == "rotateminimap" then
+            self:RequestLiveMinimap(false, "rotation-changed")
+        end
+        return
+    end
     if event == "MINIMAP_UPDATE_ZOOM" then self:RefreshLiveMinimapZoom(); return end
     if event == "PLAYER_REGEN_DISABLED" then
         if self.liveMapShell then pcall(self.liveMapShell.StopDrag, self.liveMapShell) end
@@ -904,6 +961,8 @@ function NativeAccess:GetDebugStatus()
         liveMinimapReason = self.liveMapReason or "not-attempted",
         liveMinimapZoomEvent = self.liveMapZoomEvent == true,
         liveMinimapClosePending = self.liveMapClosePending == true,
+        liveMinimapTrimLease = self.liveMapLease ~= nil and self.liveMapLease.trim ~= nil,
+        liveMinimapTrimReason = self.liveMapTrimReason or "not-attempted",
         objectiveTrackerSecureGateArmed = self.objectiveSecureGateArmed == true,
         objectiveTrackerReason = self.lastReasons.objectives or "not-attempted",
         objectiveTrackerPending = self.pendingRefolds.objectives == true,
