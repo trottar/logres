@@ -1087,6 +1087,7 @@ function Dialogue:HandleCompletionFallback()
     return self:HidePresentation("completion-native-fallback")
 end
 function Dialogue:HidePresentation(reason)
+    self.pendingIncompleteProgress = nil
     -- A shared narrative hide can occur without a registrar close event.
     -- Never clear the only usable option view while native stock is parked.
     if self.optionSession and self.optionSession.liveReadOnly == true
@@ -1340,11 +1341,30 @@ function Dialogue:ReadIncompleteProgress(progress)
         end
         for index = 1, count do
             local ok, name, _, quantity, _, _, itemID = pcall(GetQuestItemInfo, "required", index)
-            if not ok or not ordinaryProgress(name) or type(name) ~= "string"
-                or name == "" or #name > 256 or not ordinaryProgress(quantity)
-                or type(quantity) ~= "number" or quantity ~= quantity or quantity < 1
-                or quantity > 9999 or quantity ~= math.floor(quantity) then
-                return nil, "incomplete-item-row-unavailable"
+            -- P0520: distinguish transient ordinary missing data from
+            -- restricted, malformed or failed reads. Only the former arms recovery.
+            local validID = ordinaryProgress(itemID) and type(itemID) == "number"
+                and itemID == itemID and itemID > 0 and itemID <= 10000000
+                and itemID == math.floor(itemID)
+            local why, retryable
+            if not ok then why = "item-api-failed"
+            elseif not ordinaryProgress(name) or not ordinaryProgress(quantity) then
+                why = "item-row-restricted"
+            elseif (name ~= nil and type(name) ~= "string")
+                or (type(name) == "string" and #name > 256) then
+                why = "item-name-invalid"
+            elseif quantity ~= nil and (type(quantity) ~= "number" or quantity ~= quantity
+                or quantity < 0 or quantity > 9999 or quantity ~= math.floor(quantity)) then
+                why = "item-quantity-invalid"
+            elseif name == nil or name == "" then why, retryable = "item-name-missing", true
+            elseif quantity == nil or quantity == 0 then why, retryable = "item-quantity-missing", true
+            end
+            if why then
+                self.lastIncompleteItemReason = why
+                Logres:TraceEvent("quest", "incomplete-item-row-rejected",
+                    {questID = progress.questID, reason = why, result = retryable and "retryable" or "native-only"})
+                return nil, "incomplete-item-row-unavailable", retryable == true,
+                    validID and itemID or nil
             end
             local line = tostring(quantity) .. " x " .. name
             if ordinaryProgress(itemID) and type(itemID) == "number"
@@ -1391,6 +1411,85 @@ function Dialogue:CheckIncompleteProgressChanged(event)
          result = restored and "restored" or "restore-failed"})
 end
 
+-- P0520: a stock-owned unfinished stage may become readable after an item
+-- event. The ticket is scoped to the exact presentation generation and native
+-- progress stage; no timer, automatic quest action or native suppression while pending.
+function Dialogue:ArmIncompleteProgressRecovery(progress, itemID)
+    local events = self.eventRegistration or {}
+    if events.QUEST_ITEM_UPDATE ~= true and not (itemID and
+        (events.GET_ITEM_INFO_RECEIVED == true or events.ITEM_DATA_LOAD_RESULT == true)) then return end
+    local root, panel = nativeProgressFrame("QuestFrame"), nativeProgressFrame("QuestFrameProgressPanel")
+    if not nativeProgressFlag(root, "IsShown") or not nativeProgressFlag(panel, "IsShown") then return end
+    if not events.QUEST_FINISHED or not events.PLAYER_REGEN_DISABLED
+        or not events.GOSSIP_SHOW or not events.GOSSIP_CLOSED then return end
+    self.pendingIncompleteProgress = {questID = progress.questID, title = progress.title,
+        body = progress.body, itemID = itemID, generation = self.presentationGeneration,
+        root = root, panel = panel, attempts = 0}
+    self.lastIncompleteRecovery = "awaiting-item-event"
+    if itemID and (events.GET_ITEM_INFO_RECEIVED == true or events.ITEM_DATA_LOAD_RESULT == true)
+        and ordinaryProgress(C_Item) and type(C_Item) == "table"
+        and ordinaryProgress(C_Item.RequestLoadItemDataByID)
+        and type(C_Item.RequestLoadItemDataByID) == "function" then
+        pcall(C_Item.RequestLoadItemDataByID, itemID)
+    end
+end
+
+function Dialogue:RecoverIncompleteProgress(event, eventItemID, success)
+    local ticket = self.pendingIncompleteProgress
+    if not ticket then return end
+    if event ~= "QUEST_ITEM_UPDATE" then
+        if not ordinaryProgress(eventItemID) or not ordinaryProgress(success)
+            or not ticket.itemID or eventItemID ~= ticket.itemID or success ~= true then return end
+    end
+    local combatOK, combat = pcall(InCombatLockdown)
+    if not self.moduleEnabled or not self.immersionEnabled or self.presentationShown
+        or self.progressOwned or self.activeDetail or self.activeCompletion
+        or self.presentationGeneration ~= ticket.generation
+        or not combatOK or not ordinaryProgress(combat) or combat ~= false
+        or nativeProgressFrame("QuestFrame") ~= ticket.root
+        or nativeProgressFrame("QuestFrameProgressPanel") ~= ticket.panel
+        or not nativeProgressFlag(ticket.root, "IsShown")
+        or not nativeProgressFlag(ticket.panel, "IsShown")
+        or nativeProgressBoolean(nativeProgressFrame("QuestFrameCompleteButton"), "IsEnabled") ~= false then
+        self.pendingIncompleteProgress = nil
+        self.lastIncompleteRecovery = "stage-ineligible"
+        return
+    end
+    local progress = self:ReadProgress()
+    if not progress or progress.questID ~= ticket.questID or progress.title ~= ticket.title
+        or progress.body ~= ticket.body then
+        self.pendingIncompleteProgress = nil
+        self.lastIncompleteRecovery = "identity-changed"
+        return
+    end
+    ticket.attempts = ticket.attempts + 1
+    self.incompleteRecoveryAttempts = (self.incompleteRecoveryAttempts or 0) + 1
+    local body, reason, retryable, itemID = self:ReadIncompleteProgress(progress)
+    if not body then
+        self.lastIncompleteRecovery = reason
+        if not retryable or ticket.attempts >= 3 then self.pendingIncompleteProgress = nil
+        else ticket.itemID = itemID end
+        return
+    end
+    self.pendingIncompleteProgress = nil
+    self.lastQuestID = progress.questID
+    local shown, state = self:PresentText(progress.title, body, "", "QUEST_PROGRESS", false, false, false)
+    if shown and state == "shown" then
+        self.progressActive = true
+        local owned, why = self:ActivateIncompleteProgress(progress.title, body)
+        if owned then
+            self.progressShownCount = self.progressShownCount + 1
+            self.presentationCount = self.presentationCount + 1
+            self.lastProgressReason = "logres-incomplete-progress-owned"
+            self.lastIncompleteRecovery = "recovered"
+            Logres:TraceEvent("quest", "incomplete-progress-recovered", {questID = progress.questID, source = event})
+            return
+        end
+        self:HidePresentation("progress-stock-owned")
+        self.lastIncompleteRecovery = why
+    else self.lastIncompleteRecovery = state end
+end
+
 function Dialogue:HandleQuestProgress()
     self.progressEventCount = self.progressEventCount + 1
     -- Drop previous offer identity/actions before inspecting another lifecycle stage.
@@ -1418,7 +1517,8 @@ function Dialogue:HandleQuestProgress()
         return
     end
 
-    local incompleteBody, incompleteReason = self:ReadIncompleteProgress(progress)
+    self.lastIncompleteItemReason = "not-rejected"
+    local incompleteBody, incompleteReason, retryable, retryItemID = self:ReadIncompleteProgress(progress)
     if incompleteBody then progress.body = incompleteBody end
     local shown, state = self:PresentText(
         progress.title, progress.body, "", "QUEST_PROGRESS",
@@ -1444,12 +1544,16 @@ function Dialogue:HandleQuestProgress()
                 and "logres-incomplete-progress-owned" or "logres-continue-owned"
         else
             -- Unsupported stages get only usable Blizzard progress controls.
-            if self:HidePresentation("progress-stock-owned") then
+            local retry = retryable and progressReason == incompleteReason
+                and self:IncompleteProgressGate()
+            local restored = self:HidePresentation("progress-stock-owned")
+            if restored then
                 self.progressSkippedCount = self.progressSkippedCount + 1
             end
             self.lastProgressReason = progressReason or "stock-continue"
             Logres:TraceEvent("quest", "progress-stock-fallback",
-                {reason = self.lastProgressReason})
+                {reason = self.lastProgressReason, questID = progress.questID})
+            if restored and retry then self:ArmIncompleteProgressRecovery(progress, retryItemID) end
         end
     else
         self.progressSkippedCount = self.progressSkippedCount + 1
@@ -2238,6 +2342,7 @@ function Dialogue:PresentText(
         return false, "timer-unavailable"
     end
 
+    self.pendingIncompleteProgress = nil
     if self.progressReadOnly and self.progressOwned then
         if not self:RestoreProgressStock("new-presentation") then
             return false, "progress-restoration-pending"
@@ -2354,6 +2459,24 @@ local function ordinaryAcceptedEventQuestID(...)
         return nil
     end
     return candidate
+end
+
+-- P0520: a newer ordinary gossip session already owns its parked native surface.
+function Dialogue:ShouldPreserveNewGossipOnAccepted(accepted)
+    if not ordinaryProgress(accepted) or type(accepted) ~= "number"
+        or accepted ~= self.pendingAcceptedOfferQuestID
+        or not self.moduleEnabled or not self.immersionEnabled
+        or not self.presentationShown or self.lastPresentationReason ~= "npc-options-read-only"
+        or self.activeDetail or self.progressActive or self.completionActive
+        or not self.optionSession or self.optionSession.liveReadOnly ~= true
+        or self.optionSession.questGreeting == true
+        or not Logres.NPCGossipPresentation or not Logres.NPCGossipPresentation.GetAudit
+        or not Logres.NPCGossipStockParking or not Logres.NPCGossipStockParking.IsParked
+        or not Logres.NPCGossipStockParking.GetAudit
+        or not Logres.NPCGossipStockParking.IsParked() then return false end
+    local audit = Logres.NPCGossipPresentation.GetAudit()
+    local parking = Logres.NPCGossipStockParking.GetAudit()
+    return audit.active == true and audit.pending == true and parking.pending == false
 end
 
 -- Only a proven Logres-owned, already-presented *different* offer may
@@ -2723,6 +2846,10 @@ function Dialogue:GetDebugStatus()
         progressActive = self.progressActive == true,
         progressOwned = self.progressOwned == true,
         lastProgressReason = self.lastProgressReason,
+        lastIncompleteItemReason = self.lastIncompleteItemReason,
+        lastIncompleteRecovery = self.lastIncompleteRecovery,
+        incompleteRecoveryPending = self.pendingIncompleteProgress ~= nil,
+        incompleteRecoveryAttempts = self.incompleteRecoveryAttempts or 0,
         progressReadOnly = self.progressReadOnly == true,
         lastProgressSecret = self.lastProgressSecret == true,
 
@@ -3340,6 +3467,7 @@ function Dialogue:OnInitialize()
         "GET_ITEM_INFO_RECEIVED",
         "ITEM_DATA_LOAD_RESULT",
         "GOSSIP_CLOSED",
+        "GOSSIP_SHOW",
         "QUEST_ACCEPTED",
         "QUEST_FINISHED",
         "QUEST_TURNED_IN",
@@ -3372,6 +3500,20 @@ function Dialogue:OnInitialize()
                 return
             end
 
+            -- A different stage or combat invalidates any stock-owned retry.
+            if event == "GOSSIP_SHOW" then
+                self.pendingIncompleteProgress = nil
+                return
+            end
+            if event ~= "QUEST_ITEM_UPDATE" and event ~= "GET_ITEM_INFO_RECEIVED"
+                and event ~= "ITEM_DATA_LOAD_RESULT" and event ~= "QUEST_LOG_UPDATE"
+                and event ~= "BAG_UPDATE_DELAYED" and event ~= "PLAYER_MONEY" then
+                self.pendingIncompleteProgress = nil
+            end
+            if event == "QUEST_ITEM_UPDATE" and self.pendingIncompleteProgress then
+                self:RecoverIncompleteProgress(event)
+                return
+            end
             if event == "QUEST_LOG_UPDATE" or event == "QUEST_ITEM_UPDATE"
                 or event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY"
                 or event == "PLAYER_REGEN_DISABLED" then
@@ -3416,6 +3558,7 @@ function Dialogue:OnInitialize()
                 or event == "ITEM_DATA_LOAD_RESULT"
             then
                 self:HandleCompletionItemData(select(1, ...), select(2, ...))
+                self:RecoverIncompleteProgress(event, select(1, ...), select(2, ...))
                 return
             end
 
@@ -3449,6 +3592,12 @@ function Dialogue:OnInitialize()
                     self.pendingAcceptedOfferQuestID = nil
                     Logres:TraceEvent("quest", "late-accepted-greeting-preserved",
                         {questID = accepted, result = "owned-greeting-retained"})
+                    return
+                end
+                if self:ShouldPreserveNewGossipOnAccepted(accepted) then
+                    self.pendingAcceptedOfferQuestID = nil
+                    Logres:TraceEvent("quest", "late-accepted-gossip-preserved",
+                        {questID = accepted, result = "owned-gossip-retained"})
                     return
                 end
                 -- Accept can advance straight into a different quest's

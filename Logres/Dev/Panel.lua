@@ -524,6 +524,7 @@ function Logres:CaptureBugIncident()
         "lastNativeHandoffReason", "lastNativeHandoffResult",
         "stockOfferSuppressionApplied", "lastStockOfferSuppressionResult",
         "progressActive", "progressOwned", "progressReadOnly", "lastProgressReason", "completionActive",
+        "lastIncompleteItemReason", "lastIncompleteRecovery", "incompleteRecoveryPending", "incompleteRecoveryAttempts",
         "completionFallbackActive"})
     journal.incidents[#journal.incidents + 1] = incident
     if #journal.incidents > JOURNAL_INCIDENTS then table.remove(journal.incidents, 1) end

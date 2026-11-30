@@ -1,0 +1,26 @@
+P0520 Preserve accepted gossip and recover incomplete quest item data
+Verified baseline: 27aff5b66439564a0c0aa1ea7d202f507beb2cce
+Candidate runtime version: 0.0.384-dev
+PREWRITE: 379/379 STATIC PASS
+POSTWRITE: 379/379 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Quest/Dialogue.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0520_NPC_STAGE_AND_ITEM_READINESS.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0520_npc_readiness_contract.py
+tools/test_p0520_npc_readiness.lua
+P0520_MANIFEST.txt

@@ -1,6 +1,6 @@
 ---
 memory_schema: 1
-as_of: 2026-11-29
+as_of: 2026-11-30
 project: logres
 ---
 
@@ -17,7 +17,7 @@ P0491 P0492 P0493 P0494; P0499 L-055 scoped PASS, monitor.
 P0500 backlog; P0502 camera PASS; P0504 L-002/030 trial.
 P0505 flight visual PASS; P0506 L-030 exceptions PARTIAL.
 P0510/11 PENDING; P0512 PARTIAL; P0513 PASS; P0514 q579 intermittent; P0515 L-041; P0516 L-062.
-P0517/18 L-030 scoped PASS; P0519 L-041 style. L-056 BLOCKED.
+P0517/18 L-030 PASS scoped; P0519 style PASS; P0520 L-001/005. L-056 BLOCKED.
 **P0488** L-054 P0497 layout PASS; L-057 cast-above PASS scoped. L-030 q37 PASS.
 **P0485** FAIL retained.
 **P0484** FAIL; **P0483** turn PARTIAL; **P0482** est2/3/native3/4.
@@ -67,7 +67,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0519 L-041 style gate; QuestieDB only; L-030 PARTIAL.
+P0520 L-001/005 live gate; QuestieDB only; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
 P0497 PASS; P0501 L-002 OPEN.
@@ -80,6 +80,7 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
+- docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
 - docs/memory/evidence/P0519_STOCK_PLAYER_DEBUFF_STYLE.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md
 - docs/memory/evidence/P0497_AURA_ANCHOR_WORLD_CAST_PLACEMENT.md
