@@ -1,5 +1,7 @@
 # P0536 — Chart refresh and progression refinement (2026-11-30)
 
+**P0537 disposition:** regional world-map tile renderer rejected for local quick-map use; scoped results retained, not production acceptance. See `docs/memory/evidence/P0537_NATIVE_MINIMAP_REBASE.md`.
+
 Verified P0535 main `4e462295833efc5895797a36064f2ac42f51e281`, tree `130fe1a55e2cd8175ffcabc1b4409fcaedc62a22`. Reconstructed tracked baseline tree exact. P0534 art/architecture remain authority. P0533 native direct gate failure remains unresolved, P0532 native fallback unchanged.
 
 ## P0535 runtime evidence (scoped)

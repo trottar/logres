@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0537 — Reject world-map quick-map renderer; return to native minimap (2026-11-30)
+
+P0536 `80aa6e5` #32050/#32127/#32129: regional tiles render, XP/rest ordinary, Camp Benefits 1229741 observed; user rejects lack of local detail. P0535/36 renderer REJECTED (L-071); P0534 artwork retained, renderer plan superseded. Resume P0532/33 native-backed map; L-067/068 OPEN, L-070 unclosed/inactive prototype. See `docs/memory/evidence/P0537_NATIVE_MINIMAP_REBASE.md`.
+
 ## P0510 — L-030 generalized holiday eligibility (2026-11-22)
 
 P0509 `b7552e8` verified. User rejected Lunar-only patch as insufficient.

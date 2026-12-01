@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0537 — Reject world-map quick-map renderer; return to native minimap (2026-11-30)
+
+P0536 `80aa6e5` #32050/#32127/#32129: regional tiles render, XP/rest ordinary, Camp Benefits 1229741 observed; user rejects lack of local detail. P0535/36 renderer REJECTED (L-071); P0534 artwork retained, renderer plan superseded. Resume P0532/33 native-backed map; L-067/068 OPEN, L-070 unclosed/inactive prototype. See `docs/memory/evidence/P0537_NATIVE_MINIMAP_REBASE.md`.
+
 ## P0536 — Chart refresh and progression refinement (2026-11-30)
 
 P0535 `4e46229` #31796/session266 0.0.397-dev: owned drag 3/3 PASS scoped; level15 XP/rest ordinary PASS; blank map `Map changed - refresh` FAIL, L-070 OPEN. P0536 event revalidation, identical sample reuse, failure/history diagnostics, 72-tick XP ring; native unchanged. Client UNVERIFIED. See `docs/memory/evidence/P0536_CHART_REFRESH.md`.

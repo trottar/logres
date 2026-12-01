@@ -1,5 +1,7 @@
 # P0535 — Independent geographic chart prototype (2026-11-30)
 
+**P0537 disposition:** regional world-map tile renderer rejected for local quick-map use; scoped results retained, not production acceptance. See `docs/memory/evidence/P0537_NATIVE_MINIMAP_REBASE.md`.
+
 Verified P0534 main `a3ab0c7698308fed13fbcc99a1dc0feb33c43959`, tree `79ef81a8fda267915cae7f66b17af3275959a945`. Reconstructed baseline matches Git tree byte/mode. P0534 local payload-list refusal recovered by clean extraction; exact offending extra/missing file unknown. P0533 native direct-drag capability refusal #31016 and rejected palette retained. P0534 approved art and architecture remain authoritative. No new runtime evidence. P0520 L-001/L-005 still pending.
 
 ## Scope and source

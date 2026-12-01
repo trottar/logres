@@ -1,0 +1,25 @@
+P0537 Reject regional chart renderer and restore native minimap direction
+Verified baseline: 80aa6e545d6ba69c503000b516f5fad4e41280d8
+Candidate runtime version: 0.0.398-dev
+PREWRITE: 393/393 STATIC PASS
+POSTWRITE: 393/393 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: NO RUNTIME FILES CHANGED
+Commit/push performed: NO
+
+Changed paths:
+docs/ROADMAP.md
+docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0535_CHART_PROTOTYPE.md
+docs/memory/evidence/P0536_CHART_REFRESH.md
+docs/memory/evidence/P0537_NATIVE_MINIMAP_REBASE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0537_NATIVE_MINIMAP_REBASE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+P0537_MANIFEST.txt

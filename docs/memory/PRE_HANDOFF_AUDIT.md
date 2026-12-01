@@ -2349,3 +2349,9 @@ P0534 `a3ab0c7` verified. P0535 isolated chart prototype: real zone-map tiles, n
 ## P0536 — Chart refresh and progression refinement (2026-11-30)
 
 P0535 `4e46229` #31796/session266 0.0.397-dev: owned drag 3/3 PASS scoped; level15 XP/rest ordinary PASS; blank map `Map changed - refresh` FAIL, L-070 OPEN. P0536 event revalidation, identical sample reuse, failure/history diagnostics, 72-tick XP ring; native unchanged. Client UNVERIFIED. See `docs/memory/evidence/P0536_CHART_REFRESH.md`. Full static, syntax, archive/refusal and rollback audit required; runtime UNVERIFIED.
+
+## P0537 — Reject world-map quick-map renderer; return to native minimap (2026-11-30)
+
+P0536 `80aa6e5` #32050/#32127/#32129: regional tiles render, XP/rest ordinary, Camp Benefits 1229741 observed; user rejects lack of local detail. P0535/36 renderer REJECTED (L-071); P0534 artwork retained, renderer plan superseded. Resume P0532/33 native-backed map; L-067/068 OPEN, L-070 unclosed/inactive prototype. See `docs/memory/evidence/P0537_NATIVE_MINIMAP_REBASE.md`. Exact baseline tree verified; documentation only, no runtime or checker changes. Scope: original approved image unchanged, prior failures retained, current/ledger/handoff/roadmap synchronized, exact guarded archive and rollback audit. No new Forever PASS.
+
+Initial exact-candidate audit: 388/393 passed; five historical roadmap-heading contracts failed because the new P0537 entry displaced the required P0486 heading in the active phase and top-level roadmaps. Preserve the original heading and insert P0537 after that section; no checker changes. Rerun the complete suite before handoff.
