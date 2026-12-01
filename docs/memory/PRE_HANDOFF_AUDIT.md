@@ -1,3 +1,9 @@
+## P0541 — Native minimap opacity isolation (2026-12-01)
+
+P0540 `354e25df` Forever 71139 session275 #33175/#33177 Trade District indoor terrain brown, #33179 Canals terrain clear. Same map1453, zoom0, square/fit and edge-only intent. User accepts P0540 visual baseline; L-072 active, polish deferred. Prior released stock gap #33011 retained. Historical indoor opacity failure is a plausible mechanism: change only the leased native cluster from alpha0.75 to alpha1, retain parchment alpha0.75 and exact stock alpha restoration. Export owned requested/captured alpha. No polling or zoom/mask changes; client UNVERIFIED. See `docs/memory/evidence/P0541_NATIVE_MINIMAP_OPACITY.md`.
+
+Exact tracked export tree reconstructed and matched; remote HEAD verified, connector omitted tree. Historical P0525 live lease and fixture alpha expectations superseded narrowly; stock restoration, P0524 shell opacity, P0526–P0540 geometry, input, mask and artwork contracts retained. Full exact candidate checker inventory, Lua syntax, diff hygiene and ZIP readback/guard/rollback tests required before handoff. See release verification; client unverified.
+
 ## P0520 — L-001/L-005 NPC stage and item readiness (2026-11-30)
 
 P0519 main `27aff5b66439564a0c0aa1ea7d202f507beb2cce` verified, exact tree

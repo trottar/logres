@@ -1,0 +1,28 @@
+P0541 Native minimap opacity isolation
+Verified baseline: 354e25df50147fadc8765fbb9ff3e3d10e91798c
+Candidate runtime version: 0.0.402-dev
+PREWRITE: 396/396 STATIC PASS
+POSTWRITE: 396/396 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0541_NATIVE_MINIMAP_OPACITY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0541_NATIVE_MINIMAP_OPACITY.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0525_live_minimap_contract.py
+tools/test_p0525_live_minimap.lua
+P0541_MANIFEST.txt

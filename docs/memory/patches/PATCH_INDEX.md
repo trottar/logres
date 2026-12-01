@@ -1,3 +1,7 @@
+## P0541 — Native minimap opacity isolation (2026-12-01)
+
+P0540 `354e25df` Forever 71139 session275 #33175/#33177 Trade District indoor terrain brown, #33179 Canals terrain clear. Same map1453, zoom0, square/fit and edge-only intent. User accepts P0540 visual baseline; L-072 active, polish deferred. Prior released stock gap #33011 retained. Historical indoor opacity failure is a plausible mechanism: change only the leased native cluster from alpha0.75 to alpha1, retain parchment alpha0.75 and exact stock alpha restoration. Export owned requested/captured alpha. No polling or zoom/mask changes; client UNVERIFIED. See `docs/memory/evidence/P0541_NATIVE_MINIMAP_OPACITY.md`.
+
 ## P0540 — Landscape native chart and utility emblems (2026-12-01)
 
 P0539 `e83a4e3` #32989/#33009/#33011 session273: compact header/interaction user PASS, XP/rest and ordinary camp absence PASS; terrain missing in live and released stock comparison, L-072 OPEN native/context cause unproven. User requests landscape, tracking/time/calendar/mail art. P0540 460x405 folio, unchanged 328 square native terrain, right progression margin, widened title, captured utility art leases. True rectangular terrain deferred; L-066/068/073 scoped progress; L-067 OPEN, L-071 REJECT. Client UNVERIFIED. See `docs/memory/evidence/P0540_LANDSCAPE_MINIMAP.md`.

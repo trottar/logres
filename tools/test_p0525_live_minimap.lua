@@ -126,7 +126,9 @@ assert(s.root.point[4]==290 and s.root.point[5]==460)
 local debug=native:GetDebugStatus()
 assert(debug.liveMinimapFitScale==328/256 and debug.liveMinimapViewWidth==328 and debug.liveMinimapViewHeight==328)
 assert(debug.liveMinimapClusterWidth==256 and debug.liveMinimapClusterHeight==256)
-assert(cluster.shown and cluster.point[2]==s.viewport and cluster.alpha==0.75)
+assert(cluster.shown and cluster.point[2]==s.viewport and cluster.alpha==1)
+assert(cluster.parent==UIParent and s.root.alpha==0.75)
+assert(debug.liveMinimapRequestedAlpha==1 and debug.liveMinimapCapturedAlpha==0.92)
 assert(not s.terrain.shown and not s.viewport.mouse and not s.viewport.wheel and s.title.text=="Local map")
 assert(s.zoomLabel.text=="1/6" and not s.minus.enabled and s.plus.enabled)
 assert(not preview:Toggle())
@@ -148,6 +150,8 @@ locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");assert(not s.root.show
 assert(native:ToggleLiveMinimap("binding"));assert(s.root.point[4]==650 and s.root.point[5]==480)
 -- Native stock access supersedes the live lease and restores exact layout.
 assert(native:Toggle("navigation"));assert(cluster.shown and not s.root.shown);stockLayout()
+local alphaStatus=native:GetDebugStatus()
+assert(alphaStatus.liveMinimapRequestedAlpha==nil and alphaStatus.liveMinimapCapturedAlpha==nil)
 assert(native:Toggle("navigation"));assert(not cluster.shown)
 -- Protected and secret snapshot cases: visible stock fallback, no shell.
 cluster.protected=true;assert(not native:ToggleLiveMinimap("binding"));assert(cluster.shown and not s.root.shown);stockLayout()
@@ -809,7 +813,12 @@ assert(edgeCount==4)
 local tooltipLines={}
 GameTooltip={SetOwner=function() end,SetText=function(_,t) tooltipLines[#tooltipLines+1]={t} end,
     AddLine=function(_,...) tooltipLines[#tooltipLines+1]={...} end,Show=function() end,Hide=function() end}
+local alphaWrites=0;local alphaSetter=cluster.SetAlpha
+cluster.SetAlpha=function(self,v) alphaWrites=alphaWrites+1;alphaSetter(self,v) end
 location="Mage Quarter";pvp="friendly";native:OnNativeEvent("ZONE_CHANGED")
+native:OnNativeEvent("ZONE_CHANGED_INDOORS")
+assert(alphaWrites==0 and cluster.alpha==1)
+cluster.SetAlpha=alphaSetter
 assert(s.locationName.text==location and s.locationName.color[1]==0.94 and s.locationName.color[2]==0.84)
 s.locationHeader.scripts.OnEnter()
 local foundTerritory=false

@@ -1755,7 +1755,10 @@ function NativeAccess:OpenLiveMinimap()
         assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels, terrainFit=lease.independentLayout ~= nil, squareFit=lease.mask ~= nil and not lease.mask.external, footerFit=lease.footer and lease.footer.centerZoom}))
         shell.root:Show()
         frame:SetScale(scale)
-        frame:SetAlpha(0.75)
+        -- P0541: partial native opacity may blank indoor terrain while blips survive.
+        -- Keep the parchment shell translucent; restore the captured stock alpha on release.
+        frame:SetAlpha(1)
+        lease.requestedAlpha = 1
         frame:SetFrameStrata("MEDIUM")
         frame:SetFrameLevel(shell.root:GetFrameLevel() + 2)
         frame:ClearAllPoints()
@@ -2080,6 +2083,9 @@ function NativeAccess:GetDebugStatus()
         liveMinimapRenderedSquare = self.liveMapLease ~= nil and self.liveMapShell.liveRenderedSquare == true,
         liveMinimapRenderedFit = self.liveMapLease ~= nil and self.liveMapShell.liveRenderedFit == true,
         liveMinimapTerrainOverlay = self.liveMapLease and ((self.liveMapShell.liveRenderedFit and self.liveMapShell.liveRenderedSquare) and "edge-only" or "none") or "inactive",
+        -- Owned setup intent and already captured restoration token, not pixel/readback proof.
+        liveMinimapRequestedAlpha = self.liveMapLease and self.liveMapLease.requestedAlpha or nil,
+        liveMinimapCapturedAlpha = self.liveMapLease and self.liveMapLease.alpha or nil,
         liveMinimapUtilityTracking = self:IsLiveUtilityArtRequested("tracking"),
         liveMinimapUtilityCalendar = self:IsLiveUtilityArtRequested("calendar"),
         liveMinimapUtilityMail = self:IsLiveUtilityArtRequested("mail"),
