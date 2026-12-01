@@ -320,6 +320,11 @@ end
 -- P0473: user-initiated focus cycling, independent of watch membership and
 -- without altering Blizzard's quest selection or watched-quest list.
 local MAX_CYCLE_LOG_ENTRIES = 128
+local function focusOrdinary(value)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok,secret=pcall(issecretvalue,value)
+    return ok and secret==false
+end
 
 function Progress:ReadCycleQuestIDs()
     if not C_QuestLog
@@ -332,6 +337,7 @@ function Progress:ReadCycleQuestIDs()
     local ok, count = pcall(C_QuestLog.GetNumQuestLogEntries)
     if not ok then return nil, "cycle-log-count-failed" end
     if isSecret(count) then return nil, "cycle-log-count-secret" end
+    if not focusOrdinary(count) then return nil,"cycle-log-count-unverified" end
     if type(count) ~= "number" or count < 0 or count > MAX_CYCLE_LOG_ENTRIES
         or count % 1 ~= 0 then
         return nil, "cycle-log-count-invalid-or-excessive"
@@ -343,6 +349,7 @@ function Progress:ReadCycleQuestIDs()
         local readOK, questID = pcall(C_QuestLog.GetQuestIDForLogIndex, index)
         if not readOK then return nil, "cycle-quest-read-failed" end
         if isSecret(questID) then return nil, "cycle-quest-secret" end
+        if not focusOrdinary(questID) then return nil,"cycle-quest-unverified" end
         -- Forever can return numeric 0 for quest-log headers; other clients
         -- return nil. Neither is a quest, and neither should abort cycling.
         if questID == 0 then
@@ -359,6 +366,21 @@ function Progress:ReadCycleQuestIDs()
         end
     end
     return ids, "cycle-log-ready"
+end
+
+-- Only callers with a validated accepted-log ID may reach the shared writer.
+local function applyFocusedQuest(nextQuestID)
+    local applied = pcall(C_SuperTrack.SetSuperTrackedQuestID, nextQuestID)
+    if not applied then return false, "cycle-set-refused" end
+
+    local readOK, confirmed = pcall(C_SuperTrack.GetSuperTrackedQuestID)
+    if readOK and focusOrdinary(confirmed)
+        and type(confirmed) == "number" and confirmed == nextQuestID then
+        return true, "cycle-confirmed", nextQuestID
+    end
+    -- The SUPER_TRACKING_CHANGED event is the native source of eventual
+    -- presentation refresh; never invent synchronous confirmation.
+    return true, "cycle-requested-unconfirmed", nextQuestID
 end
 
 function Progress:AdvanceFocusedQuest()
@@ -386,17 +408,30 @@ function Progress:AdvanceFocusedQuest()
         end
     end
     local nextQuestID = ids[(currentIndex % #ids) + 1]
-    local applied = pcall(C_SuperTrack.SetSuperTrackedQuestID, nextQuestID)
-    if not applied then return false, "cycle-set-refused" end
+    return applyFocusedQuest(nextQuestID)
+end
 
-    local readOK, confirmed = pcall(C_SuperTrack.GetSuperTrackedQuestID)
-    if readOK and not isSecret(confirmed)
-        and type(confirmed) == "number" and confirmed == nextQuestID then
-        return true, "cycle-confirmed", nextQuestID
+-- P0544: explicit targeted focus, not a second persisted selection authority.
+function Progress:RequestFocus(questID)
+    if type(issecretvalue) ~= "function" then return false,"focus-secret-gate-unavailable" end
+    local ok, restricted = pcall(issecretvalue,questID)
+    if not ok or restricted ~= false or type(questID) ~= "number" or questID <= 0
+        or questID % 1 ~= 0 then return false,"focus-invalid-id" end
+    if not C_SuperTrack or type(C_SuperTrack.SetSuperTrackedQuestID) ~= "function"
+        or type(C_SuperTrack.GetSuperTrackedQuestID) ~= "function" then
+        return false,"focus-api-unavailable"
     end
-    -- The SUPER_TRACKING_CHANGED event is the native source of eventual
-    -- presentation refresh; never invent synchronous confirmation.
-    return true, "cycle-requested-unconfirmed", nextQuestID
+    local lockOK, locked=pcall(InCombatLockdown)
+    local lockClassOK, lockSecret=pcall(issecretvalue,locked)
+    if not lockOK or not lockClassOK or lockSecret~=false or (locked~=false and locked~=nil) then
+        return false,"focus-combat-or-unknown"
+    end
+    local ids,why=self:ReadCycleQuestIDs()
+    if not ids then return false,why end
+    for _,id in ipairs(ids) do
+        if id==questID then return applyFocusedQuest(questID) end
+    end
+    return false,"focus-not-accepted"
 end
 
 function Progress:ReadObjectives(questID)

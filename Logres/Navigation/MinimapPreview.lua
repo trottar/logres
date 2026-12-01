@@ -82,7 +82,13 @@ function Preview:Build()
         frame:SetScript("OnDragStop", function() self:StopDrag() end)
     end
     bindDrag(grip)
-    root:SetScript("OnHide", function() self:CancelMoveMode(); if self.liveGeometry then self:StopLiveProgression() end end)
+    root:SetScript("OnHide", function()
+        self:CancelMoveMode()
+        if self.liveGeometry then
+            self:StopLiveProgression()
+            if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Clear,Logres.LiveMinimapQuests,"shell-hidden") end
+        end
+    end)
     if self.liveGeometry then root:SetScript("OnShow",function() self:StartLiveProgression() end) end
     self.close, self.closeLabel = addControl(root, "X", 26, "TOPRIGHT", root, "TOPRIGHT", -12, -8,
         function() self:Hide() end)
@@ -1060,6 +1066,385 @@ do
             if timing then d["hearthDuration"..i]=timing.duration;d["hearthExpires"..i]=timing.expires end
         end
         return d
+    end
+end
+
+-- P0544: independent native-minimap quest presentation trial. Own only our
+-- frames, use ordinary geographic data, never read/alter foreign pin state.
+-- A 40x40 sampled field keeps the exact saturated Gaussian model bounded;
+-- all footprints fit inside the square, without relying on native clipping.
+do
+    local Overlay={}
+    Logres.LiveMinimapQuests=Overlay
+    local GRID, PIN_CAP, PIN_SIZE, MARGIN = 40,32,16,64
+    local function number(v,lo,hi)
+        return ordinary(v) and type(v)=="number" and v==v and v>=lo and v<=hi
+    end
+    local function read(fn,...)
+        if type(fn)~="function" then return nil end
+        local ok,v=pcall(fn,...)
+        if ok and ordinary(v) then return v end
+    end
+    local function ordinaryFalse(fn)
+        if type(fn)~="function" then return false end
+        local ok,value=pcall(fn)
+        return ok and ordinary(value) and (value==false or value==nil)
+    end
+    local function unlocked() return ordinaryFalse(InCombatLockdown) end
+    local function modifierFree() return ordinaryFalse(IsModifierKeyDown) end
+    local function hideTooltip(button)
+        if GameTooltip and read(GameTooltip.IsOwned,GameTooltip,button)==true then GameTooltip:Hide() end
+    end
+    local function nextChoice(choices,focused)
+        for i,choice in ipairs(choices) do
+            if choice.questID==focused then return choices[i%#choices+1] end
+        end
+        return choices[1]
+    end
+    -- The model is ordinary and private to this owner. Project cell centers
+    -- once; evaluate exactly the same isotropic kernel in normalized space.
+    function Overlay:SampleField(model,view)
+        local sums={}
+        local span=2*view.radius/GRID
+        local sigma,cut=45,135
+        for _,cell in ipairs(model.cells) do
+            local point={mapID=view.mapID,instanceID=view.instanceID,floorKey=view.floorKey,
+                generation=view.generation,x=cell.x,y=cell.y}
+            local p=Logres.MinimapProjection:Project(view,point)
+            if p and number(cell.weight,0,1.5) then
+                local cx,cy=(p.u+1)*view.radius,(p.v+1)*view.radius
+                local x0,x1=math.max(1,math.ceil((cx-cut)/span+0.5)),math.min(GRID,math.floor((cx+cut)/span+0.5))
+                local y0,y1=math.max(1,math.ceil((cy-cut)/span+0.5)),math.min(GRID,math.floor((cy+cut)/span+0.5))
+                for y=y0,y1 do
+                    local dy=(y-0.5)*span-cy
+                    for x=x0,x1 do
+                        local dx=(x-0.5)*span-cx
+                        local d2=dx*dx+dy*dy
+                        if d2<=cut*cut then
+                            local i=(y-1)*GRID+x
+                            sums[i]=(sums[i] or 0)+cell.weight*math.exp(-d2/(2*sigma*sigma))
+                        end
+                    end
+                end
+            end
+        end
+        local peak=0
+        for i,sum in pairs(sums) do
+            sums[i]=0.28*(1-math.exp(-0.8*sum))
+            peak=math.max(peak,sums[i])
+        end
+        return sums,peak
+    end
+    function Overlay:GroupMarkers(rows,view)
+        local groups={}
+        for _,row in ipairs(rows) do
+            local p=Logres.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
+                floorKey=view.floorKey,generation=view.generation,x=row.x*view.mapWidth,y=row.y*view.mapHeight})
+            if p and p.inside and math.abs(p.x)<=view.width/2-PIN_SIZE/2
+                and math.abs(p.y)<=view.height/2-PIN_SIZE/2 then
+                local group
+                for _,candidate in ipairs(groups) do
+                    if math.abs(candidate.x-p.x)<PIN_SIZE and math.abs(candidate.y-p.y)<PIN_SIZE then
+                        group=candidate;break
+                    end
+                end
+                if not group and #groups<PIN_CAP then
+                    group={x=p.x,y=p.y,choices={}};groups[#groups+1]=group
+                end
+                if group then
+                    local duplicate=false
+                    for _,choice in ipairs(group.choices) do if choice.questID==row.questID then duplicate=true;break end end
+                    if not duplicate then group.choices[#group.choices+1]=row end
+                end
+            end
+        end
+        for _,group in ipairs(groups) do table.sort(group.choices,function(a,b)return a.questID<b.questID end) end
+        return groups
+    end
+    function Overlay:Clear(reason)
+        self.reason=reason or "withdrawn"
+        self.tiles,self.markers,self.overlapGroups,self.peakAlpha=0,0,0,0
+        self.lastDraw=nil
+        if not self.presented then return end
+        self.presented=false
+        if self.root then self.root:Hide() end
+        for _,button in ipairs(self.buttons or {}) do
+            button.choices=nil;button:EnableMouse(false);button:Hide();hideTooltip(button)
+        end
+    end
+    function Overlay:Stop(reason)
+        self.running=false;self.cache=nil;self.view=nil;self.shellRoot=nil;self.dirty=true
+        self:Clear(reason or "closed")
+        if self.driver then
+            self.driver:SetScript("OnUpdate",nil);self.driver:UnregisterAllEvents();self.driver:Hide()
+        end
+    end
+    function Overlay:Context()
+        if not self.running or Logres.MinimapLiveActive~=true or not unlocked()
+            or Logres:GetPreference("immersionEnabled")~=true then return nil,"inactive-or-combat" end
+        if not self.shellRoot or read(self.shellRoot.IsShown,self.shellRoot)~=true then return nil,"shell-hidden" end
+        -- A zone map is not proof of multi-floor compatibility. Limit this
+        -- first live trial to ordinary outdoor, non-instanced zone charts.
+        if read(IsOutdoors)~=true or read(IsInInstance)~=false then return nil,"surface-context-unavailable" end
+        if not ordinary(Minimap) or Minimap~=self.nativeMap then return nil,"native-map-identity-changed" end
+        local probe=Logres:GetModule("NavigationSourceProbe")
+        if not probe or not probe.ReadMinimapProjection then return nil,"projection-unavailable" end
+        local view=probe:ReadMinimapProjection(nil,false)
+        if view.reason~="ordinary-world-basis-candidate" then return nil,view.reason end
+        if view.mapType~=3 then return nil,"surface-map-type-unsupported" end
+        view.surfaceScope="outdoor-zone-trial"
+        view.floorKey="outdoor-zone:"..view.mapID
+        -- Dimensions are those of our own anchored frame in its local scale.
+        -- Using the screen-space lease size here would double-scale offsets.
+        local w,h=read(self.root.GetWidth,self.root),read(self.root.GetHeight,self.root)
+        if not number(w,32,2000) or not number(h,32,2000) or math.abs(w-h)>1 then return nil,"owned-geometry-unavailable" end
+        view.width,view.height=w,h
+        view.x,view.y=view.playerX*view.mapWidth,view.playerY*view.mapHeight
+        return view
+    end
+    function Overlay:FocusedID()
+        local id=read(C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID)
+        if number(id,1,1000000000) and id%1==0 then return id end
+    end
+    function Overlay:QuestieState()
+        local fn=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+        if type(fn)~="function" then return "unknown" end
+        local ok,loading,loaded=pcall(fn,"Questie")
+        if not ok or not ordinary(loading) or not ordinary(loaded) then return "unknown" end
+        if loading==true or loaded==true then return "loaded-or-loading" end
+        if loading==false and (loaded==false or loaded==nil) then return "not-loaded" end
+        return "unknown"
+    end
+    function Overlay:CanClick()
+        if self.questieState~="not-loaded" or not modifierFree() or not unlocked() or Logres:GetPreference("activeQuestEnabled")~=true then return false end
+        if type(ChatEdit_GetActiveWindow)=="function" then
+            local ok,window=pcall(ChatEdit_GetActiveWindow)
+            if not ok or not ordinary(window) or window~=nil then return false end
+        end
+        local active=Logres:GetModule("ActiveQuest")
+        local progress=Logres:GetModule("QuestObjectiveProgress")
+        return active and active:IsEnabled() and active.moduleEnabled and active.immersionEnabled
+            and active.activeQuestEnabled and active.previewMode==nil and type(active.FocusQuestID)=="function"
+            and progress and progress:IsEnabled() and type(progress.RequestFocus)=="function"
+            and C_SuperTrack and type(C_SuperTrack.SetSuperTrackedQuestID)=="function"
+            and type(C_SuperTrack.GetSuperTrackedQuestID)=="function"
+    end
+    function Overlay:Click(button)
+        if not button.choices or not self.cache or not self:CanClick() then return end
+        local view=self:Context()
+        local prior=self.lastDraw
+        if not view or not prior or view.mapID~=prior.mapID or view.instanceID~=prior.instanceID
+            or view.radius~=prior.radius or view.rotating~=prior.rotating
+            or (view.x-prior.x)^2+(view.y-prior.y)^2>25
+            or (view.rotating and math.abs(view.facing-prior.facing)>0.05) then return end
+        local choice=nextChoice(button.choices,self:FocusedID())
+        if not choice then return end
+        self.focusAttempts=(self.focusAttempts or 0)+1
+        self.focusQuestID=choice.questID
+        local active=Logres:GetModule("ActiveQuest")
+        local ok,changed,reason=pcall(active.FocusQuestID,active,choice.questID)
+        self.focusResult=ok and reason or "focus-call-failed"
+        self.markerDirty=true
+    end
+    function Overlay:Build()
+        if self.built then return end
+        assert(not self.root,"prior partial setup")
+        local root=CreateFrame("Frame",nil,Minimap)
+        self.nativeMap=Minimap
+        self.root=root;root:Hide();root:SetAllPoints(Minimap)
+        root:EnableMouse(false);root:EnableMouseWheel(false)
+        self.field={};self.buttons={}
+        self.fieldReady=pcall(function()
+            for i=1,GRID*GRID do
+                local tile=root:CreateTexture(nil,"ARTWORK")
+                tile:Hide();self.field[i]=tile
+                tile:SetColorTexture(0.84,0.55,0.18,1)
+            end
+        end)
+        self.markerReady=pcall(function()
+        for i=1,PIN_CAP do
+            local button=CreateFrame("Button",nil,root)
+            self.buttons[i]=button;button:Hide();button:EnableMouse(false);button:EnableMouseWheel(false)
+            button:SetSize(PIN_SIZE,PIN_SIZE);button:RegisterForClicks("LeftButtonUp")
+            local art=button:CreateTexture(nil,"ARTWORK")
+            art:SetAllPoints(button);art:SetTexture(Logres.Theme.mediaRoot.."Compass\\compass_quest_destination.tga")
+            button.art=art
+            button:SetScript("OnClick",function(b)
+                local ok=pcall(self.Click,self,b)
+                if not ok then self.focusResult="focus-call-failed" end
+            end)
+            button:SetScript("OnEnter",function(b)
+                pcall(function()
+                if not b.choices or not GameTooltip then return end
+                local choice=nextChoice(b.choices,self:FocusedID())
+                if not choice then return end
+                GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+                GameTooltip:SetText(choice.name or ("Quest "..choice.questID))
+                GameTooltip:AddLine(#b.choices>1 and "Click: focus next overlapping quest" or "Click: focus quest",0.94,0.84,0.62)
+                GameTooltip:Show()
+                end)
+            end)
+            button:SetScript("OnLeave",function(b) pcall(hideTooltip,b) end)
+        end
+        end)
+        -- Each optional presentation capability fails independently.
+        if not self.fieldReady then for _,tile in ipairs(self.field) do tile:Hide() end end
+        if not self.markerReady then for _,b in ipairs(self.buttons) do b:EnableMouse(false);b:Hide() end end
+        -- This frame has no artwork or hit region. Its finite lease drives
+        -- moving-map transforms; it never mutates Blizzard layout or polls DB.
+        self.driver=CreateFrame("Frame",nil,UIParent)
+        self.driver:EnableMouse(false);self.driver:Hide()
+        self.driver:SetScript("OnEvent",function(_,event,addonName)
+            local ok=pcall(function()
+            if event=="ADDON_LOADED" then
+                if ordinary(addonName) and addonName=="Questie" then
+                    self.questieState="loaded-or-loading";self:Clear("foreign-pins-present")
+                end
+            elseif event=="SUPER_TRACKING_CHANGED" or event=="MODIFIER_STATE_CHANGED" then
+                self.markerDirty=true
+                if event=="MODIFIER_STATE_CHANGED" then
+                    local click=self:CanClick()==true
+                    for _,b in ipairs(self.buttons) do
+                        b:EnableMouse(b.choices~=nil and click)
+                        if not click then hideTooltip(b) end
+                    end
+                end
+            elseif event=="MINIMAP_UPDATE_ZOOM" then self:Clear("zoom-transition")
+            else self.dirty=true;self:Clear("context-transition") end
+            end)
+            if not ok then self:Stop("trial-event-failed-open") end
+        end)
+        self.built=true
+    end
+    function Overlay:RefreshCache(view)
+        local probe=Logres:GetModule("NavigationSourceProbe")
+        local provider=Logres:GetModule("QuestieDBNearby")
+        local cache=self.cache
+        local revision=provider and provider.questGeographyRevision or 0
+        local rows=provider and provider.rows
+        local state=provider and provider.state
+        if not self.dirty and cache and cache.mapID==view.mapID and cache.instanceID==view.instanceID
+            and cache.mapWidth==view.mapWidth and cache.mapHeight==view.mapHeight
+            and cache.revision==revision and cache.rows==rows and cache.state==state
+            and view.radius+math.sqrt((view.x-cache.x)^2+(view.y-cache.y)^2)<=cache.radius then return cache end
+        self:Clear("source-refresh")
+        self.dirty=false;self.generation=(self.generation or 0)+1
+        local result={mapID=view.mapID,playerX=view.playerX,playerY=view.playerY,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=view.radius+MARGIN}
+        local scratch={currentMapID=view.mapID,playerX=view.playerX,playerY=view.playerY,
+            mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=view.radius+MARGIN,secretSkipCount=0,failureCount=0}
+        self.queryCount=(self.queryCount or 0)+1
+        local model,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
+        local qualified=result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
+            and result.densityLineStatus=="ordinary-list" and result.densityLimited==false and result.densityFailures==0
+        cache={mapID=view.mapID,instanceID=view.instanceID,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
+            revision=revision,rows=rows,state=state,x=view.x,y=view.y,radius=result.radius,generation=self.generation,
+            model=qualified and model or nil,accepted=accepted or {},result=result,
+            densityReason=qualified and "qualified-home-zone" or "withheld-incomplete-source"}
+        self.cache=cache
+        return cache
+    end
+    function Overlay:Draw(view,cache)
+        view.generation=cache.generation
+        local previous=self.lastDraw
+        local focused=self:FocusedID()
+        local click=self:CanClick()==true
+        local geometryChanged=not previous or previous.generation~=view.generation or previous.radius~=view.radius
+            or previous.width~=view.width or previous.height~=view.height or previous.rotating~=view.rotating
+            or math.abs(view.x-previous.x)+math.abs(view.y-previous.y)>view.radius/view.width
+            or (view.rotating and math.abs(view.facing-previous.facing)>0.005)
+        if not geometryChanged and not self.markerDirty and self.lastFocus==focused and self.lastClickable==click then return end
+        self.presented=true
+        if geometryChanged then
+            local alpha,peak={},0
+            if self.fieldReady and cache.model then alpha,peak=self:SampleField(cache.model,view) end
+            local w,h=view.width/GRID,view.height/GRID
+            local resize=self.gridWidth~=w or self.gridHeight~=h
+            local count=0
+            if self.fieldReady then
+                for i,tile in ipairs(self.field) do
+                    if resize then
+                        tile:ClearAllPoints();tile:SetSize(w,h)
+                        tile:SetPoint("TOPLEFT",self.root,"TOPLEFT",((i-1)%GRID)*w,-math.floor((i-1)/GRID)*h)
+                    end
+                    local a=alpha[i] or 0
+                    if a>=0.002 then
+                        if tile.logresAlpha~=a then tile:SetAlpha(a);tile.logresAlpha=a end
+                        if not tile.logresShown then tile:Show();tile.logresShown=true end
+                        count=count+1
+                    elseif tile.logresShown then tile:Hide();tile.logresShown=false end
+                end
+            end
+            self.gridWidth,self.gridHeight=w,h
+            self.tiles,self.peakAlpha=count,peak
+            self.lastDraw=view
+        else view=previous end
+        local groups=self.markerReady and self.questieState=="not-loaded" and self:GroupMarkers(cache.accepted,view) or {}
+        local overlaps=0
+        for i,b in ipairs(self.buttons) do
+            local g=groups[i]
+            if g then
+                b.choices=g.choices;b:ClearAllPoints();b:SetPoint("CENTER",self.root,"CENTER",g.x,g.y)
+                local selected=false
+                for _,row in ipairs(g.choices) do if row.questID==focused then selected=true end end
+                b.art:SetVertexColor(1,selected and 0.94 or 0.77,selected and 0.68 or 0.37,selected and 1 or 0.82)
+                b:EnableMouse(click);b:Show()
+                if #g.choices>1 then overlaps=overlaps+1 end
+            else b.choices=nil;b:EnableMouse(false);b:Hide();hideTooltip(b) end
+        end
+        self.markerDirty=false;self.lastFocus=focused;self.lastClickable=click
+        self.markers,self.overlapGroups=#groups,overlaps
+        self.renderCount=(self.renderCount or 0)+1
+        self.reason="outdoor-zone-trial";self.root:Show()
+    end
+    function Overlay:Tick()
+        local ok=pcall(function()
+            local view,why=self:Context()
+            if not view then self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return end
+            self.view=view
+            local cache=self:RefreshCache(view)
+            self:Draw(view,cache)
+        end)
+        if not ok then
+            self.queryFailures=(self.queryFailures or 0)+1
+            self:Stop("trial-failed-open")
+        end
+    end
+    function Overlay:Start(shellRoot)
+        if self.running then return end
+        if not unlocked() then self.reason="start-deferred";return end
+        local ok=pcall(function()
+            assert(ordinary(Minimap) and Minimap and read(Minimap.IsProtected,Minimap)==false and read(Minimap.IsForbidden,Minimap)==false)
+            self:Build()
+            self.shellRoot=shellRoot
+            self.questieState=self:QuestieState()
+            for _,event in ipairs({"ADDON_LOADED","QUEST_LOG_UPDATE","QUEST_ACCEPTED","QUEST_REMOVED","QUEST_TURNED_IN","QUESTLINE_UPDATE",
+                "AREA_POIS_UPDATED","SUPER_TRACKING_CHANGED","MINIMAP_UPDATE_ZOOM","PLAYER_MAP_CHANGED","ZONE_CHANGED_NEW_AREA",
+                "ZONE_CHANGED","ZONE_CHANGED_INDOORS","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","MODIFIER_STATE_CHANGED"}) do
+                local registered,result=pcall(self.driver.RegisterEvent,self.driver,event)
+                assert(registered and ordinary(result) and result~=false)
+            end
+            self.running=true;self.dirty=true;self.elapsed=0
+            self.driver:SetScript("OnUpdate",function(_,elapsed)
+                self.elapsed=self.elapsed+elapsed
+                if self.elapsed>=0.15 then self.elapsed=self.elapsed%0.15;self:Tick() end
+            end)
+            self.driver:Show();self:Tick()
+        end)
+        if not ok then self:Stop("trial-setup-unavailable") end
+    end
+    function Overlay:GetDebugStatus()
+        local v,c=self.view or {},self.cache or {}
+        local d=c.result or {}
+        return {running=self.running==true,reason=self.reason or "inactive",mapID=v.mapID,instanceID=v.instanceID,
+            surfaceScope=v.surfaceScope,zoom=v.zoom,radius=v.radius,
+            densityReason=self.fieldReady==false and "field-capability-unavailable" or c.densityReason or d.densityStatus,
+            densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
+            questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
+                or self.questieState~="not-loaded" and "foreign-pins-or-unknown" or "native-accepted-source",
+            cells=c.model and #c.model.cells or 0,tiles=self.tiles or 0,peakAlpha=self.peakAlpha or 0,
+            acceptedRows=#(c.accepted or {}),markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
+            queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
+            focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult}
     end
 end
 

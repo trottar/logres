@@ -32,7 +32,9 @@ for token in ('GetMinimapZoneText()','C_PvP.GetZonePVPInfo()','mapOrdinary(name)
 for token in ('header:EnableMouse(true)','bindDrag(header)','header:SetScript("OnDragStart"','self.headerDragged=true','theme.titleFont','name:SetAllPoints(header)','park:Hide()','park:EnableMouse(false)','{self.moveOverlay,"DIALOG"}','SetFixedFrameStrata(true)','SetPropagateMouseClicks(false)','move:SetScript("OnMouseDown"','move:SetScript("OnMouseUp"','self.moveDown=(self.moveDown or 0)+1','pcall(self.root.StartMoving,self.root)'):
     assert token in p,token
 assert n.index('shell.root:SetFrameStrata("MEDIUM")')<n.index('shell:ConfigureLiveInputLayers()')
-for token in ('SetCVar(', 'C_Timer', 'OnUpdate', 'Minimap:Set', 'SetOverrideBinding', 'SetBinding('): assert token not in n and token not in p,token
+# P0544 permits a finite moving-map driver only in its independent owner.
+assert 'OnUpdate' not in n and 'OnUpdate' not in p.split('-- P0544: independent native-minimap quest presentation trial.',1)[0]
+for token in ('SetCVar(', 'C_Timer', 'Minimap:Set', 'SetOverrideBinding', 'SetBinding('): assert token not in n and token not in p,token
 for token in ('liveMinimapZoomParkCount','liveMinimapLocationOwned','liveMinimapShapePublished','liveMinimapMoveDown','liveMinimapMoveUp','liveMinimapMoveStarts','liveMinimapMoveStops','liveMinimapMoveSaves','liveMinimapMoveFailures'):
     assert token in n and token in d,token
 assert '| L-069 |' in (R/'docs/memory/investigations/ISSUE_LEDGER.md').read_text()

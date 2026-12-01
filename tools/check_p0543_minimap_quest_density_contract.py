@@ -33,4 +33,4 @@ for field in ('minimapMapStatus','mapIdentityEvidence','densityProviderRows','de
 assert s.count('Probe.CaptureQuestDensityEvidence,self,scratch,result')==1
 assert '| L-074 |' in read('docs/memory/investigations/ISSUE_LEDGER.md')
 assert 'P0543' in read('docs/memory/CURRENT.md')
-print('P0543 optional map identity and isolated Gaussian data model STATIC PASS; actual-source tests in P0542 fixture; live renderer absent')
+print('P0543 optional map identity and isolated Gaussian data model STATIC PASS; actual-source tests in P0542 fixture; isolated model remains read-only')

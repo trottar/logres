@@ -807,6 +807,19 @@ function ActiveQuest:CycleFocusedQuest(source)
     return changed, result
 end
 
+-- Direct marker focus uses the same native authority as the cycle action.
+function ActiveQuest:FocusQuestID(questID)
+    if not self.moduleEnabled or not self.immersionEnabled
+        or not self.activeQuestEnabled or self.previewMode ~= nil then
+        return false,"focus-presentation-inactive"
+    end
+    local progress=Logres:GetModule("QuestObjectiveProgress")
+    if not progress or not progress:IsEnabled() then return false,"focus-source-inactive" end
+    local changed,result=progress:RequestFocus(questID)
+    if changed then self:Refresh("minimap-focus") end
+    return changed,result
+end
+
 function ActiveQuest:Refresh(reason)
     self.refreshCount = self.refreshCount + 1
     self.lastReason = reason or "refresh"

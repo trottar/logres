@@ -962,3 +962,14 @@ assert(not native:ToggleLiveMinimap("binding"));GameTimeFrame.AddTexture.SetVert
 assert(cluster.shown and not calendarArt.shown and GameTimeFrame.StateTexture.vertex[4]==0.9 and GameTimeFrame.AddTexture.vertex[4]==0.9)
 assert(native:ToggleLiveMinimap("binding"))
 print("P0540 landscape shell, utility art identity, load fallback, mail visibility, native handler, exact restoration and retry PASS")
+-- P0544 overlay notifications are additive, never a prerequisite to native lease.
+local starts,stops=0,0
+Logres.LiveMinimapQuests={Start=function()starts=starts+1 end,Stop=function()stops=stops+1 end}
+open532();assert(starts==1)
+locked=true;assert(not native:ToggleLiveMinimap("binding"));assert(stops>=1 and native.liveMapLease and native.liveMapClosePending)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(stops>=2)
+open532();assert(starts==2);immersion=false;native:Reconcile("preference");restored532();assert(stops>=3)
+immersion=true;native:Reconcile("preference")
+Logres.LiveMinimapQuests.Start=function()error("overlay unavailable")end
+open532();assert(native.liveMapLease and cluster.shown);assert(native:ToggleLiveMinimap("binding"));restored532()
+print("P0544 native lease overlay notifications, deferred close, OFF and failed overlay preserve stock PASS")

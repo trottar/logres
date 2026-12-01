@@ -6,6 +6,12 @@ R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text()
 s=read('Logres/Navigation/MinimapPreview.lua')
 original,chart=s.split('-- P0535: isolated',1)
+# P0544 is a separate native-backed owner, not the historical chart.
+chart=chart.split('-- P0544: independent native-minimap quest presentation trial.',1)[0]
+# Reverse only the P0544 native-shell withdrawal callback for the historical digest.
+p0544_hide='    root:SetScript("OnHide", function()\n        self:CancelMoveMode()\n        if self.liveGeometry then\n            self:StopLiveProgression()\n            if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Clear,Logres.LiveMinimapQuests,"shell-hidden") end\n        end\n    end)\n'
+assert original.count(p0544_hide)==1
+original=original.replace(p0544_hide,'    root:SetScript("OnHide", function() self:CancelMoveMode(); if self.liveGeometry then self:StopLiveProgression() end end)\n',1)
 # P0538 extends only the native-backed shell: reconstruct the exact P0535
 # original-controller bytes, without rebasing its historical digest.
 original,progression=original.split('-- P0538: native-backed shell progression only.',1)

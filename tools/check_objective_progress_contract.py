@@ -133,20 +133,28 @@ if PROGRESS.is_file():
         "previous.text == current.text",
     ]
 
-    # P0473 user-triggered focus cycling narrowly supersedes the historical
-    # no-supertrack-write rule; all other objective/quest writes remain banned.
-    marker = "function Progress:AdvanceFocusedQuest()"
+    # P0544 shares the single guarded native writer between the two
+    # explicit user-initiated focus actions; no other write is admitted.
+    marker = "local function applyFocusedQuest(nextQuestID)"
     start = source.find(marker)
-    end = source.find("\nend\n", start)
+    end = source.find("\nfunction Progress:ReadObjectives(questID)", start)
     if start < 0 or end < 0:
-        errors.append("missing bounded focus-cycle owner")
+        errors.append("missing bounded shared focus owner")
     else:
-        block = source[start:end + 5]
-        if source.count("C_SuperTrack.SetSuperTrackedQuestID") != 2:  # capability + write
+        block = source[start:end]
+        if source.count("C_SuperTrack.SetSuperTrackedQuestID") != 3:  # two capability checks + one write
             errors.append("unexpected supertrack write footprint")
-        if "pcall(C_SuperTrack.SetSuperTrackedQuestID, nextQuestID)" not in block:
+        if block.count("pcall(C_SuperTrack.SetSuperTrackedQuestID, nextQuestID)") != 1:
             errors.append("focus mutation not guarded by pcall")
-        remainder = source[:start] + source[end + 5:]
+        if source.count("applyFocusedQuest(") != 3 or not all(token in block for token in (
+            "function Progress:AdvanceFocusedQuest()", "function Progress:RequestFocus(questID)",
+            "local ids, listReason = self:ReadCycleQuestIDs()",
+            "local nextQuestID = ids[(currentIndex % #ids) + 1]",
+            "return applyFocusedQuest(nextQuestID)", "local ids,why=self:ReadCycleQuestIDs()",
+            "if id==questID then return applyFocusedQuest(questID) end",
+            'return false,"focus-combat-or-unknown"')):
+            errors.append("shared writer escaped accepted-log user action")
+        remainder = source[:start] + source[end:]
         if "C_SuperTrack.Set" in remainder:
             errors.append("supertrack mutation escaped user-initiated owner")
 

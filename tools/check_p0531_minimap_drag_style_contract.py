@@ -13,7 +13,9 @@ for token in ('"MODIFIER_STATE_CHANGED"','pcall(IsAltKeyDown)','mapOrdinary(held
     assert token in n,token
 assert n.count('SetMaskTexture')==3 and n.count('pcall(lease.map.SetZoom,')==1
 assert 'SetParent(' not in p
-for token in ('SetCVar(','OnUpdate','C_Timer','Minimap:Set'):
+# P0544 permits a finite moving-map driver only in its independent owner.
+assert 'OnUpdate' not in n and 'OnUpdate' not in p.split('-- P0544: independent native-minimap quest presentation trial.',1)[0]
+for token in ('SetCVar(','C_Timer','Minimap:Set'):
     assert token not in n and token not in p,token
 for issue in ('L-067','L-068'):
     assert f'| {issue} |' in (R/'docs/memory/investigations/ISSUE_LEDGER.md').read_text()

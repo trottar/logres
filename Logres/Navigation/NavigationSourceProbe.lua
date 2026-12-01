@@ -482,11 +482,18 @@ end
 -- the HBD convention is native vector X=north, Y=west. Never guess a floor,
 -- use a fallback zoom table or promote this result into a render lease.
 function Probe:CaptureMinimapProjection(emit)
+    return self:ReadMinimapProjection(emit, true)
+end
+
+-- Shared ordinary view read; only the explicit diagnostic captures query evidence.
+function Probe:ReadMinimapProjection(emit, diagnostic)
     local result = {reason="not-sampled", alignment="UNVERIFIED", floorEvidence="UNVERIFIED",
         mapIdentityEvidence="UNVERIFIED", densityStatus="not-sampled"}
-    self.minimapProjectionSample = result
-    self.minimapProjectionCount = (self.minimapProjectionCount or 0) + 1
-    result.sample = self.minimapProjectionCount
+    if diagnostic then
+        self.minimapProjectionSample = result
+        self.minimapProjectionCount = (self.minimapProjectionCount or 0) + 1
+        result.sample = self.minimapProjectionCount
+    end
     local function finish(reason)
         result.reason = reason
         if emit then
@@ -538,7 +545,7 @@ function Probe:CaptureMinimapProjection(emit)
             if projectionID(info.parentMapID,0) then result.parentMapID = info.parentMapID end
         end
         local provider = Logres:GetModule("QuestieDBNearby")
-        if provider and provider.GetQuestGeographySnapshot then
+        if diagnostic and provider and provider.GetQuestGeographySnapshot then
             local geography = provider:GetQuestGeographySnapshot(result.mapID)
             result.geographyStatus = geography.status
             result.geographyRows = #geography.rows
@@ -570,8 +577,10 @@ function Probe:CaptureMinimapProjection(emit)
     end
     -- This independent diagnostic can establish quest data availability even
     -- when world position corroboration subsequently fails. No live rendering.
-    local densityOK = pcall(Probe.CaptureQuestDensityEvidence,self,scratch,result)
-    if not densityOK then result.densityStatus="diagnostic-failed" end
+    if diagnostic then
+        local densityOK = pcall(Probe.CaptureQuestDensityEvidence,self,scratch,result)
+        if not densityOK then result.densityStatus="diagnostic-failed" end
+    end
     if type(CreateVector2D) ~= "function" or not C_Map or type(C_Map.GetWorldPosFromMapPos) ~= "function" then
         return finish("world-conversion-unavailable")
     end
@@ -750,6 +759,15 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     -- Aggregate only; no exact giver location or model is exported or rendered.
     result.densityCenterAlpha=Density:Opacity(model,result.playerX*result.mapWidth,result.playerY*result.mapHeight)
     if model.status=="model-partial" then result.densityStatus="model-partial" end
+    local accepted={}
+    if mapOK then
+        for _,row in ipairs(scratch.questMapRows) do
+            if row.role=="quest" and projectionID(row.questID,1) and finite(row.x) and finite(row.y)
+                and row.x>=0 and row.x<=1 and row.y>=0 and row.y<=1 then accepted[#accepted+1]=row end
+        end
+    end
+    -- Private ordinary model; diagnostic caller ignores the return values.
+    return model,accepted
 end
 
 function Probe:DistanceYards(x, y)

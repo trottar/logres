@@ -414,13 +414,18 @@ function Nearby:ObserveNativeAvailableQuests(event)
     end
     if absent == nil then return end
     self.observedNoOfferNPCIDs = self.observedNoOfferNPCIDs or {}
+    local priorVeto = self.observedNoOfferNPCIDs[id] == true
     self.observedNoOfferNPCIDs[id] = absent or nil
+    if priorVeto ~= absent then
+        self.questGeographyRevision = (self.questGeographyRevision or 0) + 1
+    end
     self.observedNoOfferLastNPCID = id
     self.observedNoOfferLastReason = absent and event .. "-no-offers"
         or event .. "-has-offers"
 end
 
 function Nearby:InvalidateEligibility(reason)
+    self.questGeographyRevision = (self.questGeographyRevision or 0) + 1
     self.observedNoOfferNPCIDs = {}
     self.observedNoOfferLastReason = "invalidated-" .. tostring(reason or "unknown")
     self.questEligibilityCache = {}

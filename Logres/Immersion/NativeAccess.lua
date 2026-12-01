@@ -1540,6 +1540,8 @@ function NativeAccess:SetLiveMinimapZoom(level)
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
+    -- Owned overlays withdraw even if stock restoration must defer.
+    if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,reason) end
     if self.liveMapShell then
         cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
         self.liveMapShell:CancelMoveMode()
@@ -1813,6 +1815,7 @@ function NativeAccess:OpenLiveMinimap()
         return false
     end
     shell:SetLiveProgressionWanted(true)
+    if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Start,Logres.LiveMinimapQuests,shell.root) end
     self.liveMapReason = "native-layout-requested"
     return true
 end
@@ -1822,11 +1825,16 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
         return false, "immersion-off-or-disabled"
     end
     self.liveMapRequested = wanted == true
+    if not self.liveMapRequested and Logres.LiveMinimapQuests then
+        pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,"close-requested")
+    end
     self.liveMapStockPending = false
     -- Explicit map requests reconcile only the navigation domain.
     if self.liveMapRequested then
         self.liveMapClosePending = false
+        local existing=self.liveMapLease~=nil
         self:OpenLiveMinimap()
+        if existing and Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Start,Logres.LiveMinimapQuests,self.liveMapShell.root) end
     elseif self.liveMapLease or self.liveMapPrior ~= nil then
         if self.liveMapShell then
             cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
@@ -1916,6 +1924,7 @@ function NativeAccess:Toggle(key)
     if key == "minimap" then return self:ToggleLiveMinimap("command") end
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
+        if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,"native-access-requested") end
         if self.liveMapShell then
             cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
             self.liveMapShell:CancelMoveMode()

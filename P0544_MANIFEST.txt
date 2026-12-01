@@ -1,0 +1,42 @@
+P0544 Live minimap quest presentation trial
+Verified baseline: 3ee73d3f5a19d1c10ac7788e5da0ee19d44f7b8a
+Candidate runtime version: 0.0.405-dev
+PREWRITE: 399/399 STATIC PASS
+POSTWRITE: 399/399 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+Logres/Quest/ActiveQuest.lua
+Logres/Quest/Progress.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0544_LIVE_MINIMAP_QUESTS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0544_LIVE_MINIMAP_QUESTS.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_objective_progress_contract.py
+tools/check_p0531_minimap_drag_style_contract.py
+tools/check_p0532_minimap_interaction_contract.py
+tools/check_p0535_chart_prototype_contract.py
+tools/check_p0536_chart_refresh_contract.py
+tools/check_p0542_minimap_projection_contract.py
+tools/check_p0543_minimap_quest_density_contract.py
+tools/check_p0544_live_minimap_quests_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0542_minimap_projection.lua
+tools/test_p0544_live_minimap_quests.lua
+P0544_MANIFEST.txt

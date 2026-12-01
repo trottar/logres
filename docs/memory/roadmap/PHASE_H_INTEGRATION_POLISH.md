@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0544 — Live minimap quest presentation trial (2026-12-01)
+
+P0543 `3ee73d3f` Forever session281 #33893–33903: six zooms 0–5, ordinary absent minimap ID, independent world/instance0 agreement, residual .032715 yd, 52 indexed rows, 5 qualified provider rows, 3 Gaussian cells, 7 accepted rows, no budget/failure. Basis PASS scoped; visual alignment/floor still UNVERIFIED (L-074 PARTIAL). P0544 outdoor ordinary zone trial: independent clipped Gaussian field and accepted native location markers, shared eligibility/cache and supertracking, native fallback retained. Runtime UNVERIFIED. See `docs/memory/evidence/P0544_LIVE_MINIMAP_QUESTS.md`.
+
 ## P0543 — Optional minimap map ID and quest density model (2026-12-01)
 
 P0542 `858a2047` Forever session279 #33704–#33719: map1436, square328, radius233.33/66.67 and 52 geographic rows PASS scoped; missing minimapMapID blocked world basis (L-074 PARTIAL). Last sample retained, not each screenshot zoom. P0543 distinguishes missing optional ID from mismatch/restriction; still requires world basis and UnitPosition corroboration. Manual fresh bounded shared eligibility, ordinary-false native offer fix, pure Gaussian cells/saturation; no renderer or focus action. L-072 Westfall terrain scoped PASS, original Trade District interior unverified. Client UNVERIFIED. See `docs/memory/evidence/P0543_MINIMAP_QUEST_DENSITY_MODEL.md`.

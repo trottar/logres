@@ -34,4 +34,4 @@ assert 'P0542' in read('docs/memory/PRE_HANDOFF_AUDIT.md')
 engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
 assert engine,'actual-source Lua fixture required'
 subprocess.run([engine,str(R/'tools/test_p0542_minimap_projection.lua'),str(R)],cwd=R,check=True)
-print('P0542 explicit projection capability and geography snapshot contract STATIC PASS; no live overlay')
+print('P0542 explicit projection capability and geography snapshot contract STATIC PASS; explicit sample remains read-only')

@@ -66,8 +66,8 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0543 L-074 gate; P0542 PARTIAL; L-072 PARTIAL; L-066/073 PASS; L-067 OPEN; L-071 REJECT.
-P0520 L-001/005 live gate; L-030 PARTIAL.
+P0544 L-074 live; P0543 basis PASS; P0542 PARTIAL; L-072 PARTIAL; L-066/073 PASS; L-067 OPEN; L-071 REJECT.
+P0520 L-001/005; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
 P0497 PASS; P0501 L-002 OPEN.
@@ -80,7 +80,7 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
-- docs/memory/evidence/P0543_MINIMAP_QUEST_DENSITY_MODEL.md (P0542/41/40/39/37)
+- docs/memory/evidence/P0544_LIVE_MINIMAP_QUESTS.md (P0543/42/41/40/39/37)
 - docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
 - docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md

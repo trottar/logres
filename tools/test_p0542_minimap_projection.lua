@@ -181,3 +181,16 @@ assert(#tail.cells==1 and tail.cells[1].x>500 and D:Opacity(tail,500,tail.cells[
 local stable=D:Build(map,1000,1000,.41,.51,100,{row(1,.54,.5,{1})},{})
 near(stable.cells[1].x,tail.cells[1].x);near(stable.cells[1].y,tail.cells[1].y)
 print("P0543 actual-source optional map identity, fresh isolated eligibility and Gaussian model PASS; no live rendering")
+-- P0544 moving view reads must not run a fresh source query or overwrite the
+-- last explicit panel sample. Shared world corroboration still applies.
+local owner=modules.NavigationSourceProbe
+local savedSample,savedCount=owner.minimapProjectionSample,owner.minimapProjectionCount
+local savedQuery=nearby.QueryQuestGeography
+nearby.QueryQuestGeography=function() error("movement queried provider") end
+local savedRead=env.C_QuestLog.GetQuestsOnMap
+env.C_QuestLog.GetQuestsOnMap=function() error("movement queried quest source") end
+local live=owner:ReadMinimapProjection(nil,false)
+assert(live.reason=="ordinary-world-basis-candidate" and live.densityStatus=="not-sampled",live.reason)
+assert(owner.minimapProjectionSample==savedSample and owner.minimapProjectionCount==savedCount)
+nearby.QueryQuestGeography=savedQuery;env.C_QuestLog.GetQuestsOnMap=savedRead
+print("P0544 live view is shared read-only geometry, no eligibility rescan or manual sample overwrite PASS")
