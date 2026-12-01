@@ -95,8 +95,35 @@ c.viewport.scripts.OnDragStart();assert(c.dragging and c.root.moving)
 c.viewport.scripts.OnMouseUp(c.viewport,"LeftButton");assert(not c.dragging and c.dragStarts==c.dragStops)
 ev(c.root,"PLAYER_STARTED_MOVING");assert(not c.model and not c:Refresh())
 ev(c.root,"PLAYER_STOPPED_MOVING");assert(c.model)
-ev(c.root,"ZONE_CHANGED_NEW_AREA");assert(not c.model)
-zone=1417;art=3;assert(c:Refresh());assert(c.model.mapID==1417 and c.model.artID==3)
+-- P0536: irrelevant events must keep a verified unchanged model and generation.
+local stable=c.model;local generation=c.generation;local reused=c.refreshReused or 0
+for _,event in ipairs({"NEW_WMO_CHUNK","ZONE_CHANGED","ZONE_CHANGED_INDOORS","PLAYER_MOUNT_DISPLAY_CHANGED"}) do
+    ev(c.root,event);assert(c.model==stable and c.generation==generation and c.visibleTiles>0)
+end
+assert(c.refreshReused==reused+4 and c.lastMapEvent=="PLAYER_MOUNT_DISPLAY_CHANGED")
+-- A changed player location/art/layer/texture invalidates the transform immediately.
+px=.75;ev(c.root,"NEW_WMO_CHUNK");assert(c.model.px==.75 and c.generation>generation and not c:Project(.5,.5,generation))
+zone=1417;art=3;ev(c.root,"ZONE_CHANGED_NEW_AREA");assert(c.model.mapID==1417 and c.model.artID==3)
+local successful=c.lastGood;assert(successful.mapID==1417 and successful.visibleTiles>0)
+-- A failed new sample must never display or project using historical data.
+zone=secret;ev(c.root,"ZONE_CHANGED_NEW_AREA");assert(not c.model and c.visibleTiles==0 and c.lastGood==successful)
+assert(c:GetDebugStatus().lastGood_mapID==1417 and c:GetDebugStatus().mapID==nil)
+zone=1417;ev(c.root,"NEW_WMO_CHUNK");assert(c.model and c.visibleTiles>0)
+local g=c.generation;tiles[1]=99;ev(c.root,"NEW_WMO_CHUNK");assert(c.model.ids[1]==99 and c.generation>g);tiles[1]=11
+-- No refresh while player control is lost, including movement-stop events.
+ev(c.root,"PLAYER_CONTROL_LOST");assert(not c.model and c.controlLost)
+ev(c.root,"PLAYER_STOPPED_MOVING");assert(not c.model and c.controlLost)
+ev(c.root,"PLAYER_CONTROL_GAINED");assert(c.model and not c.controlLost)
+ev(c.root,"PLAYER_STARTED_MOVING");ev(c.root,"ZONE_CHANGED_NEW_AREA");assert(not c.model)
+ev(c.root,"PLAYER_STOPPED_MOVING");assert(c.model)
+g=c.generation;ev(c.root,"ADDON_RESTRICTION_STATE_CHANGED");assert(c.model and c.generation>g)
+local status=c:GetDebugStatus();assert(status.lastMapEvent=="ADDON_RESTRICTION_STATE_CHANGED" and status.refreshFailures>=1 and status.refreshRenders>=1 and status.lastGood_visibleTiles==c.visibleTiles)
+-- A rejected tile write must clear every partial tile, keeping last good as diagnostics only.
+local setTexture=methods.SetTexture;methods.SetTexture=function() return false end
+art=4;assert(not c:Refresh());assert(not c.model and c.visibleTiles==0 and c.lastGood.artID==3)
+for _,t in ipairs(c.pool) do assert(not t.shown) end
+methods.SetTexture=setTexture;assert(c:Refresh() and c.model.artID==4)
+assert(#c.xpTicks==72 and c.level.point[1]=="CENTER")
 GetXPExhaustion=function() return secret end;ev(c.root,"UPDATE_EXHAUSTION");assert(c.xp.reserve==nil and c.xp.earned==.4)
 UnitXP=function() return secret end;ev(c.root,"PLAYER_XP_UPDATE","player");assert(not c.xp.earned)
 UnitXP=function() return 40 end

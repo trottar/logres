@@ -1,0 +1,26 @@
+P0536 Chart refresh and progression refinement
+Verified baseline: 4e462295833efc5895797a36064f2ac42f51e281
+Candidate runtime version: 0.0.398-dev
+PREWRITE: 393/393 STATIC PASS
+POSTWRITE: 393/393 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0536_CHART_REFRESH.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0536_CHART_REFRESH.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0536_chart_refresh_contract.py
+tools/test_p0535_chart_prototype.lua
+P0536_MANIFEST.txt

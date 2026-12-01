@@ -373,7 +373,11 @@ function Logres:CaptureBugIncident()
         "refoldFailures", "lastRefoldEvent"})
     local chartFields={"shown","reason","generation","zoom","visibleTiles","poolSize","eventCount","dragStarts","dragStops","hearthReason",
         "mapID","artID","layer","layerWidth","layerHeight","tileWidth","tileHeight","mapWidth","mapHeight","playerX","playerY","radius",
-        "xpReason","restReason","earned","reserve","level","hearthSampleTime"}
+        "xpReason","restReason","earned","reserve","level","hearthSampleTime",
+        "lastMapEvent","lastRefreshTrigger","lastFailureTrigger","lastFailureReason","refreshAttempts","refreshReused","refreshRenders","refreshFailures","moving","controlLost"}
+    for _,key in ipairs({"mapID","artID","layer","layerWidth","layerHeight","tileWidth","tileHeight","mapWidth","mapHeight","radius","playerX","playerY","visibleTiles","generation"}) do
+        chartFields[#chartFields+1]="lastGood_"..key
+    end
     for i=1,40 do
         chartFields[#chartFields+1]="hearthAura"..i
         chartFields[#chartFields+1]="hearthDuration"..i

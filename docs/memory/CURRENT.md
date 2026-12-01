@@ -66,7 +66,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0530 fit PASS; P0532 drag PASS scoped; P0533 FAIL; P0534 design; P0535 chart runtime gate.
+P0530 fit/P0532 drag scoped PASS; P0533 FAIL; P0534 design; P0535 drag/XP PASS, map FAIL; P0536 L-070 gate.
 P0520 L-001/005 live gate; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
@@ -80,7 +80,7 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
-- docs/memory/evidence/P0535_CHART_PROTOTYPE.md
+- docs/memory/evidence/P0536_CHART_REFRESH.md
 - docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
 - docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md

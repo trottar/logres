@@ -605,19 +605,53 @@ do
             else tick:SetVertexColor(0.35,0.24,0.13,0.8) end
         end
     end
-    function Chart:Refresh()
-        self:ClearMap("Sampling map art")
+    -- P0536: revalidate at event boundaries; retain identical ordinary snapshots.
+    -- A historical sample is diagnostics only and never reused as live geography.
+    local function sameSample(a,b)
+        if not a or not b then return false end
+        for _,key in ipairs({"mapID","artID","layer","lw","lh","tw","th","rows","cols","px","py","w","h","radius","name"}) do
+            if a[key]~=b[key] then return false end
+        end
+        if #a.ids~=#b.ids then return false end
+        for i=1,#a.ids do if a.ids[i]~=b.ids[i] then return false end end
+        return true
+    end
+    function Chart:Refresh(trigger)
+        self.lastRefreshTrigger=trigger or "manual"
+        self.refreshAttempts=(self.refreshAttempts or 0)+1
         if not permitted() then self:Hide();return false,"chart-unavailable" end
         self:RefreshXP()
         self.zoomNote:SetText(self.zoom.."/"..#RADII)
         self.minus:SetEnabled(self.zoom>1);self.plus:SetEnabled(self.zoom<#RADII)
-        if self.moving then self:ClearMap("Moving - refresh when stopped");return false,self.reason end
+        if self.moving or self.controlLost then
+            local reason=self.controlLost and "Waiting for player control" or "Moving - refresh when stopped"
+            if self.model or self.reason~=reason then self:ClearMap(reason) end
+            return false,self.reason
+        end
         local ok,m,reason=pcall(self.ReadMap,self)
-        if not ok or not m then self:ClearMap(ok and reason or "map-read-failed");return false,self.reason end
+        if not ok or not m then
+            self.refreshFailures=(self.refreshFailures or 0)+1
+            self.lastFailureTrigger=self.lastRefreshTrigger
+            self.lastFailureReason=ok and reason or "map-read-failed"
+            self:ClearMap(self.lastFailureReason);return false,self.reason
+        end
+        if self.lastRefreshTrigger~="manual" and sameSample(self.model,m) then
+            self.refreshReused=(self.refreshReused or 0)+1
+            return true,self.reason
+        end
+        self:ClearMap("Sampling map art")
         m.generation=self.generation
         local rendered,success=pcall(self.RenderMap,self,m)
-        if not rendered or not success then self:ClearMap("tile-render-failed");return false,self.reason end
+        if not rendered or not success then
+            self.refreshFailures=(self.refreshFailures or 0)+1
+            self.lastFailureTrigger=self.lastRefreshTrigger;self.lastFailureReason="tile-render-failed"
+            self:ClearMap(self.lastFailureReason);return false,self.reason
+        end
         self.model=m;self.reason="tile-snapshot"
+        self.refreshRenders=(self.refreshRenders or 0)+1
+        self.lastGood={mapID=m.mapID,artID=m.artID,layer=m.layer,layerWidth=m.lw,layerHeight=m.lh,
+            tileWidth=m.tw,tileHeight=m.th,mapWidth=m.w,mapHeight=m.h,radius=m.radius,
+            playerX=m.px,playerY=m.py,visibleTiles=self.visibleTiles,generation=m.generation}
         self.title:SetText(m.name)
         self.note:SetText(string.format("Snapshot | %d yd half-width | %d tiles",m.radius,self.visibleTiles))
         return true,self.reason
@@ -625,7 +659,7 @@ do
     function Chart:Zoom(delta)
         if not self.root or not self.root:IsShown() or not num(delta,-100,100) or delta==0 then return end
         self.zoom=math.max(1,math.min(#RADII,self.zoom+(delta>0 and 1 or -1)))
-        self:Refresh()
+        self:Refresh("zoom")
     end
     function Chart:StopDrag()
         if self.dragging then
@@ -687,29 +721,39 @@ do
         self.zoomNote=addLabel(root,"3/6",theme.ambientFont,"BOTTOM",25,41)
         self.refresh=addControl(root,"Refresh",64,"BOTTOM",root,"BOTTOM",25,10,function() self:Refresh() end)
         self.native=addControl(root,"Native",62,"TOPRIGHT",root,"TOPRIGHT",-42,-8,function() self:Hide();if type(Logres_ToggleMinimap)=="function" then Logres_ToggleMinimap() end end)
-        self.level=addLabel(root,"?",theme.titleFont,"BOTTOMLEFT",36,36)
+        self.level=root:CreateFontString(nil,"OVERLAY",theme.titleFont)
+        self.level:SetPoint("CENTER",root,"BOTTOMLEFT",43,43)
+        self.level:SetTextColor(0.94,0.84,0.62,1);self.level:SetText("?")
         self.xpNote=addLabel(root,"XP unavailable",theme.ambientFont,"BOTTOMLEFT",72,45)
         self.restNote=addLabel(root,"Rest unknown",theme.ambientFont,"BOTTOMLEFT",72,32)
         self.xpTicks={}
-        for i=1,24 do
-            local angle=(i-1)*2*math.pi/24
+        for i=1,72 do
+            local angle=(i-0.5)*2*math.pi/72
             local t=root:CreateTexture(nil,"ARTWORK")
-            t:SetTexture("Interface\\Buttons\\WHITE8X8");t:SetSize(3,5)
-            t:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",42+20*math.sin(angle),43+20*math.cos(angle))
+            t:SetTexture("Interface\\Buttons\\WHITE8X8");t:SetSize(2,5)
+            t:SetPoint("CENTER",root,"BOTTOMLEFT",43+22*math.sin(angle),43+22*math.cos(angle))
             t:SetRotation(-angle);self.xpTicks[i]=t
         end
         addLabel(root,"Hearth unknown",theme.ambientFont,"BOTTOMRIGHT",-14,13)
         root:SetScript("OnHide",function() self:OnHidden() end)
         root:SetScript("OnEvent",function(_,event,unit)
             if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" then self:Hide()
-            elseif event=="PLAYER_STARTED_MOVING" then self.moving=true;self:ClearMap("Moving - refresh when stopped")
-            elseif event=="PLAYER_STOPPED_MOVING" then self.moving=false;self:Refresh()
-            elseif event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" or event=="NEW_WMO_CHUNK" or event=="PLAYER_MOUNT_DISPLAY_CHANGED" or event=="PLAYER_CONTROL_LOST" or event=="PLAYER_CONTROL_GAINED" then
-                self:ClearMap("Map changed - refresh")
+            elseif event=="PLAYER_STARTED_MOVING" then
+                self.moving=true;self.lastMapEvent=event;self:Refresh(event)
+            elseif event=="PLAYER_STOPPED_MOVING" then
+                self.moving=false;self.lastMapEvent=event;self:Refresh(event)
+            elseif event=="PLAYER_CONTROL_LOST" then
+                self.controlLost=true;self.lastMapEvent=event;self:Refresh(event)
+            elseif event=="PLAYER_CONTROL_GAINED" then
+                self.controlLost=false;self.lastMapEvent=event;self:Refresh(event)
+            elseif event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" or event=="NEW_WMO_CHUNK" or event=="PLAYER_MOUNT_DISPLAY_CHANGED" then
+                self.lastMapEvent=event;self:Refresh(event)
             elseif event=="PLAYER_XP_UPDATE" or event=="PLAYER_LEVEL_UP" or event=="UPDATE_EXHAUSTION" then
                 if permitted() then self:RefreshXP() else self:Hide() end
             elseif event=="ADDON_RESTRICTION_STATE_CHANGED" then
-                self:ClearMap("Restriction changed - refresh");if permitted() then self:RefreshXP() else self:Hide() end
+                self.lastMapEvent=event
+                self:ClearMap("Restriction changed")
+                self:Refresh(event)
             end
         end)
         return true
@@ -730,7 +774,7 @@ do
             end
         end
         self.unsubscribe=Logres:SubscribePreferences(function(p) if not p.immersionEnabled then self:Hide() end end)
-        self.moving=false;self.root:Show();self:Refresh()
+        self.moving=false;self.controlLost=false;self.root:Show();self:Refresh("open")
         return self.root:IsShown(),self.reason
     end
     -- Explicit evidence only. Never infer absence or guess the campfire ID.
@@ -771,6 +815,17 @@ do
             mapID=m and m.mapID,artID=m and m.artID,layer=m and m.layer,layerWidth=m and m.lw,layerHeight=m and m.lh,
             tileWidth=m and m.tw,tileHeight=m and m.th,mapWidth=m and m.w,mapHeight=m and m.h,playerX=m and m.px,playerY=m and m.py,radius=m and m.radius,
             xpReason=x and x.reason,restReason=x and x.restReason,earned=x and x.earned,reserve=x and x.reserve,level=x and x.level}
+        d.lastMapEvent=self.lastMapEvent or "none"
+        d.lastRefreshTrigger=self.lastRefreshTrigger or "none"
+        d.lastFailureTrigger=self.lastFailureTrigger or "none"
+        d.lastFailureReason=self.lastFailureReason or "none"
+        d.refreshAttempts=self.refreshAttempts or 0
+        d.refreshReused=self.refreshReused or 0
+        d.refreshRenders=self.refreshRenders or 0
+        d.refreshFailures=self.refreshFailures or 0
+        d.moving=self.moving
+        d.controlLost=self.controlLost or false
+        for key,value in pairs(self.lastGood or {}) do d["lastGood_"..key]=value end
         d.hearthSampleTime=self.auraSampleTime
         for i,line in ipairs(self.auraEvidence or {}) do
             d["hearthAura"..i]=line
