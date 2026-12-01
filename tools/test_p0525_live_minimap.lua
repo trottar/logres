@@ -17,7 +17,7 @@ function methods:SetFrameStrata(s) self.strata=s end
 function methods:SetAlpha(v) self.alpha=v end
 function methods:SetMovable(v) self.movable=v end
 function methods:SetClampedToScreen(v) self.clamped=v end
-function methods:SetTexture(t) self.texture=t end
+function methods:SetTexture(t) self.texture=t;return true end
 function methods:SetRotation(v) self.rotation=v end
 function methods:SetVertexColor(...) self.vertex={...} end
 function methods:GetVertexColor() return table.unpack(self.vertex or {1,1,1,1}) end
@@ -119,7 +119,7 @@ local s=native.liveMapShell
 assert(s.root~=fixtureRoot and not fixtureRoot.shown and s.root.shown and s.root.alpha==0.75)
 assert(fixtureRoot.width==360 and fixtureRoot.height==310)
 assert(preview.viewport.width==328 and preview.viewport.height==221)
-assert(s.root.width==360 and s.root.height==447 and s.viewport.width==328 and s.viewport.height==328)
+assert(s.root.width==460 and s.root.height==405 and s.viewport.width==328 and s.viewport.height==328)
 assert(cluster.scale==328/256 and cluster.scale>221/256)
 assert(cluster.scale*cluster.width<=s.viewport.width and cluster.scale*cluster.height<=s.viewport.height)
 assert(s.root.point[4]==290 and s.root.point[5]==460)
@@ -228,7 +228,7 @@ Logres.db.meta.minimapPosition={x=0.99,y=0.99}
 cluster:SetSize(300,240)
 ringOpen()
 assert(cluster.scale==328/300 and cluster.scale*cluster.height<=328)
-assert(s.root.point[4]==820 and s.root.point[5]==800-447/2)
+assert(s.root.point[4]==770 and s.root.point[5]==800-405/2)
 assert(native:ToggleLiveMinimap("binding"));stockLayout();assert(ring.shown)
 cluster:SetSize(256,256)
 local function rejectedSize()
@@ -411,7 +411,7 @@ local function open529()
     assert(native:ToggleLiveMinimap("binding"));local lease=native.liveMapLease;assert(lease.independentLayout,native.liveMapIndependentReason)
     assert(near(lease.fitScale,328/283) and near(lease.terrainWidth,328) and near(lease.terrainHeight,328))
     assert(near(container.scale,283/198) and container.point[1]=="CENTER" and container.point[2]==s.viewport)
-    assert(near(zoneButton.width,212/lease.fitScale) and near(zone.width,168/lease.fitScale)
+    assert(near(zoneButton.width,280/lease.fitScale) and near(zone.width,230/lease.fitScale)
         and zoneButton.point[2]==s.root and zone.point[2]==zoneButton)
     assert(baseTexture.vertex[4]==0 and hoverTexture.vertex[4]==0 and zoneButton.shown and zone.shown)
     assert(zone.font[1]=="logres.ttf" and zone.text=="Thunderbrew Distillery" and zone.color[2]==1)
@@ -494,7 +494,7 @@ assert(Minimap.mask==square and native.liveMapMaskReason=="square-stock-policy-r
 assert(native.liveMapLease.mask.stockPolicy and native:GetDebugStatus().liveMinimapStockMaskPolicy and native:GetDebugStatus().liveMinimapStockPolicyReason=="stock-policy-eligible")
 assert(not native:GetDebugStatus().liveMinimapMaskObserved and native:GetDebugStatus().liveMinimapFooterCount==2)
 assert(diel.point[2]==s.root and coords.point[2]==s.root and diel.scale<1 and coords.scale<1)
-assert(s.zoomSlider.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==54)
+assert(s.zoomSlider.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==4)
 s.plus.scripts.OnClick();assert(s.zoomSlider.shown and coords.point[2]==s.root)
 assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask and native.liveMapMaskReason=="stock-mask-restored")
 -- Automatic reopen requires no new observation; foreign writes remain stronger.
@@ -733,7 +733,8 @@ diel.Background:SetVertexColor(0.75,0.85,0.95,0.85)
 function coords.CoordText:GetTextColor() return table.unpack(self.color or {1,1,1,1}) end
 coords.CoordText:SetTextColor(0.91,0.92,0.93,0.94)
 open532();assert(native:GetDebugStatus().liveMinimapPaletteCount==4)
-assert(state.vertex[2]==0.85 and state.vertex[4]==0.95 and add.vertex[4]==0.65)
+assert(state.vertex[2]==0.8 and state.vertex[4]==0 and add.vertex[4]==0)
+assert(native:GetDebugStatus().liveMinimapUtilityTracking and native.liveMapUtilityArt.tracking.art.shown)
 assert(diel.Background.vertex[2]==0.89 and diel.shown and coords.CoordText.color[2]==0.84 and coords.CoordText.text=="47.0, 52.2")
 assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
 assert(state.vertex[1]==0.7 and state.vertex[2]==0.8 and add.vertex[1]==0.9 and diel.Background.vertex[2]==0.85 and coords.CoordText.color[2]==0.92)
@@ -786,14 +787,14 @@ local function ringCounts()
     end
     return gold,blue
 end
-assert(s.root.height==447 and s.viewport.width==328 and s.viewport.height==328 and panel.point[2]==s.viewport and panel.height==48 and panel.point[5]==-2)
+assert(s.root.height==405 and s.viewport.width==328 and s.viewport.height==328 and panel.point[2]==s.viewport and panel.width==96 and panel.height==232 and panel.point[4]==8 and panel.point[5]==-48)
 assert(not panel.mouse and not panel.wheel and s.progressionXPPlate.parent==panel and s.progressionHearthPlate.parent==panel)
 assert(s.progressionXPPlate.width==48 and s.progressionHearthPlate.width==48)
-assert(s.root.height-43-s.viewport.height==76)
+assert(s.root.height-43-s.viewport.height==34 and s.viewport.point[1]=="TOPLEFT" and s.viewport.point[4]==16)
 assert(near(diel.point[5]*native.liveMapLease.footer.tokens[1].targetEffective,14))
 assert(near(coords.point[5]*native.liveMapLease.footer.tokens[2].targetEffective,14))
-assert(s.minus.point[5]==38 and s.plus.point[5]==38 and s.zoomSlider.point[5]==38)
-assert(s.locationHeader.width==178 and s.locationHeader.point[4]==52 and s.locationName.justify=="CENTER")
+assert(s.minus.point[5]==4 and s.plus.point[5]==4 and s.zoomSlider.point[5]==4)
+assert(s.locationHeader.width==230 and s.locationHeader.point[4]==52 and s.locationName.justify=="CENTER")
 assert(not s.zoomOrnament.shown and s.footerArt==nil and s.paperWash==nil and s.terrainInset.shown)
 local edgeCount=0
 for _,w in ipairs(frames) do
@@ -889,3 +890,62 @@ fire("PLAYER_XP_UPDATE");assert(not info().shown and not panel.shown and native.
 s.progressionLevel.SetText=setText;assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
 open532();assert(info().shown);immersion=false;native:Reconcile("preference");restored532();stockScripts();assert(not info().shown and next(panel.events)==nil)
 print("P0538 live progression: actual XP sample, cap/zero/unknown, reserve overflow, event isolation, positive aura, missing/restricted/error unknown, plate drag, cleanup, registration and render fail-open PASS")
+
+-- P0540 exact source-matched utility decorations; native visibility and scripts stay owned.
+immersion=true;native:Reconcile("preference");if native.manualOpen.navigation then native:Toggle("navigation") end
+local function utilityTexture(parent,name,atlas)
+    local region=named(parent,name,"Texture")
+    function region:GetAtlas() return atlas end
+    region:SetVertexColor(0.6,0.7,0.8,0.9)
+    return region
+end
+GameTimeFrame=named(cluster,"GameTimeFrame","Button")
+GameTimeFrame.StateTexture=utilityTexture(GameTimeFrame,"StateTexture","ui-hud-minimap-calendar-button")
+GameTimeFrame.AddTexture=utilityTexture(GameTimeFrame,"AddTexture","ui-hud-minimap-calendar-button")
+local nativeCalendar=function() end
+GameTimeFrame:SetScript("OnClick",nativeCalendar)
+TimeManagerClockButton=named(cluster,"TimeManagerClockButton","Button")
+TimeManagerClockTicker=named(TimeManagerClockButton,"TimeManagerClockTicker","FontString")
+function TimeManagerClockTicker:GetTextColor() return table.unpack(self.color) end
+TimeManagerClockTicker:SetTextColor(1,1,1,0.8)
+cluster.IndicatorFrame=named(cluster,"IndicatorFrame","Frame")
+local mail=named(cluster.IndicatorFrame,"MailFrame","Frame");cluster.IndicatorFrame.MailFrame=mail
+mail.MailIcon=utilityTexture(mail,"MailIcon","ui-hud-minimap-mail-icon");mail:Hide()
+-- Fixture may end in a closed stock state, normal open uses existing path.
+open532()
+local status=native:GetDebugStatus()
+assert(status.liveMinimapUtilityCalendar and status.liveMinimapUtilityMail and status.liveMinimapUtilityTracking)
+assert(GameTimeFrame.StateTexture.vertex[4]==0 and GameTimeFrame.AddTexture.vertex[4]==0)
+assert(GameTimeFrame.scripts.OnClick==nativeCalendar and TimeManagerClockTicker.color[2]==0.84)
+assert(mail.MailIcon.vertex[4]==0 and not mail.shown and not native.liveMapUtilityArt.mail.art:IsVisible())
+mail:Show();assert(native.liveMapUtilityArt.mail.art:IsVisible());mail:Hide()
+local calendarArt=native.liveMapUtilityArt.calendar.art
+assert(native:ToggleLiveMinimap("binding"));restored532()
+assert(GameTimeFrame.StateTexture.vertex[4]==0.9 and GameTimeFrame.AddTexture.vertex[4]==0.9)
+assert(TimeManagerClockTicker.color[2]==1 and mail.MailIcon.vertex[4]==0.9 and not calendarArt.shown)
+-- Failed texture load, unknown art and animated mail retain native presentation.
+local load=calendarArt.SetTexture;calendarArt.SetTexture=function() return false end
+mail.NewMailAnim={};trackingAtlas="foreign";open532()
+status=native:GetDebugStatus();assert(not status.liveMinimapUtilityCalendar and not status.liveMinimapUtilityMail and not status.liveMinimapUtilityTracking)
+assert(GameTimeFrame.StateTexture.vertex[4]==0.9 and mail.MailIcon.vertex[4]==0.9 and state.vertex[4]==0.95)
+assert(native:ToggleLiveMinimap("binding"));restored532();calendarArt.SetTexture=load;mail.NewMailAnim=nil;trackingAtlas="ui-hud-minimap-tracking-button"
+-- Same owner reuses the bounded texture; restore failure keeps lease and visible replacement.
+open532();assert(native.liveMapUtilityArt.calendar.art==calendarArt)
+local setter=GameTimeFrame.StateTexture.SetVertexColor
+GameTimeFrame.StateTexture.SetVertexColor=function(self,r,g,b,a) if a~=0 then error("utility restore") end;setter(self,r,g,b,a) end
+assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and calendarArt.shown)
+GameTimeFrame.StateTexture.SetVertexColor=setter;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532()
+assert(not calendarArt.shown and GameTimeFrame.StateTexture.vertex[4]==0.9)
+-- Failed/secret captures never suppress the original native texture.
+local colour=GameTimeFrame.StateTexture.GetVertexColor
+GameTimeFrame.StateTexture.GetVertexColor=function() return secret,0.7,0.8,0.9 end
+open532();assert(not native:GetDebugStatus().liveMinimapUtilityCalendar and GameTimeFrame.StateTexture.vertex[4]==0.9)
+assert(native:ToggleLiveMinimap("binding"));restored532();GameTimeFrame.StateTexture.GetVertexColor=colour
+-- Throw after writing one native region: the outer setup rollback restores
+-- all captured regions before hiding the new decorative texture.
+local addSetter=GameTimeFrame.AddTexture.SetVertexColor
+GameTimeFrame.AddTexture.SetVertexColor=function(self,r,g,b,a) addSetter(self,r,g,b,a);if a==0 then error("utility setup") end end
+assert(not native:ToggleLiveMinimap("binding"));GameTimeFrame.AddTexture.SetVertexColor=addSetter;restored532()
+assert(cluster.shown and not calendarArt.shown and GameTimeFrame.StateTexture.vertex[4]==0.9 and GameTimeFrame.AddTexture.vertex[4]==0.9)
+assert(native:ToggleLiveMinimap("binding"))
+print("P0540 landscape shell, utility art identity, load fallback, mail visibility, native handler, exact restoration and retry PASS")

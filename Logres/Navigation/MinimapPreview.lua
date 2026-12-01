@@ -47,10 +47,13 @@ function Preview:Build()
     -- host needs a square budget, not a stretched native map or clipped controls.
     local viewHeight = self.liveGeometry and LIVE_VIEW_HEIGHT or FIXTURE_VIEW_HEIGHT
     local height = HEIGHT + viewHeight - FIXTURE_VIEW_HEIGHT
-    if self.liveGeometry then height = height + 30 end -- P0539 compact footer, viewport unchanged.
+    local width = WIDTH
+    -- P0540: landscape folio with a square, undistorted native terrain pane.
+    -- Extra width is useful parchment margin, not a stretched native view.
+    if self.liveGeometry then width,height = 460,405 end
     local root = CreateFrame("Frame", nil, UIParent)
     root:Hide()
-    root:SetSize(WIDTH, height)
+    root:SetSize(width, height)
     root:SetPoint("CENTER", UIParent, "CENTER", -210, 60)
     root:SetFrameStrata("FULLSCREEN_DIALOG")
     root:SetAlpha(0.75)
@@ -63,7 +66,7 @@ function Preview:Build()
             texture = theme.assets.panel, layer = "BACKGROUND", sublevel = 0},
         divider = {texture = theme.assets.dividerPlain, layer = "ARTWORK", sublevel = 0,
             horizontalInset = 32, height = 2, x = 0, y = -40},
-    }, WIDTH, height)
+    }, width, height)
     if not surface then self.buildFailed = true; return nil end
     self.surface = surface
     self.title = addLabel(root, "Map preview", theme.titleFont, "TOPLEFT", 24, -15)
@@ -85,7 +88,8 @@ function Preview:Build()
         function() self:Hide() end)
     local viewport = CreateFrame("Frame", nil, root)
     viewport:SetSize(VIEW_WIDTH, viewHeight)
-    viewport:SetPoint("TOP", root, "TOP", 0, -43)
+    if self.liveGeometry then viewport:SetPoint("TOPLEFT",root,"TOPLEFT",16,-43)
+    else viewport:SetPoint("TOP", root, "TOP", 0, -43) end
     viewport:EnableMouse(true)
     viewport:EnableMouseWheel(true)
     viewport:SetScript("OnMouseWheel", function(_, delta) self:StepZoom(delta) end)
@@ -103,7 +107,7 @@ function Preview:Build()
         local line=root:CreateTexture(nil,"ARTWORK")
         line:SetTexture(theme.assets.dividerPlain)
         line:SetSize(132,2)
-        line:SetPoint("BOTTOM",root,"BOTTOM",0,30)
+        line:SetPoint("BOTTOM",root,"BOTTOM",-50,2)
         line:Hide()
         self.zoomOrnament=line
 
@@ -113,7 +117,7 @@ function Preview:Build()
         bindDrag(root)
         -- P0532: own the title input and artwork, not the native zone button.
         local header=CreateFrame("Button",nil,root)
-        header:SetSize(178,32)
+        header:SetSize(230,32)
         header:SetPoint("TOPLEFT",root,"TOPLEFT",52,-6)
         header:EnableMouse(true)
         bindDrag(header)
@@ -162,7 +166,7 @@ function Preview:Build()
         -- current zoom indicator follows actual ordinary native zoom values.
         local slider=CreateFrame("Frame",nil,root)
         slider:SetSize(80,16)
-        slider:SetPoint("BOTTOM",root,"BOTTOM",0,38)
+        slider:SetPoint("BOTTOM",root,"BOTTOM",-50,4)
         slider:EnableMouse(false)
         local track=gold(slider,70,2)
         track:SetPoint("CENTER",slider,"CENTER",0,0)
@@ -339,9 +343,9 @@ function Preview:RenderNative(model)
         self.zoomLabel:ClearAllPoints()
         self.plus:ClearAllPoints()
         if center then
-            self.minus:SetPoint("BOTTOM",self.root,"BOTTOM",-54,38)
-            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,42)
-            self.plus:SetPoint("BOTTOM",self.root,"BOTTOM",54,38)
+            self.minus:SetPoint("BOTTOM",self.root,"BOTTOM",-104,4)
+            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",-50,20)
+            self.plus:SetPoint("BOTTOM",self.root,"BOTTOM",4,4)
             self.zoomOrnament:Show()
         else
             self.minus:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-84,2)
@@ -366,7 +370,7 @@ function Preview:RenderNative(model)
     if self.zoomSlider then
         if ready and n == 6 and model.footerFit == true then
             self.zoomLabel:ClearAllPoints()
-            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,55)
+            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",-50,20)
             self.zoomDiamond:ClearAllPoints()
             self.zoomDiamond:SetPoint("CENTER",self.zoomStops[z+1],"CENTER",0,0)
             self.zoomSlider:Show()
@@ -518,15 +522,15 @@ function Preview:BuildLiveProgression()
     local group=CreateFrame("Frame",nil,self.root)
     group:Hide()
     self.progression=group
-    group:SetSize(VIEW_WIDTH,48)
-    group:SetPoint("TOP",self.viewport,"BOTTOM",0,-2)
+    group:SetSize(96,232)
+    group:SetPoint("TOPLEFT",self.viewport,"TOPRIGHT",8,-48)
     group:EnableMouse(false)
     group:EnableMouseWheel(false)
     local theme=Logres.Theme.activeQuest
     local function plate(anchor,offset)
         local f=CreateFrame("Frame",nil,group)
         f:SetSize(48,48)
-        f:SetPoint(anchor,group,anchor,offset,0)
+        f:SetPoint(anchor,group,anchor,0,offset)
         f:EnableMouse(true)
         f:EnableMouseWheel(false)
         f:RegisterForDrag("LeftButton")
@@ -535,7 +539,7 @@ function Preview:BuildLiveProgression()
         f:SetScript("OnLeave",function() hideProgressTooltip(f) end)
         return f
     end
-    local xp=plate("LEFT",6)
+    local xp=plate("TOP",-14)
     local base=xp:CreateTexture(nil,"BACKGROUND")
     base:SetAllPoints(xp)
     base:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_medallion.tga")
@@ -552,7 +556,7 @@ function Preview:BuildLiveProgression()
         self.progressionTicks[i]=tick
     end
     self.progressionLevel=addLabel(xp,"?",theme.titleFont,"CENTER",0,0)
-    local hearth=plate("RIGHT",-6)
+    local hearth=plate("BOTTOM",14)
     local neutral=hearth:CreateTexture(nil,"BACKGROUND")
     neutral:SetAllPoints(hearth)
     neutral:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_medallion.tga")
@@ -566,6 +570,13 @@ function Preview:BuildLiveProgression()
     self.progressionEmbers:Hide()
     self.progressionUnknown=addLabel(hearth,"?",theme.titleFont,"CENTER",0,0)
     self.progressionHearthPlate=hearth
+    -- Small engraved margin captions, not a separate conventional status bar.
+    local xpCaption=addLabel(group,"Experience",theme.ambientFont,"TOP",0,-68)
+    local hearthCaption=addLabel(group,"Camp Benefits",theme.ambientFont,"BOTTOM",0,2)
+    local divider=group:CreateTexture(nil,"ARTWORK")
+    divider:SetTexture(theme.assets.dividerPlain)
+    divider:SetSize(72,2)
+    divider:SetPoint("CENTER",group,"CENTER",0,0)
     local function tooltip(frame,title,lines)
         if not self.progressionRunning or not GameTooltip then return end
         GameTooltip:SetOwner(frame,"ANCHOR_TOP")

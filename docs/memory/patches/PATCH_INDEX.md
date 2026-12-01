@@ -1,3 +1,9 @@
+## P0540 — Landscape native chart and utility emblems (2026-12-01)
+
+P0539 `e83a4e3` #32989/#33009/#33011 session273: compact header/interaction user PASS, XP/rest and ordinary camp absence PASS; terrain missing in live and released stock comparison, L-072 OPEN native/context cause unproven. User requests landscape, tracking/time/calendar/mail art. P0540 460x405 folio, unchanged 328 square native terrain, right progression margin, widened title, captured utility art leases. True rectangular terrain deferred; L-066/068/073 scoped progress; L-067 OPEN, L-071 REJECT. Client UNVERIFIED. See `docs/memory/evidence/P0540_LANDSCAPE_MINIMAP.md`.
+
+Runtime 0.0.401-dev. Live-only folio, title width, native utility artwork leases and clock palette. Preserve native geography, shape, input, progression and rejected experimental chart. L-072 stock reproduction OPEN.
+
 ## P0539 — Compact native minimap and brown-terrain isolation (2026-11-30)
 
 P0538 `f414ad7` #32330/session271: XP/rest ordinary, Camp Benefits direct positive PASS scoped; user reports intermittent brown terrain and header/layout FAIL. L-072 OPEN. P0539 447-height compact footer, gold centered owned title, remove decorative dots and terrain wash; no renderer/drag change. Same-location stock comparison on recurrence. L-073 guarded complete-list hearth absence/cold art candidate. Client UNVERIFIED. See `docs/memory/evidence/P0539_MINIMAP_CLEANUP.md`.

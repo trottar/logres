@@ -848,8 +848,8 @@ local function captureMapIndependentLayout(lease)
         -- The native clock and calendar are adjacent to this button. Keep
         -- dedicated horizontal space for tracking (left) and clock/calendar (right).
         local scale=lease.fitScale
-        local headerW=212/scale
-        local labelW=168/scale
+        local headerW=280/scale
+        local labelW=230/scale
         if not mapNumber(headerW,120,424) or not mapNumber(labelW,90,336) or bh*scale>32 then return nil,"header-fit-out-of-range" end
         return {container=container,frame=frame,points=cp,scale=cs,targetScale=target,
             width=mw*factor,height=mh*factor,button=button,buttonPoints=bp,buttonWidth=bw,buttonHeight=bh,
@@ -1124,6 +1124,15 @@ local function captureMapPalette(lease)
         tint(button.StateTexture,button,atlases,1,0.85,0.61)
         tint(button.AddTexture,button,atlases,1,0.85,0.61)
     end)
+    pcall(function()
+        local clock,region=TimeManagerClockButton,TimeManagerClockTicker
+        if not mapLeaseParentSafe(clock,lease.frame) or not mapLeaseParentSafe(region,clock) then return end
+        local k=region:GetObjectType()
+        if not mapOrdinary(k) or k~="FontString" then return end
+        local r,g,b,a=region:GetTextColor()
+        if not mapNumber(r,0,1) or not mapNumber(g,0,1) or not mapNumber(b,0,1) or not mapNumber(a,0,1) then return end
+        tokens[#tokens+1]={region=region,parent=clock,r=r,g=g,b=b,a=a,targetR=0.94,targetG=0.84,targetB=0.62,kind="text"}
+    end)
     for _,v in ipairs(lease.footer and lease.footer.tokens or {}) do
         pcall(function()
             if v.frame==lease.frame.DielFrame then
@@ -1147,6 +1156,102 @@ local function writeMapPalette(t,restoring)
     if restoring then r,g,b=t.r,t.g,t.b end
     if t.kind=="texture" then t.region:SetVertexColor(r,g,b,t.a)
     else t.region:SetTextColor(r,g,b,t.a) end
+end
+
+-- P0540: source-identified native utility artwork. Keep the actual controls,
+-- their scripts, menu state, native mail visibility and calendar alert layers.
+-- Capture all original vertex colours before changing a single texture.
+local function captureMapUtilityArt(lease)
+    if not lease.independentLayout then return {} end
+    local out={}
+    local function capture(key,frame,parent,kind,regions,asset,w,h)
+        if not mapLeaseParentSafe(frame,parent) or type(frame.CreateTexture)~="function" then return end
+        local actual=frame:GetObjectType()
+        if not mapOrdinary(actual) or actual~=kind then return end
+        local parts={}
+        for _,v in ipairs(regions) do
+            local region,expected=v[1],v[2]
+            if not mapLeaseParentSafe(region,frame) then return end
+            local atlas,k=region:GetAtlas(),region:GetObjectType()
+            if not mapOrdinary(atlas) or type(atlas)~="string" or atlas:lower()~=expected
+                or not mapOrdinary(k) or k~="Texture" then return end
+            local r,g,b,a=region:GetVertexColor()
+            if not mapNumber(r,0,1) or not mapNumber(g,0,1) or not mapNumber(b,0,1) or not mapNumber(a,0,1) then return end
+            parts[#parts+1]={region=region,r=r,g=g,b=b,a=a}
+        end
+        out[#out+1]={key=key,frame=frame,parent=parent,parts=parts,asset=asset,w=w,h=h}
+    end
+    pcall(function()
+        local t=lease.frame.Tracking
+        if not mapLeaseParentSafe(t,lease.frame) then return end
+        local button=t.Button
+        if not mapLeaseParentSafe(button,t) then return end
+        capture("tracking",button,t,"DropdownButton",{{button.StateTexture,"ui-hud-minimap-tracking-button"},
+            {button.AddTexture,"ui-hud-minimap-tracking-button"}},"chart_tracking.tga",23,23)
+    end)
+    pcall(function()
+        local button=GameTimeFrame
+        if not mapLeaseParentSafe(button,lease.frame) then return end
+        capture("calendar",button,lease.frame,"Button",{{button.StateTexture,"ui-hud-minimap-calendar-button"},
+            {button.AddTexture,"ui-hud-minimap-calendar-button"}},"chart_calendar.tga",23,23)
+    end)
+    pcall(function()
+        local indicator=lease.frame.IndicatorFrame
+        if not mapLeaseParentSafe(indicator,lease.frame) then return end
+        local mail=indicator.MailFrame
+        if not mapLeaseParentSafe(mail,indicator) then return end
+        -- Camelot has a static MailIcon; animated/foreign owners stay stock.
+        local anim,reminder=mail.NewMailAnim,mail.MailReminderAnim
+        if not mapOrdinary(anim) or anim~=nil or not mapOrdinary(reminder) or reminder~=nil then return end
+        capture("mail",mail,indicator,"Frame",{{mail.MailIcon,"ui-hud-minimap-mail-icon"}},"chart_mail.tga",28,22)
+    end)
+    return out
+end
+
+local function restoreMapUtilityArt(t)
+    if not t.touched then return end
+    if not mapUnlocked() or not mapLeaseParentSafe(t.frame,t.parent) then error("utility-owner-unavailable") end
+    local success=true
+    for _,v in ipairs(t.parts) do
+        if v.touched then
+            if not mapLeaseParentSafe(v.region,t.frame) then success=false
+            else
+                local ok=pcall(v.region.SetVertexColor,v.region,v.r,v.g,v.b,v.a)
+                if ok then v.touched=false else success=false end
+            end
+        end
+    end
+    -- Do not remove visible replacement art until native restoration succeeds.
+    if not success then error("utility-restore-failed") end
+    if t.art then t.art:Hide() end
+    t.touched=false
+end
+
+local function applyMapUtilityArt(owner,t)
+    if not mapUnlocked() or not mapLeaseParentSafe(t.frame,t.parent) then return end
+    owner.liveMapUtilityArt=owner.liveMapUtilityArt or {}
+    local cached=owner.liveMapUtilityArt[t.key]
+    if cached and cached.frame~=t.frame then return end -- bounded allocation, foreign owner retained
+    if not cached then
+        local art=t.frame:CreateTexture(nil,"BACKGROUND",nil,0)
+        art:Hide()
+        cached={frame=t.frame,art=art};owner.liveMapUtilityArt[t.key]=cached
+    end
+    t.art=cached.art
+    -- SetTexture has a documented success boolean. Never hide native art if
+    -- the addon asset was rejected. A texture is not an input-owning frame.
+    local loaded=t.art:SetTexture(Logres.Theme.mediaRoot.."Compass\\"..t.asset)
+    if not mapOrdinary(loaded) or loaded~=true then return end
+    t.art:SetSize(t.w,t.h)
+    t.art:ClearAllPoints()
+    t.art:SetPoint("CENTER",t.frame,"CENTER",0,0)
+    t.touched=true
+    t.art:Show()
+    for _,v in ipairs(t.parts) do
+        if not mapLeaseParentSafe(v.region,t.frame) then error("utility-region-unavailable") end
+        v.touched=true
+        v.region:SetVertexColor(v.r,v.g,v.b,0)
+    end
 end
 
 -- P0533: ordinary left drag on the actual terrain, without a covering
@@ -1453,6 +1558,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
             if not pcall(fn) then result = false end
         end
         restore(function() restoreMapDirectDrag(lease.directDrag,self.liveMapShell) end)
+        for _,t in ipairs(lease.utilityArt or {}) do restore(function() restoreMapUtilityArt(t) end) end
         for _,t in ipairs(lease.palette or {}) do
             if t.touched then restore(function() writeMapPalette(t,true);t.touched=false end) end
         end
@@ -1640,6 +1746,7 @@ function NativeAccess:OpenLiveMinimap()
     lease.shapeProvider=captureMapShapeProvider(lease)
     lease.directDrag,self.liveMapDirectReason=captureMapDirectDrag(lease)
     lease.palette=captureMapPalette(lease)
+    lease.utilityArt=captureMapUtilityArt(lease)
     local prior = self.liveMapPrior
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
@@ -1687,6 +1794,7 @@ function NativeAccess:OpenLiveMinimap()
         end
         publishMapShape(lease)
         for _,t in ipairs(lease.palette) do t.touched=true;writeMapPalette(t,false) end
+        for _,t in ipairs(lease.utilityArt) do applyMapUtilityArt(self,t) end
         applyMapDirectDrag(self,lease,shell)
         if lease.directDrag then self.liveMapDirectReason="direct-requested" end
         self:UpdateLiveMapMoveMode()
@@ -1891,6 +1999,13 @@ function NativeAccess:OnNativeEvent(event, arg)
     self:Reconcile(event)
 end
 
+function NativeAccess:IsLiveUtilityArtRequested(key)
+    for _,t in ipairs(self.liveMapLease and self.liveMapLease.utilityArt or {}) do
+        if t.key==key then return t.touched==true end
+    end
+    return false
+end
+
 function NativeAccess:GetDebugStatus()
     local pendingRefolds = 0
     for _, key in ipairs(DOMAIN_ORDER) do
@@ -1965,6 +2080,9 @@ function NativeAccess:GetDebugStatus()
         liveMinimapRenderedSquare = self.liveMapLease ~= nil and self.liveMapShell.liveRenderedSquare == true,
         liveMinimapRenderedFit = self.liveMapLease ~= nil and self.liveMapShell.liveRenderedFit == true,
         liveMinimapTerrainOverlay = self.liveMapLease and ((self.liveMapShell.liveRenderedFit and self.liveMapShell.liveRenderedSquare) and "edge-only" or "none") or "inactive",
+        liveMinimapUtilityTracking = self:IsLiveUtilityArtRequested("tracking"),
+        liveMinimapUtilityCalendar = self:IsLiveUtilityArtRequested("calendar"),
+        liveMinimapUtilityMail = self:IsLiveUtilityArtRequested("mail"),
         liveMinimapViewWidth = self.liveMapLease and self.liveMapLease.viewWidth or 0,
         liveMinimapViewHeight = self.liveMapLease and self.liveMapLease.viewHeight or 0,
         liveMinimapClusterWidth = self.liveMapLease and self.liveMapLease.width or 0,

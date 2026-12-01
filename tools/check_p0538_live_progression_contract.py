@@ -18,9 +18,9 @@ assert opening.index('if not applied then')<opening.index(b)
 assert 'function XP:ReadChartSample()' in read('Logres/Quest/XP.lua')
 original,chart=p.split('-- P0535: isolated',1)
 old,new=original.split('-- P0538: native-backed shell progression only.',1)
-for token in ('if self.liveGeometry then height = height + 30 end','root:SetSize(WIDTH, height)','viewport:SetSize(VIEW_WIDTH, viewHeight)','self:StopLiveProgression()','self:StartLiveProgression()'):
+for token in ('if self.liveGeometry then width,height = 460,405 end','root:SetSize(width, height)','viewport:SetSize(VIEW_WIDTH, viewHeight)','self:StopLiveProgression()','self:StartLiveProgression()'):
     assert token in old,token
-for token in ('CAMP_BENEFITS_ID = 1229741','GetPlayerAuraBySpellID,CAMP_BENEFITS_ID','if not ordinary(aura)','if not ordinary(id)','id~=CAMP_BENEFITS_ID','out.state="active"','state="unknown"','ReadChartSample()','result.earned~=nil','x.reserve~=nil','math.min(1,x.earned+x.reserve)','self.progressionRunning=false','group.RegisterEvent,group,event','self.progression.UnregisterAllEvents','if not self.progressionRunning then return end','group:SetPoint("TOP",self.viewport,"BOTTOM",0,-2)','group:EnableMouse(false)','group:EnableMouseWheel(false)','f:RegisterForDrag("LeftButton")','self.progressionFire:Hide();self.progressionEmbers:Hide();self.progressionUnknown:Hide()'):
+for token in ('CAMP_BENEFITS_ID = 1229741','GetPlayerAuraBySpellID,CAMP_BENEFITS_ID','if not ordinary(aura)','if not ordinary(id)','id~=CAMP_BENEFITS_ID','out.state="active"','state="unknown"','ReadChartSample()','result.earned~=nil','x.reserve~=nil','math.min(1,x.earned+x.reserve)','self.progressionRunning=false','group.RegisterEvent,group,event','self.progression.UnregisterAllEvents','if not self.progressionRunning then return end','group:SetPoint("TOPLEFT",self.viewport,"TOPRIGHT",8,-48)','group:EnableMouse(false)','group:EnableMouseWheel(false)','f:RegisterForDrag("LeftButton")','self.progressionFire:Hide();self.progressionEmbers:Hide();self.progressionUnknown:Hide()'):
     assert token in new,token
 for token in ('OnUpdate','C_Timer','Minimap:Set','MinimapCluster','SetParent(','SetCVar(','GetMapArt','SetUserWaypoint(','baselineXP','HidePulse','ClearBaseline','state="expiring"','SetTexture(1229741'):
     assert token not in new,token

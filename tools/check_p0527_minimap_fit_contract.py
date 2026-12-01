@@ -7,7 +7,7 @@ read=lambda p:(R/p).read_text()
 n=read('Logres/Immersion/NativeAccess.lua');p=read('Logres/Navigation/MinimapPreview.lua')
 # P0532 permits only the captured-button parking writer, not map/cluster reparenting.
 assert n.count('SetParent(')==1 and 'token.button:SetParent(to)' in n.split('local function writeMapParkParent(',1)[1].split('local function captureMapZoomParking(',1)[0]
-for token in ('local WIDTH, HEIGHT = 360, 310','local VIEW_WIDTH, FIXTURE_VIEW_HEIGHT = 328, 221','local LIVE_VIEW_HEIGHT = VIEW_WIDTH','self.liveGeometry and LIVE_VIEW_HEIGHT or FIXTURE_VIEW_HEIGHT','root:SetSize(WIDTH, height)','}, WIDTH, height)','viewport:SetSize(VIEW_WIDTH, viewHeight)','setmetatable({liveGeometry = true}', 'theme.assets.panel'):
+for token in ('local WIDTH, HEIGHT = 360, 310','local VIEW_WIDTH, FIXTURE_VIEW_HEIGHT = 328, 221','local LIVE_VIEW_HEIGHT = VIEW_WIDTH','self.liveGeometry and LIVE_VIEW_HEIGHT or FIXTURE_VIEW_HEIGHT','root:SetSize(width, height)','}, width, height)','viewport:SetSize(VIEW_WIDTH, viewHeight)','setmetatable({liveGeometry = true}', 'theme.assets.panel'):
     assert token in p,token
 opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function NativeAccess:RequestLiveMinimap',1)[0]
 for token in ('if not self:PlaceLiveMinimapShell(shell) then return nil end','mapNumber(width, 1, 2000)','mapNumber(height, 1, 2000)','math.min(width / lease.width, height / lease.height)','mapNumber(scale, 0.5, 2)','lease.fitScale, lease.viewWidth, lease.viewHeight = scale, vw, vh','frame:SetScale(scale)'):

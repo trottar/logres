@@ -1,0 +1,37 @@
+P0540 Landscape native minimap and utility emblems
+Verified baseline: e83a4e38dc8e4ac480ac35eb81ce460a31a14dee
+Candidate runtime version: 0.0.401-dev
+PREWRITE: 396/396 STATIC PASS
+POSTWRITE: 396/396 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Media/Compass/chart_calendar.tga
+Logres/Media/Compass/chart_mail.tga
+Logres/Media/Compass/chart_tracking.tga
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0540_LANDSCAPE_MINIMAP.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0540_LANDSCAPE_MINIMAP.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0527_minimap_fit_contract.py
+tools/check_p0535_chart_prototype_contract.py
+tools/check_p0538_live_progression_contract.py
+tools/check_p0539_minimap_cleanup_contract.py
+tools/check_p0540_landscape_minimap_contract.py
+tools/render_p0540_chart_utilities.py
+tools/test_p0525_live_minimap.lua
+P0540_MANIFEST.txt

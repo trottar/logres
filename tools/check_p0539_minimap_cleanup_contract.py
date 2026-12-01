@@ -6,8 +6,8 @@ R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text()
 p=read('Logres/Navigation/MinimapPreview.lua');n=read('Logres/Immersion/NativeAccess.lua');d=read('Logres/Dev/Panel.lua')
 old,chart=p.split('-- P0535: isolated',1)
-assert 'height = height + 30 end -- P0539 compact footer' in old
-for t in ('header:SetSize(178,32)','header:SetPoint("TOPLEFT",root,"TOPLEFT",52,-6)','name:SetJustifyH("CENTER")','name:SetFont(path,15,flags)','name:SetMaxLines(2)','self.locationName:SetTextColor(0.94,0.84,0.62,1)','self:StartDrag()','self:OpenWorldMap()','group:SetSize(VIEW_WIDTH,48)','group:SetPoint("TOP",self.viewport,"BOTTOM",0,-2)','f:SetSize(48,48)','18.4*math.sin(angle)','tick:SetSize(1.7,3.8)','self.zoomSlider:Show()','self.zoomOrnament:Hide()','viewport:SetSize(VIEW_WIDTH, viewHeight)'):
+assert 'width,height = 460,405 end' in old
+for t in ('header:SetSize(230,32)','header:SetPoint("TOPLEFT",root,"TOPLEFT",52,-6)','name:SetJustifyH("CENTER")','name:SetFont(path,15,flags)','name:SetMaxLines(2)','self.locationName:SetTextColor(0.94,0.84,0.62,1)','self:StartDrag()','self:OpenWorldMap()','group:SetSize(96,232)','group:SetPoint("TOPLEFT",self.viewport,"TOPRIGHT",8,-48)','f:SetSize(48,48)','18.4*math.sin(angle)','tick:SetSize(1.7,3.8)','self.zoomSlider:Show()','self.zoomOrnament:Hide()','viewport:SetSize(VIEW_WIDTH, viewHeight)'):
     assert t in old,t
 for t in ('self.dragMarks','self.paperWash','self.footerAccents','self.footerArt'):
     assert t not in old,t

@@ -368,6 +368,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapLauncherReason", "liveMinimapLauncherCount", "liveMinimapZoneFontReason",
         "liveMinimapIndependentReason", "liveMinimapIndependentLease",
         "liveMinimapRenderedZoom", "liveMinimapRenderedSquare", "liveMinimapRenderedFit", "liveMinimapTerrainOverlay",
+        "liveMinimapUtilityTracking", "liveMinimapUtilityCalendar", "liveMinimapUtilityMail",
         "liveMinimapFitScale", "liveMinimapViewWidth", "liveMinimapViewHeight",
         "liveMinimapClusterWidth", "liveMinimapClusterHeight", "liveMinimapTerrainWidth", "liveMinimapTerrainHeight",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
