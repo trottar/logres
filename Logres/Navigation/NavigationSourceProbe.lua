@@ -411,6 +411,183 @@ function Probe:ReadMap()
     end
 end
 
+-- P0542: independent, original projection math. The inputs are ordinary
+-- chart-local east/south world yards, not native pin/frame coordinates.
+-- No client geometry is certified merely because this calculation succeeds.
+local Projection = {}
+Logres.MinimapProjection = Projection
+
+local function projectionOrdinary(v)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok, secret = pcall(issecretvalue, v)
+    return ok and secret == false
+end
+local function finite(v)
+    return projectionOrdinary(v) and type(v) == "number" and v == v
+        and v > -math.huge and v < math.huge
+end
+local function projectionID(v, minimum)
+    return finite(v) and v >= minimum and v == math.floor(v)
+end
+
+function Projection:Project(view, point)
+    if not projectionOrdinary(view) or type(view) ~= "table"
+        or not projectionOrdinary(point) or type(point) ~= "table" then
+        return nil, "invalid-context"
+    end
+    -- A future overlay must establish these identities separately; map ID
+    -- alone, native map art and provider spawn history do not prove a floor.
+    if not projectionID(view.mapID, 1) or not projectionID(point.mapID, 1)
+        or not projectionID(view.instanceID, 0) or not projectionID(point.instanceID, 0)
+        or not projectionOrdinary(view.floorKey) or type(view.floorKey) ~= "string"
+        or view.floorKey == "" or not projectionOrdinary(point.floorKey)
+        or type(point.floorKey) ~= "string"
+        or not projectionID(view.generation, 1) or not projectionID(point.generation, 1)
+        or point.mapID ~= view.mapID or point.instanceID ~= view.instanceID
+        or point.floorKey ~= view.floorKey or point.generation ~= view.generation then
+        return nil, "context-mismatch-or-unknown"
+    end
+    if not finite(view.x) or not finite(view.y) or not finite(point.x) or not finite(point.y)
+        or not finite(view.radius) or view.radius <= 0
+        or not finite(view.width) or view.width <= 0
+        or not finite(view.height) or view.height <= 0
+        or not projectionOrdinary(view.rotating) or type(view.rotating) ~= "boolean"
+        or not projectionOrdinary(view.shape)
+        or (view.shape ~= "SQUARE" and view.shape ~= "ROUND") then
+        return nil, "invalid-geometry"
+    end
+    local dx, dy = point.x - view.x, point.y - view.y
+    if view.rotating then
+        if not finite(view.facing) then return nil, "heading-unavailable" end
+        local c, s = math.cos(view.facing), math.sin(view.facing)
+        dx, dy = dx*c - dy*s, dx*s + dy*c
+    end
+    local u, v = dx/view.radius, dy/view.radius
+    if not finite(u) or not finite(v) then return nil, "invalid-offset" end
+    local inside = view.shape == "SQUARE" and math.max(math.abs(u), math.abs(v)) <= 1
+        or view.shape == "ROUND" and u*u + v*v <= 1
+    local x, y = u*view.width/2, -v*view.height/2
+    if not finite(x) or not finite(y) then return nil, "invalid-offset" end
+    -- Do not float/clamp offscreen points; callers own footprint clipping.
+    return {x=x, y=y, inside=inside, u=u, v=v}, "projected"
+end
+
+-- A manual geometry sample, separate from the normal Compass capture and
+-- its counters. Compare native world-vector axis deltas to map world size;
+-- the HBD convention is native vector X=north, Y=west. Never guess a floor,
+-- use a fallback zoom table or promote this result into a render lease.
+function Probe:CaptureMinimapProjection(emit)
+    local result = {reason="not-sampled", alignment="UNVERIFIED", floorEvidence="UNVERIFIED"}
+    self.minimapProjectionSample = result
+    self.minimapProjectionCount = (self.minimapProjectionCount or 0) + 1
+    result.sample = self.minimapProjectionCount
+    local function finish(reason)
+        result.reason = reason
+        if emit then
+            local fields = {"sample","sampleTime","build","reason","alignment","floorEvidence","mapID","minimapMapID","mapType",
+                "parentMapID","playerX","playerY","mapWidth","mapHeight","radius","zoom","requestedZoom",
+                "rotating","facing","terrainWidth","terrainHeight","shape","worldToken",
+                "instanceID","eastNorth","eastWest","southNorth","southWest","playerResidual",
+                "geographyStatus","geographyRows","geographyCachedEligible","geographyUnknown"}
+            for _, key in ipairs(fields) do
+                emit("Logres minimap projection " .. key .. "=" .. tostring(result[key]))
+            end
+        end
+        return result
+    end
+    local scratch = {secretSkipCount=0, failureCount=0}
+    local mapReadOK = pcall(Probe.ReadMap, scratch)
+    for _, key in ipairs({"currentMapID","minimapMapID","playerX","playerY","mapWidth","mapHeight","viewRadius"}) do
+        if finite(scratch[key]) then
+            local target = key == "currentMapID" and "mapID" or key == "viewRadius" and "radius" or key
+            result[target] = scratch[key]
+        end
+    end
+    local function sample(fn, kind, ...)
+        if type(fn) ~= "function" then return nil end
+        local ok, value = pcall(fn, ...)
+        if not ok or not projectionOrdinary(value) or type(value) ~= kind then return nil end
+        if kind == "number" and not finite(value) then return nil end
+        return value
+    end
+    local access = Logres:GetModule("NativeAccess")
+    local intent = access and access.GetLiveProjectionIntent and access:GetLiveProjectionIntent()
+    if intent then
+        result.terrainWidth, result.terrainHeight, result.shape = intent.width, intent.height, intent.shape
+        result.requestedZoom = intent.zoom
+    end
+    result.sampleTime = sample(time, "number")
+    result.build = sample(function() local _, build = GetBuildInfo(); return build end,"string")
+    result.zoom = sample(function() return Minimap:GetZoom() end,"number")
+    local rotate = C_CVar and C_CVar.GetCVarBool or GetCVarBool
+    result.rotating = sample(rotate, "boolean", "rotateMinimap")
+    result.facing = sample(GetPlayerFacing, "number")
+    if projectionID(result.mapID,1) then
+        local info = sample(C_Map and C_Map.GetMapInfo, "table", result.mapID)
+        if info then
+            if projectionID(info.mapType,0) then result.mapType = info.mapType end
+            if projectionID(info.parentMapID,0) then result.parentMapID = info.parentMapID end
+        end
+        local provider = Logres:GetModule("QuestieDBNearby")
+        if provider and provider.GetQuestGeographySnapshot then
+            local geography = provider:GetQuestGeographySnapshot(result.mapID)
+            result.geographyStatus = geography.status
+            result.geographyRows = #geography.rows
+            result.geographyCachedEligible = geography.cachedEligible
+            result.geographyUnknown = geography.unknown
+        end
+    end
+    if not intent then return finish("live-lease-unavailable") end
+    if not mapReadOK then return finish("map-read-failed") end
+    if result.shape ~= "SQUARE" then return finish("shape-unverified") end
+    if not projectionID(result.mapID,1) or result.mapID ~= result.minimapMapID
+        or not projectionID(result.zoom,0) or result.zoom ~= result.requestedZoom
+        or not finite(result.playerX) or result.playerX < 0 or result.playerX > 1
+        or not finite(result.playerY) or result.playerY < 0 or result.playerY > 1
+        or not finite(result.mapWidth) or result.mapWidth < 10
+        or not finite(result.mapHeight) or result.mapHeight < 10
+        or not finite(result.radius) or result.radius <= 0
+        or result.rotating == nil or (result.rotating and not finite(result.facing)) then
+        return finish("map-or-view-unavailable")
+    end
+    if type(CreateVector2D) ~= "function" or not C_Map or type(C_Map.GetWorldPosFromMapPos) ~= "function" then
+        return finish("world-conversion-unavailable")
+    end
+    local function world(x,y)
+        local ok, token, vector = pcall(function()
+            return C_Map.GetWorldPosFromMapPos(result.mapID, CreateVector2D(x,y))
+        end)
+        if not ok or not projectionID(token,0) then return end
+        local vectorOK,n,w = pcall(readVector,scratch,"projection.world",vector)
+        if vectorOK and finite(n) and finite(w) then return token,n,w end
+    end
+    local px, py = result.playerX, result.playerY
+    -- Ten-yard signed probes, kept inside normalized map bounds.
+    local sx = px + 10/result.mapWidth <= 1 and 10 or -10
+    local sy = py + 10/result.mapHeight <= 1 and 10 or -10
+    local token,n,w = world(px,py)
+    local et,en,ew = world(px+sx/result.mapWidth,py)
+    local st,sn,sw = world(px,py+sy/result.mapHeight)
+    if token == nil or token ~= et or token ~= st then return finish("world-conversion-inconsistent") end
+    result.worldToken=token
+    result.eastNorth,result.eastWest=(en-n)/sx,(ew-w)/sx
+    result.southNorth,result.southWest=(sn-n)/sy,(sw-w)/sy
+    if math.abs(result.eastNorth)>0.05 or math.abs(result.eastWest+1)>0.05
+        or math.abs(result.southNorth+1)>0.05 or math.abs(result.southWest)>0.05 then
+        return finish("world-axis-unverified")
+    end
+    if type(UnitPosition) ~= "function" then return finish("player-world-unavailable") end
+    local ok, pn, pw, _, instance = pcall(UnitPosition,"player")
+    if not ok or not finite(pn) or not finite(pw) or not projectionID(instance,0) then
+        return finish("player-world-unavailable")
+    end
+    result.instanceID = instance
+    result.playerResidual = math.sqrt((pn-n)^2+(pw-w)^2)
+    if instance ~= token or result.playerResidual > 5 then return finish("player-world-mismatch") end
+    -- This is a capability sample, not a floor or landmark alignment PASS.
+    return finish("ordinary-world-basis-candidate")
+end
+
 function Probe:DistanceYards(x, y)
     if type(x) ~= "number"
         or type(y) ~= "number"

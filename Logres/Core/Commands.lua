@@ -3812,6 +3812,7 @@ local function handleCommand(message)
 
     if command == "minimapcapability" then
         Logres.MinimapPreview:Probe(emit)
+        Logres:GetModule("NavigationSourceProbe"):CaptureMinimapProjection(emit)
         return
     end
 

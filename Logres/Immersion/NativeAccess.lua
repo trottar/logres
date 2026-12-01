@@ -2009,6 +2009,19 @@ function NativeAccess:IsLiveUtilityArtRequested(key)
     return false
 end
 
+-- P0542: expose owned acquisition intent only; no native pin geometry reads.
+function NativeAccess:GetLiveProjectionIntent()
+    local lease, shell = self.liveMapLease, self.liveMapShell
+    if not lease or not shell or self.liveMapClosePending or not self.liveMapRequested
+        or not lease.independentLayout or not mapNumber(lease.terrainWidth,1,10000)
+        or not mapNumber(lease.terrainHeight,1,10000) then return nil end
+    local shape = lease.mask and not lease.mask.external and lease.shapeProvider
+        and lease.shapeProvider.active == true and mapOrdinary(_G.GetMinimapShape)
+        and _G.GetMinimapShape == lease.shapeProvider.provider and "SQUARE" or "UNKNOWN"
+    return {width=lease.terrainWidth,height=lease.terrainHeight,shape=shape,
+        zoom=shell.liveRenderedZoom}
+end
+
 function NativeAccess:GetDebugStatus()
     local pendingRefolds = 0
     for _, key in ipairs(DOMAIN_ORDER) do

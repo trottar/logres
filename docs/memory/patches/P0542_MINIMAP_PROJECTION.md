@@ -1,0 +1,5 @@
+## P0542 — Native minimap geographic capability (2026-12-01)
+
+P0541 `bcf150e6` verified; user accepts terrain fix, #33388 Forever 71139 session277 Elwynn Forest map1429 renders; original Trade District interior not independently retested, L-072 PARTIAL. P0542 adds explicit Minimap Capability projection basis and provider geographic snapshot, cache-only diagnostic, no render/click or native mutation. Alignment/floor UNVERIFIED. Next qualify separate density query, then accepted quest markers/focus. Approved audit docs/design/navigation/P0542_MINIMAP_INTEGRATION_AUDIT.md; evidence docs/memory/evidence/P0542_MINIMAP_PROJECTION.md.
+
+Runtime 0.0.403-dev. Add pure projection namespace, manual capability sample and bounded geographic evidence snapshot; update existing incident export. No new renderer, actions, native writes, mandatory dependency or changes to Compass admission. New contract and actual-source fixture; existing native lease fixture extended. Full exact candidate checker and ZIP audit required. Client UNVERIFIED.

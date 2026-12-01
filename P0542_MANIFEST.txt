@@ -1,0 +1,33 @@
+P0542 Native minimap geographic capability
+Verified baseline: bcf150e65780b05f2856ccfb2dc6a38b0b30c726
+Candidate runtime version: 0.0.403-dev
+PREWRITE: 397/397 STATIC PASS
+POSTWRITE: 397/397 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Commands.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/design/navigation/P0542_MINIMAP_INTEGRATION_AUDIT.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0542_MINIMAP_PROJECTION.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0542_MINIMAP_PROJECTION.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0542_minimap_projection_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0542_minimap_projection.lua
+P0542_MANIFEST.txt

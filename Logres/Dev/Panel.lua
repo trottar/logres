@@ -546,6 +546,14 @@ function Logres:CaptureBugIncident()
         "availableQuestNearby", "questMapStatus", "questMapScanned", "questMapNearby",
         "nativeForceStatus", "nativeTaskStatus", "nativeHubStatus", "nativeOfferNearby",
         "questLineRequestStatus", "questLineRequestAttemptCount", "currentMapID"})
+    -- Last explicit sample; never resample or present it as current on Report Bug.
+    incident.snapshot.minimapProjection = pickTraceStatus(ownedTraceStatus(function()
+        return self:GetModule("NavigationSourceProbe").minimapProjectionSample
+    end), {"sample","sampleTime","build","reason","alignment","floorEvidence","mapID","minimapMapID","mapType","parentMapID",
+        "playerX","playerY","mapWidth","mapHeight","radius","zoom","requestedZoom","rotating","facing",
+        "terrainWidth","terrainHeight","shape","worldToken","instanceID","eastNorth","eastWest",
+        "southNorth","southWest","playerResidual","geographyStatus","geographyRows",
+        "geographyCachedEligible","geographyUnknown"})
     incident.snapshot.questCompassDB = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("QuestieDBNearby"):GetDebugStatus()
     end), {"state", "map", "area", "zoneNPCs", "questNPCs", "spawns",

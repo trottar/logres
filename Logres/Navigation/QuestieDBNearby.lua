@@ -897,6 +897,48 @@ local function readVector(value)
     return number(x), number(y)
 end
 
+-- P0542: expose the shared bounded geographic index before compass radius,
+-- category and per-NPC quotas. Snapshot is diagnostic only: cache evidence
+-- is not a live offer, and the home-zone index cannot prove floor coverage.
+-- Never run eligibility checks, restart indexing or consume compass budget.
+function Nearby:GetQuestGeographySnapshot(map)
+    local result = {status="index-unavailable", rows={}, cachedEligible=0, unknown=0}
+    map = number(map)
+    if not map or map < 1 or map ~= math.floor(map) then
+        result.status = "map-context-unverified"
+        return result
+    end
+    if not self.moduleEnabled or not self.complete or not self.areaMapping then return result end
+    local current, area, _, leaf = getCurrentZone(self.areaMapping)
+    if not current or current ~= self.mapID or area ~= self.areaID or map ~= current or leaf ~= map then
+        result.status = "map-context-unverified"
+        return result
+    end
+    result.status = (self.truncated or self.questIDTruncated) and "index-partial" or "home-zone-index"
+    result.mapID = current
+    local day = calendarDayKey()
+    local cacheCurrent = day ~= nil and day == self.questEligibilityCalendarDay
+    for i=1,math.min(#self.rows,MAX_CACHED_SPAWNS) do
+        local row = self.rows[i] -- only ordinary addon-owned index values
+        local item = {mapID=current, npcID=row.npcID, x=row.x, y=row.y, questIDs={},
+            source="QuestieDB", evidence="historical", alternativeKey=row.npcID}
+        local veto = cacheCurrent and self.observedNoOfferNPCIDs and self.observedNoOfferNPCIDs[row.npcID] == true
+        if veto then item.evidence="native-visit-no-offers" end
+        for j=1,math.min(#row.questIDs,MAX_QUEST_IDS_PER_NPC) do
+            local id=row.questIDs[j]
+            local cached=cacheCurrent and self.questEligibilityCache and self.questEligibilityCache[id]
+            local status="unknown"
+            if veto then status="vetoed"
+            elseif cached then status=cached[1] == true and "cached-eligible" or "cached-rejected" end
+            item.questIDs[#item.questIDs+1]={questID=id,status=status}
+            if status=="cached-eligible" then result.cachedEligible=result.cachedEligible+1
+            elseif status=="unknown" then result.unknown=result.unknown+1 end
+        end
+        result.rows[#result.rows+1]=item
+    end
+    return result
+end
+
 function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
     local policy = Logres.GetAmbientNPCPolicy and Logres:GetAmbientNPCPolicy()
         or {radius = LOCAL_RADIUS_YARDS, enabled = {}}
