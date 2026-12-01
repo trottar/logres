@@ -47,6 +47,7 @@ function Preview:Build()
     -- host needs a square budget, not a stretched native map or clipped controls.
     local viewHeight = self.liveGeometry and LIVE_VIEW_HEIGHT or FIXTURE_VIEW_HEIGHT
     local height = HEIGHT + viewHeight - FIXTURE_VIEW_HEIGHT
+    if self.liveGeometry then height = height + 68 end -- P0538 progression row, viewport unchanged.
     local root = CreateFrame("Frame", nil, UIParent)
     root:Hide()
     root:SetSize(WIDTH, height)
@@ -92,7 +93,8 @@ function Preview:Build()
         frame:SetScript("OnDragStop", function() self:StopDrag() end)
     end
     bindDrag(grip)
-    root:SetScript("OnHide", function() self:CancelMoveMode() end)
+    root:SetScript("OnHide", function() self:CancelMoveMode(); if self.liveGeometry then self:StopLiveProgression() end end)
+    if self.liveGeometry then root:SetScript("OnShow",function() self:StartLiveProgression() end) end
     self.close, self.closeLabel = addControl(root, "X", 26, "TOPRIGHT", root, "TOPRIGHT", -12, -8,
         function() self:Hide() end)
     local viewport = CreateFrame("Frame", nil, root)
@@ -452,6 +454,216 @@ function Preview:Probe(emit)
     report("trackingTypes", function() return C_Minimap.GetNumTrackingTypes() end, "number", 0, 256, true)
     emit("Logres minimap zoom range=" .. (zoom ~= nil and levels ~= nil and zoom < levels and "consistent" or "unverified"))
     emit("Logres minimap terrain/tint, input, movement, blip positions and restoration: NOT PROVEN")
+end
+
+-- P0538: native-backed shell progression only. No native terrain or input writes.
+-- These are ordinary addon-owned render models, not the rejected tile chart.
+local CAMP_BENEFITS_ID = 1229741 -- Forever #32129; positive evidence only.
+local LIVE_PROGRESS_EVENTS = {"PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
+    "UNIT_AURA", "ADDON_RESTRICTION_STATE_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED"}
+
+local function progressNumber(value, lo, hi)
+    return ordinary(value) and type(value)=="number" and value==value and value>=lo and value<=hi
+end
+
+local function readLiveHearth()
+    local out={state="unknown",reason="aura-api-unavailable"}
+    if not C_UnitAuras or type(C_UnitAuras.GetPlayerAuraBySpellID)~="function" then return out end
+    local ok,aura=pcall(C_UnitAuras.GetPlayerAuraBySpellID,CAMP_BENEFITS_ID)
+    if not ok then out.reason="aura-query-failed";return out end
+    if not ordinary(aura) then out.reason="aura-restricted";return out end
+    if type(aura)~="table" then out.reason="aura-not-observed";return out end
+    local id=aura.spellId
+    if not ordinary(id) then out.reason="aura-identity-restricted";return out end
+    if id~=CAMP_BENEFITS_ID then out.reason="aura-identity-unverified";return out end
+    local expiration=aura.expirationTime
+    local duration=aura.duration
+    if progressNumber(expiration,0,1000000000) and expiration>0 then
+        local nowOK,now=pcall(GetTime)
+        if nowOK and progressNumber(now,0,1000000000) then
+            if expiration<=now then out.reason="aura-expiration-unverified";return out end
+            out.expiration=expiration
+        end
+    end
+    if progressNumber(duration,0,1000000000) then out.duration=duration end
+    out.state="active";out.reason="positive-spell-id";out.spellID=CAMP_BENEFITS_ID
+    return out
+end
+
+local function readLiveXP()
+    local ok,x=pcall(function() return Logres:GetModule("QuestXP"):ReadChartSample() end)
+    if not ok or not ordinary(x) or type(x)~="table" then
+        return {reason="xp-sample-unavailable",restReason="rest-unavailable"}
+    end
+    local result={reason="xp-unavailable",restReason="rest-unavailable"}
+    if ordinary(x.reason) and type(x.reason)=="string" then result.reason=x.reason end
+    if ordinary(x.restReason) and type(x.restReason)=="string" then result.restReason=x.restReason end
+    if progressNumber(x.level,1,1000) and x.level==math.floor(x.level) then result.level=x.level end
+    if result.reason=="ordinary" and progressNumber(x.earned,0,1) then result.earned=x.earned end
+    if result.earned~=nil and result.restReason=="ordinary" and progressNumber(x.reserve,0,1000000000) then result.reserve=x.reserve end
+    return result
+end
+
+local function hideProgressTooltip(frame)
+    if GameTooltip and type(GameTooltip.IsOwned)=="function" then
+        local ok,owned=pcall(GameTooltip.IsOwned,GameTooltip,frame)
+        if ok and ordinary(owned) and owned==true then GameTooltip:Hide() end
+    end
+end
+
+function Preview:BuildLiveProgression()
+    if self.progression then return true end
+    if not self.liveGeometry or not self.root then return false end
+    local group=CreateFrame("Frame",nil,self.root)
+    group:Hide()
+    self.progression=group
+    group:SetSize(VIEW_WIDTH,68)
+    group:SetPoint("TOP",self.viewport,"BOTTOM",0,0)
+    group:EnableMouse(false)
+    group:EnableMouseWheel(false)
+    local theme=Logres.Theme.activeQuest
+    local function plate(anchor,offset)
+        local f=CreateFrame("Frame",nil,group)
+        f:SetSize(60,60)
+        f:SetPoint(anchor,group,anchor,offset,0)
+        f:EnableMouse(true)
+        f:EnableMouseWheel(false)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart",function() hideProgressTooltip(f);self:StartDrag() end)
+        f:SetScript("OnDragStop",function() self:StopDrag() end)
+        f:SetScript("OnLeave",function() hideProgressTooltip(f) end)
+        return f
+    end
+    local xp=plate("LEFT",6)
+    local base=xp:CreateTexture(nil,"BACKGROUND")
+    base:SetAllPoints(xp)
+    base:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_medallion.tga")
+    self.progressionXPPlate=xp
+    self.progressionTicks={}
+    for i=1,72 do
+        local angle=(i-0.5)*2*math.pi/72
+        local tick=xp:CreateTexture(nil,"ARTWORK")
+        tick:SetTexture("Interface\\Buttons\\WHITE8X8")
+        tick:SetSize(2.2,4.8)
+        tick:SetPoint("CENTER",xp,"CENTER",23*math.sin(angle),23*math.cos(angle))
+        tick:SetRotation(-angle)
+        tick:Hide()
+        self.progressionTicks[i]=tick
+    end
+    self.progressionLevel=addLabel(xp,"?",theme.titleFont,"CENTER",0,0)
+    local hearth=plate("RIGHT",-6)
+    local neutral=hearth:CreateTexture(nil,"BACKGROUND")
+    neutral:SetAllPoints(hearth)
+    neutral:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_medallion.tga")
+    self.progressionFire=hearth:CreateTexture(nil,"ARTWORK")
+    self.progressionFire:SetAllPoints(hearth)
+    self.progressionFire:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_campfire.tga")
+    self.progressionFire:Hide()
+    self.progressionUnknown=addLabel(hearth,"?",theme.titleFont,"CENTER",0,0)
+    self.progressionHearthPlate=hearth
+    local divider=group:CreateTexture(nil,"ARTWORK")
+    divider:SetTexture(theme.assets.dividerPlain)
+    divider:SetSize(154,2)
+    divider:SetPoint("CENTER",group,"CENTER",0,0)
+    local function tooltip(frame,title,lines)
+        if not self.progressionRunning or not GameTooltip then return end
+        GameTooltip:SetOwner(frame,"ANCHOR_TOP")
+        GameTooltip:SetText(title)
+        for _,line in ipairs(lines) do GameTooltip:AddLine(line) end
+        GameTooltip:Show()
+    end
+    xp:SetScript("OnEnter",function()
+        local x=self.progressionXP or {}
+        local earned=x.earned~=nil and string.format("Experience: %.1f%%",100*x.earned)
+            or (x.reason=="level-cap" and "Level cap" or "Experience unknown")
+        local rest=x.reserve~=nil and string.format("Rested reserve: %.1f%% of current level",100*x.reserve) or "Rested reserve unknown"
+        pcall(tooltip,xp,"Progression",{earned,rest})
+    end)
+    hearth:SetScript("OnEnter",function()
+        local h=self.progressionHearth or {}
+        pcall(tooltip,hearth,"Camp Benefits",{h.state=="active" and "Active" or "Status unknown"})
+    end)
+    group:SetScript("OnEvent",function(_,event,unit)
+        if not self.progressionRunning then return end
+        if event=="UNIT_AURA" and ordinary(unit) and unit~=nil and unit~="player" then return end
+        if not self:RefreshLiveProgression(event) then self:StopLiveProgression("refresh-failed") end
+    end)
+    self.progressionBuilt=true
+    return true
+end
+
+function Preview:RefreshLiveProgression(trigger)
+    if not self.progressionRunning then return false end
+    local ok=pcall(function()
+        local events=self.progressionEvents or {}
+        local all=events.ADDON_RESTRICTION_STATE_CHANGED and events.PLAYER_REGEN_DISABLED and events.PLAYER_REGEN_ENABLED
+        if trigger~="UNIT_AURA" then
+            if all and events.PLAYER_XP_UPDATE and events.PLAYER_LEVEL_UP and events.UPDATE_EXHAUSTION then
+                self.progressionXP=readLiveXP()
+            else self.progressionXP={reason="xp-events-unavailable",restReason="rest-events-unavailable"} end
+            hideProgressTooltip(self.progressionXPPlate)
+            local x=self.progressionXP
+            self.progressionLevel:SetText(x.level and tostring(x.level) or "?")
+            for i,tick in ipairs(self.progressionTicks) do
+                local at=(i-0.5)/#self.progressionTicks
+                if x.earned~=nil and at<=x.earned then tick:SetVertexColor(0.94,0.66,0.22,1);tick:Show()
+                elseif x.earned~=nil and x.reserve~=nil and at<=math.min(1,x.earned+x.reserve) then tick:SetVertexColor(0.32,0.59,0.76,1);tick:Show()
+                else tick:Hide() end
+            end
+        end
+        if trigger~="PLAYER_XP_UPDATE" and trigger~="PLAYER_LEVEL_UP" and trigger~="UPDATE_EXHAUSTION" then
+            if all and events.UNIT_AURA then self.progressionHearth=readLiveHearth()
+            else self.progressionHearth={state="unknown",reason="aura-events-unavailable"} end
+            hideProgressTooltip(self.progressionHearthPlate)
+            if self.progressionHearth.state=="active" then self.progressionFire:Show();self.progressionUnknown:Hide()
+            else self.progressionFire:Hide();self.progressionUnknown:Show() end
+        end
+        self.progressionReason=trigger
+        self.progressionRefreshes=(self.progressionRefreshes or 0)+1
+    end)
+    return ok
+end
+
+function Preview:StopLiveProgression(reason)
+    self.progressionRunning=false
+    self.progressionXP=nil;self.progressionHearth=nil;self.progressionEvents={}
+    self.progressionReason=reason or "closed"
+    if self.progression then
+        pcall(self.progression.UnregisterAllEvents,self.progression)
+        pcall(self.progression.Hide,self.progression)
+    end
+    if self.progressionXPPlate then pcall(hideProgressTooltip,self.progressionXPPlate) end
+    if self.progressionHearthPlate then pcall(hideProgressTooltip,self.progressionHearthPlate) end
+end
+
+function Preview:StartLiveProgression()
+    if self.progressionRunning or not self.progressionWanted or not self.root:IsShown() then return end
+    local ok=pcall(function()
+        assert(self:BuildLiveProgression() and self.progressionBuilt)
+        local group=self.progression
+        self.progressionEvents={}
+        for _,event in ipairs(LIVE_PROGRESS_EVENTS) do
+            local called,value=pcall(group.RegisterEvent,group,event)
+            if called and ordinary(value) and value~=false then self.progressionEvents[event]=true end
+        end
+        self.progressionRunning=true
+        assert(self:RefreshLiveProgression("open"))
+        group:Show()
+    end)
+    if not ok then self:StopLiveProgression("progression-unavailable") end
+end
+
+function Preview:SetLiveProgressionWanted(wanted)
+    self.progressionWanted=wanted==true
+    if self.progressionWanted then self:StartLiveProgression() else self:StopLiveProgression() end
+end
+
+function Preview:GetLiveProgressionStatus()
+    local x,h=self.progressionXP or {},self.progressionHearth or {}
+    local count=0;for _ in pairs(self.progressionEvents or {}) do count=count+1 end
+    return {shown=self.progressionRunning==true,reason=self.progressionReason or "not-attempted",eventCount=count,
+        refreshes=self.progressionRefreshes or 0,level=x.level,earned=x.earned,reserve=x.reserve,xpReason=x.reason,restReason=x.restReason,
+        hearthState=h.state or "unknown",hearthReason=h.reason or "not-sampled",hearthSpellID=h.spellID,hearthDuration=h.duration,hearthExpiration=h.expiration}
 end
 
 -- P0535: isolated, explicitly opened geographic snapshot. This controller

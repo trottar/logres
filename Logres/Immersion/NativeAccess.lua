@@ -1568,6 +1568,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         self.liveMapLease = nil
         self.liveMapTrimReason = "restored"
         Logres.MinimapLiveActive = false
+        self.liveMapShell:SetLiveProgressionWanted(false)
         self.liveMapShell.root:Hide()
     end
     if self.liveMapPrior ~= nil then
@@ -1700,6 +1701,7 @@ function NativeAccess:OpenLiveMinimap()
         end
         return false
     end
+    shell:SetLiveProgressionWanted(true)
     self.liveMapReason = "native-layout-requested"
     return true
 end

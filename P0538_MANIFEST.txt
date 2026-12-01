@@ -1,0 +1,33 @@
+P0538 Native-backed minimap progression and positive Camp Benefits
+Verified baseline: 74fc681bdf6f3c3226b64f901c21e7ecb0ef9279
+Candidate runtime version: 0.0.399-dev
+PREWRITE: 394/394 STATIC PASS
+POSTWRITE: 394/394 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Media/Compass/chart_campfire.tga
+Logres/Media/Compass/chart_medallion.tga
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0538_LIVE_PROGRESSION.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0538_LIVE_PROGRESSION.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0535_chart_prototype_contract.py
+tools/check_p0538_live_progression_contract.py
+tools/render_p0538_chart_emblems.py
+tools/test_p0525_live_minimap.lua
+P0538_MANIFEST.txt

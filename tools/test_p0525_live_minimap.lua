@@ -8,7 +8,7 @@ local function widget(parent)
     return w
 end
 function methods:Hide() self.shown=false; if self.scripts.OnHide then self.scripts.OnHide(self) end end
-function methods:Show() self.shown=true end
+function methods:Show() self.shown=true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
 function methods:IsShown() return self.shown end
 function methods:SetSize(w,h) self.width,self.height=w,h end
 function methods:SetPoint(...) self.point={...} end
@@ -60,9 +60,13 @@ function methods:GetHeight() return self.height end
 function methods:GetCenter() return self.cx or 500,self.cy or 400 end
 function methods:IsProtected() return self.protected or false end
 function methods:IsForbidden() return false end
-function methods:RegisterEvent(e) end
+local refusedEvent
+function methods:RegisterEvent(e)
+    if e==refusedEvent then return false end
+    self.events=self.events or {};self.events[e]=true
+end
 function methods:RegisterUnitEvent(e) end
-function methods:UnregisterAllEvents() end
+function methods:UnregisterAllEvents() self.events={} end
 local locked,immersion=false,true
 function InCombatLockdown() return locked end
 local secret=setmetatable({}, {__tostring=function() error("secret formatted") end})
@@ -80,21 +84,23 @@ Minimap.z=0
 function Minimap:GetZoom() return self.z end
 function Minimap:GetZoomLevels() return 6 end
 function Minimap:SetZoom(z) assert(not locked and z>=0 and z<=5);self.z=z end
-local native
+local native,xpModule
 Logres.db={meta={}}
 Logres.Layout={Bind=function() end}
 function Logres:GetPreference(k) assert(k=="immersionEnabled");return immersion end
 function Logres:RegisterModule(name,def)
+    if name=="QuestXP" then xpModule=def;return def end
     assert(name=="NativeAccess"); native=def
     function def:IsEnabled() return true end
     function def:SubscribePreferences() end
     function def:OwnCleanup() end
     return def
 end
-function Logres:GetModule(name) assert(name=="NativeAccess");return native end
+function Logres:GetModule(name) if name=="QuestXP" then return xpModule end;assert(name=="NativeAccess");return native end
 function Logres:RegisterEvent() end
 assert(loadfile(root.."/Logres/Media/Theme.lua"))("Logres",Logres)
 assert(loadfile(root.."/Logres/UI/PanelSurface.lua"))("Logres",Logres)
+assert(loadfile(root.."/Logres/Quest/XP.lua"))("Logres",Logres)
 assert(loadfile(root.."/Logres/Navigation/MinimapPreview.lua"))("Logres",Logres)
 assert(loadfile(root.."/Logres/Immersion/NativeAccess.lua"))("Logres",Logres)
 native:OnInitialize();native:OnEnable()
@@ -113,7 +119,7 @@ local s=native.liveMapShell
 assert(s.root~=fixtureRoot and not fixtureRoot.shown and s.root.shown and s.root.alpha==0.75)
 assert(fixtureRoot.width==360 and fixtureRoot.height==310)
 assert(preview.viewport.width==328 and preview.viewport.height==221)
-assert(s.root.width==360 and s.root.height==417 and s.viewport.width==328 and s.viewport.height==328)
+assert(s.root.width==360 and s.root.height==485 and s.viewport.width==328 and s.viewport.height==328)
 assert(cluster.scale==328/256 and cluster.scale>221/256)
 assert(cluster.scale*cluster.width<=s.viewport.width and cluster.scale*cluster.height<=s.viewport.height)
 assert(s.root.point[4]==290 and s.root.point[5]==460)
@@ -222,7 +228,7 @@ Logres.db.meta.minimapPosition={x=0.99,y=0.99}
 cluster:SetSize(300,240)
 ringOpen()
 assert(cluster.scale==328/300 and cluster.scale*cluster.height<=328)
-assert(s.root.point[4]==820 and s.root.point[5]==800-417/2)
+assert(s.root.point[4]==820 and s.root.point[5]==800-485/2)
 assert(native:ToggleLiveMinimap("binding"));stockLayout();assert(ring.shown)
 cluster:SetSize(256,256)
 local function rejectedSize()
@@ -756,3 +762,76 @@ mouse("OnMouseUp","LeftButton");assert(pings==prior+1)
 held=true;mouse("OnMouseDown","LeftButton");cursorX=cursorX+20;held=false;mouse("OnClick","LeftButton");assert(not s.dragging and pings==prior+1)
 assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
 print("P0533 released-button click fallback PASS")
+
+-- P0538: real passive XP module and positive-only Camp Benefits on live shell.
+local xpNow,xpMax,reserve,level,cap=40,100,80,18,false
+local aura={spellId=1229741,duration=3600,expirationTime=4000}
+local queries,xpReads=0,0
+UnitXP=function(unit) assert(unit=="player");xpReads=xpReads+1;return xpNow end
+UnitXPMax=function() return xpMax end
+UnitLevel=function() return level end
+GetXPExhaustion=function() return reserve end
+IsPlayerAtEffectiveMaxLevel=function() return cap end
+GetTime=function() return 500 end
+C_UnitAuras={GetPlayerAuraBySpellID=function(id) assert(id==1229741);queries=queries+1;return aura end}
+xpModule.baselineXP=17;xpModule.baselineMaxXP=100;xpModule.pulseGeneration=42;xpModule.pulseShown=true
+open532()
+local panel=s.progression
+local function info() return s:GetLiveProgressionStatus() end
+local function fire(event,unit) panel.scripts.OnEvent(panel,event,unit) end
+local function ringCounts()
+    local gold,blue=0,0
+    for _,tick in ipairs(s.progressionTicks) do
+        if tick.shown then if tick.vertex[1]==0.94 then gold=gold+1 elseif tick.vertex[1]==0.32 then blue=blue+1 else error("unexpected tick") end end
+    end
+    return gold,blue
+end
+assert(s.root.height==485 and s.viewport.width==328 and s.viewport.height==328 and panel.point[2]==s.viewport and panel.height==68)
+assert(not panel.mouse and not panel.wheel and s.progressionXPPlate.parent==panel and s.progressionHearthPlate.parent==panel)
+assert(s.progressionXPPlate.dragButton=="LeftButton" and s.progressionHearthPlate.dragButton=="LeftButton")
+assert(panel.shown and info().shown and info().eventCount==7 and info().earned==0.4 and info().reserve==0.8 and info().level==18 and not preview.progression)
+assert(info().hearthState=="active" and info().hearthSpellID==1229741 and info().hearthDuration==3600 and info().hearthExpiration==4000)
+assert(s.progressionFire.shown and not s.progressionUnknown.shown and s.progressionLevel.text=="18")
+local gold,blue=ringCounts();assert(gold==29 and blue==43)
+local q,reads=queries,xpReads;fire("UNIT_AURA","target");assert(queries==q and xpReads==reads)
+xpNow=90;reserve=5;fire("PLAYER_XP_UPDATE","player");assert(queries==q and xpReads==reads+1)
+gold,blue=ringCounts();assert(gold==65 and blue==3)
+reserve=secret;fire("UPDATE_EXHAUSTION");assert(info().reserve==nil and info().restReason=="restricted")
+gold,blue=ringCounts();assert(gold==65 and blue==0)
+xpNow=secret;fire("ADDON_RESTRICTION_STATE_CHANGED");assert(info().earned==nil and info().xpReason=="xp-restricted")
+gold,blue=ringCounts();assert(gold==0 and blue==0)
+xpNow=0;reserve=0;level=19;fire("PLAYER_LEVEL_UP");assert(info().earned==0 and info().reserve==0 and s.progressionLevel.text=="19")
+cap=true;fire("PLAYER_LEVEL_UP");assert(info().xpReason=="level-cap" and info().earned==nil)
+cap=false;xpNow=40;reserve=50;fire("PLAYER_XP_UPDATE");assert(info().earned==.4)
+for _,v in ipairs({secret,{spellId=secret},{spellId=42},{spellId=1229741,expirationTime=499}}) do
+    aura=v;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and not s.progressionFire.shown and s.progressionUnknown.shown)
+end
+aura=nil;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and info().hearthReason=="aura-not-observed")
+aura={spellId=1229741,duration=secret,expirationTime=secret};fire("UNIT_AURA","player");assert(info().hearthState=="active" and info().hearthDuration==nil and info().hearthExpiration==nil)
+local originalLookup=C_UnitAuras.GetPlayerAuraBySpellID
+C_UnitAuras.GetPlayerAuraBySpellID=function() error("query unavailable") end;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and info().hearthReason=="aura-query-failed")
+C_UnitAuras.GetPlayerAuraBySpellID=nil;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and info().hearthReason=="aura-api-unavailable")
+C_UnitAuras.GetPlayerAuraBySpellID=originalLookup
+fire("PLAYER_REGEN_ENABLED");assert(info().hearthState=="active")
+-- The progression plates drag only their owned shell, not native terrain.
+s.progressionXPPlate.scripts.OnDragStart();assert(s.dragging);s.progressionXPPlate.scripts.OnDragStop();assert(not s.dragging)
+assert(xpModule.baselineXP==17 and xpModule.baselineMaxXP==100 and xpModule.pulseGeneration==42 and xpModule.pulseShown)
+assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
+assert(not panel.shown and not info().shown and info().eventCount==0 and info().earned==nil and info().hearthState=="unknown" and next(panel.events)==nil)
+q=queries;fire("UNIT_AURA","player");assert(q==queries)
+-- Temporary owned-root visibility changes clear subscriptions and restart only while wanted.
+open532();s.root:Hide();assert(native.liveMapLease and s.progressionWanted and not info().shown and next(panel.events)==nil)
+s.root:Show();assert(info().shown and info().hearthState=="active" and info().eventCount==7)
+assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
+assert(not s.progressionWanted and not info().shown)
+-- Failed registration must withhold the affected state, not disable native map.
+refusedEvent="UNIT_AURA";open532();assert(info().shown and info().earned==.4 and info().hearthState=="unknown" and info().hearthReason=="aura-events-unavailable")
+assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
+refusedEvent="UPDATE_EXHAUSTION";open532();assert(info().earned==nil and info().xpReason=="xp-events-unavailable" and info().hearthState=="active")
+assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts();refusedEvent=nil
+-- A presentation failure withdraws only this owned row, never the native lease.
+open532();local setText=s.progressionLevel.SetText;s.progressionLevel.SetText=function() error("owned level render failed") end
+fire("PLAYER_XP_UPDATE");assert(not info().shown and not panel.shown and native.liveMapLease and s.root.shown and cluster.shown)
+s.progressionLevel.SetText=setText;assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
+open532();assert(info().shown);immersion=false;native:Reconcile("preference");restored532();stockScripts();assert(not info().shown and next(panel.events)==nil)
+print("P0538 live progression: actual XP sample, cap/zero/unknown, reserve overflow, event isolation, positive aura, missing/restricted/error unknown, plate drag, cleanup, registration and render fail-open PASS")

@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0538 — Native minimap progression and positive Camp Benefits (2026-11-30)
+
+P0537 `74fc681` verified; native live shell only: 68-unit progression row, passive XP/rested medallion and positive Camp Benefits 1229741; unknown never absence. Native local terrain, controls and drag fallback retained. L-067/068/069/071 OPEN; L-070 inactive prototype. Client UNVERIFIED. See `docs/memory/evidence/P0538_LIVE_PROGRESSION.md`.
+
 ## P0537 — Reject world-map quick-map renderer; return to native minimap (2026-11-30)
 
 P0536 `80aa6e5` #32050/#32127/#32129: regional tiles render, XP/rest ordinary, Camp Benefits 1229741 observed; user rejects lack of local detail. P0535/36 renderer REJECTED (L-071); P0534 artwork retained, renderer plan superseded. Resume P0532/33 native-backed map; L-067/068 OPEN, L-070 unclosed/inactive prototype. See `docs/memory/evidence/P0537_NATIVE_MINIMAP_REBASE.md`.
