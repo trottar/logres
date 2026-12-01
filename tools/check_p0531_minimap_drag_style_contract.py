@@ -7,7 +7,7 @@ n=(R/'Logres/Immersion/NativeAccess.lua').read_text()
 p=(R/'Logres/Navigation/MinimapPreview.lua').read_text()
 # P0532 permits only the captured-button parking writer, not map/cluster reparenting.
 assert n.count('SetParent(')==1 and 'token.button:SetParent(to)' in n.split('local function writeMapParkParent(',1)[1].split('local function captureMapZoomParking(',1)[0]
-for token in ('root:EnableMouse(true)','bindDrag(root)','move:SetAllPoints(root)','move:Hide()','Move map  |  Alt + drag','function Preview:SetMoveMode(active)','self:CanDrag()','function Preview:CancelMoveMode()','wash:EnableMouse(false)','wash:EnableMouseWheel(false)','model.terrainFit and model.squareFit','ready and n == 6 and model.footerFit == true','self.zoomStops[z+1]','self:SetZoomLevel(index)','self.zoomSlider:Hide()'):
+for token in ('root:EnableMouse(true)','bindDrag(root)','move:SetAllPoints(root)','move:Hide()','Move map  |  Alt + drag','function Preview:SetMoveMode(active)','self:CanDrag()','function Preview:CancelMoveMode()','inset:EnableMouse(false)','inset:EnableMouseWheel(false)','model.terrainFit and model.squareFit','ready and n == 6 and model.footerFit == true','self.zoomStops[z+1]','self:SetZoomLevel(index)','self.zoomSlider:Hide()'):
     assert token in p,token
 for token in ('"MODIFIER_STATE_CHANGED"','pcall(IsAltKeyDown)','mapOrdinary(held)','shell:SetMoveMode(active)','shell.viewport:EnableMouse(false)','shell.viewport:EnableMouseWheel(false)','function NativeAccess:SetLiveMinimapZoom(level)','mapNumber(level,0,64,true)','pcall(lease.map.SetZoom, lease.map, level)','self.liveMapShell:CancelMoveMode()'):
     assert token in n,token

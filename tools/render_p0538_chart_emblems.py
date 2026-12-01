@@ -45,7 +45,7 @@ def make_medallion():
         d.polygon(pts,fill=(185,132,65,255),outline=(77,43,20,255))
     return image
 
-def make_fire():
+def make_fire(lit=True):
     image=Image.new('RGBA',(S,S))
     d=ImageDraw.Draw(image)
     # A compact inked stone hearth with copper, gold and ivory flames.
@@ -58,6 +58,10 @@ def make_fire():
     for x1,y1,x2,y2 in ((81,195,167,166),(84,164,173,197)):
         d.line((x1,y1,x2,y2),fill=(64,34,17,255),width=18)
         d.line((x1,y1,x2,y2),fill=(125,70,29,255),width=9)
+    if not lit:
+        for x,y in ((113,184),(139,177),(150,190),(120,194)):
+            d.ellipse((x-4,y-3,x+4,y+3),fill=(102,72,46,255),outline=(55,38,25,255))
+        return image
     d.polygon([(130,24),(146,55),(141,79),(159,64),(170,91),(165,115),(190,97),(196,135),(178,165),(153,182),(119,181),(90,170),(69,145),(80,116),(86,88),(106,108),(105,75),(122,58)],fill=(113,48,18,255),outline=(68,30,14,255),width=4)
     d.polygon([(130,45),(142,83),(138,105),(158,83),(169,115),(163,134),(182,122),(176,150),(153,173),(123,176),(96,160),(83,137),(101,120),(111,137),(111,96)],fill=(209,91,20,255))
     d.polygon([(129,79),(136,120),(151,108),(157,142),(143,165),(122,170),(105,155),(108,134),(119,120)],fill=(246,166,39,255))
@@ -67,5 +71,5 @@ def make_fire():
     return image
 
 if __name__ == '__main__':
-    for name,image in [('chart_medallion.tga',make_medallion()),('chart_campfire.tga',make_fire())]:
+    for name,image in [('chart_medallion.tga',make_medallion()),('chart_campfire.tga',make_fire()),('chart_embers.tga',make_fire(False))]:
         image.resize((128,128),Image.Resampling.LANCZOS).save(ROOT/name)

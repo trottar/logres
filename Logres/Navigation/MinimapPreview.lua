@@ -47,7 +47,7 @@ function Preview:Build()
     -- host needs a square budget, not a stretched native map or clipped controls.
     local viewHeight = self.liveGeometry and LIVE_VIEW_HEIGHT or FIXTURE_VIEW_HEIGHT
     local height = HEIGHT + viewHeight - FIXTURE_VIEW_HEIGHT
-    if self.liveGeometry then height = height + 68 end -- P0538 progression row, viewport unchanged.
+    if self.liveGeometry then height = height + 30 end -- P0539 compact footer, viewport unchanged.
     local root = CreateFrame("Frame", nil, UIParent)
     root:Hide()
     root:SetSize(WIDTH, height)
@@ -73,20 +73,6 @@ function Preview:Build()
     grip:SetPoint("TOPLEFT", root, "TOPLEFT", 12, -8)
     grip:SetSize(WIDTH - 58, 30)
     self.grip = grip
-    if self.liveGeometry then
-        self.dragMarks = {}
-        for row=0,2 do
-            for col=0,2 do
-                local mark=grip:CreateTexture(nil,"OVERLAY")
-                mark:SetTexture("Interface\\Buttons\\WHITE8X8")
-                mark:SetVertexColor(0.88,0.71,0.40,1)
-                mark:SetSize(3,3)
-                mark:SetPoint("TOPLEFT",grip,"TOPLEFT",5+5*col,-8-5*row)
-                mark:Hide()
-                self.dragMarks[#self.dragMarks+1]=mark
-            end
-        end
-    end
     local function bindDrag(frame)
         frame:RegisterForDrag("LeftButton")
         frame:SetScript("OnDragStart", function() self:StartDrag() end)
@@ -117,7 +103,7 @@ function Preview:Build()
         local line=root:CreateTexture(nil,"ARTWORK")
         line:SetTexture(theme.assets.dividerPlain)
         line:SetSize(132,2)
-        line:SetPoint("BOTTOM",root,"BOTTOM",0,8)
+        line:SetPoint("BOTTOM",root,"BOTTOM",0,30)
         line:Hide()
         self.zoomOrnament=line
 
@@ -127,20 +113,21 @@ function Preview:Build()
         bindDrag(root)
         -- P0532: own the title input and artwork, not the native zone button.
         local header=CreateFrame("Button",nil,root)
-        header:SetSize(168,30)
-        header:SetPoint("TOPLEFT",root,"TOPLEFT",60,-8)
+        header:SetSize(178,32)
+        header:SetPoint("TOPLEFT",root,"TOPLEFT",52,-6)
         header:EnableMouse(true)
         bindDrag(header)
         local name=header:CreateFontString(nil,"OVERLAY",theme.titleFont)
         name:SetAllPoints(header)
-        name:SetJustifyH("LEFT")
-        -- Compact the established title face so common subzone names fit
-        -- without consuming the native clock/calendar lane.
+        name:SetJustifyH("CENTER")
+        if type(name.SetJustifyV)=="function" then name:SetJustifyV("MIDDLE") end
+        -- Center the established Logres title within the reserved native
+        -- tracking and clock/calendar lanes; allow two complete lines.
         if type(name.GetFont)=="function" and type(name.SetFont)=="function" then
             pcall(function()
                 local path,size,flags=name:GetFont()
                 if type(issecretvalue)=="function" and not issecretvalue(path) and not issecretvalue(size) and not issecretvalue(flags)
-                    and type(path)=="string" and type(size)=="number" and size>13 then name:SetFont(path,13,flags) end
+                    and type(path)=="string" and type(size)=="number" and size>15 then name:SetFont(path,15,flags) end
             end)
         end
         if type(name.SetWordWrap)=="function" then name:SetWordWrap(true) end
@@ -173,15 +160,9 @@ function Preview:Build()
 
         -- A discrete six-stop control, not a decorative fake slider. The
         -- current zoom indicator follows actual ordinary native zoom values.
-        local footerArt=root:CreateTexture(nil,"BACKGROUND",nil,1)
-        footerArt:SetSize(142,36)
-        footerArt:SetPoint("BOTTOM",root,"BOTTOM",0,7)
-        footerArt:SetTexture(theme.assets.panel)
-        footerArt:Hide()
-        self.footerArt=footerArt
         local slider=CreateFrame("Frame",nil,root)
         slider:SetSize(80,16)
-        slider:SetPoint("BOTTOM",root,"BOTTOM",0,12)
+        slider:SetPoint("BOTTOM",root,"BOTTOM",0,38)
         slider:EnableMouse(false)
         local track=gold(slider,70,2)
         track:SetPoint("CENTER",slider,"CENTER",0,0)
@@ -200,34 +181,21 @@ function Preview:Build()
         slider:Hide()
         self.zoomSlider=slider
 
-        -- A mouse-disabled warm wash and thin cartographic inset over real
-        -- terrain; this is not a shader and also tints any underlying blips.
-        local wash=CreateFrame("Frame",nil,root)
-        wash:SetAllPoints(viewport)
-        wash:SetFrameLevel(root:GetFrameLevel()+40)
-        wash:EnableMouse(false)
-        wash:EnableMouseWheel(false)
-        local paper=wash:CreateTexture(nil,"ARTWORK")
-        paper:SetAllPoints(wash)
-        paper:SetTexture("Interface\\Buttons\\WHITE8X8")
-        paper:SetVertexColor(0.80,0.70,0.42,0.20)
+        -- P0539: edge-only cartographic inset; no texture covers the terrain.
+        -- The intermittent brown viewport is not a proven wash or mask defect.
+        local inset=CreateFrame("Frame",nil,root)
+        inset:SetAllPoints(viewport)
+        inset:SetFrameLevel(root:GetFrameLevel()+40)
+        inset:EnableMouse(false)
+        inset:EnableMouseWheel(false)
         for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
             local horizontal=edge=="TOP" or edge=="BOTTOM"
-            local border=gold(wash,horizontal and VIEW_WIDTH or 1,horizontal and 1 or viewHeight)
-            border:SetPoint(edge,wash,edge,0,0)
+            local border=gold(inset,horizontal and VIEW_WIDTH or 1,horizontal and 1 or viewHeight)
+            border:SetPoint(edge,inset,edge,0,0)
             border:SetVertexColor(0.64,0.43,0.19,0.85)
         end
-        wash:Hide()
-        self.paperWash=wash
-        local footerAccents={}
-        for _,x in ipairs({58,246}) do
-            local accent=gold(root,1,21)
-            accent:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",x,13)
-            accent:SetVertexColor(0.70,0.51,0.28,0.72)
-            accent:Hide()
-            footerAccents[#footerAccents+1]=accent
-        end
-        self.footerAccents=footerAccents
+        inset:Hide()
+        self.terrainInset=inset
 
         -- Explicit modifier mode, visible while it owns input. Never install
         -- a script on the native map or cover it with an invisible hit region.
@@ -355,7 +323,8 @@ function Preview:RenderLocation(model)
     if not self.locationHeader then return end
     if not model then self.locationHeader:Hide(); return end
     self.locationName:SetText(model.name)
-    self.locationName:SetTextColor(model.r,model.g,model.b,1)
+    -- Territory remains in the existing tooltip; the title has one art palette.
+    self.locationName:SetTextColor(0.94,0.84,0.62,1)
     self.locationHeader:Show()
 end
 
@@ -363,9 +332,6 @@ function Preview:RenderNative(model)
     if not self.root or type(model) ~= "table" or model.kind ~= "native" then return false end
     self.title:SetText(model.terrainFit and "" or "Local map")
     self.grip:SetSize(model.terrainFit and 24 or WIDTH - 58, 30)
-    for _,mark in ipairs(self.dragMarks or {}) do
-        if model.terrainFit then mark:Show() else mark:Hide() end
-    end
     self.note:SetText("")
     if self.zoomOrnament then
         local center=model.footerFit==true
@@ -373,14 +339,14 @@ function Preview:RenderNative(model)
         self.zoomLabel:ClearAllPoints()
         self.plus:ClearAllPoints()
         if center then
-            self.minus:SetPoint("BOTTOM",self.root,"BOTTOM",-54,12)
-            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,16)
-            self.plus:SetPoint("BOTTOM",self.root,"BOTTOM",54,12)
+            self.minus:SetPoint("BOTTOM",self.root,"BOTTOM",-54,38)
+            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,42)
+            self.plus:SetPoint("BOTTOM",self.root,"BOTTOM",54,38)
             self.zoomOrnament:Show()
         else
-            self.minus:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-84,9)
-            self.zoomLabel:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-52,13)
-            self.plus:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-12,9)
+            self.minus:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-84,2)
+            self.zoomLabel:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-52,6)
+            self.plus:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-12,2)
             self.zoomOrnament:Hide()
         end
     end
@@ -390,21 +356,22 @@ function Preview:RenderNative(model)
     self.zoomLabel:SetText(ready and ((z + 1) .. "/" .. n) or "?")
     self.minus:SetEnabled(ready and z > 0)
     self.plus:SetEnabled(ready and z < n - 1)
-    if self.paperWash then
-        if model.terrainFit and model.squareFit then self.paperWash:Show() else self.paperWash:Hide() end
+    if self.terrainInset then
+        if model.terrainFit and model.squareFit then self.terrainInset:Show() else self.terrainInset:Hide() end
     end
-    for _,accent in ipairs(self.footerAccents or {}) do
-        if model.footerFit then accent:Show() else accent:Hide() end
-    end
+    -- Owned render intent only. Never infer that the native terrain drew.
+    self.liveRenderedZoom=ready and z or nil
+    self.liveRenderedSquare=model.squareFit==true
+    self.liveRenderedFit=model.terrainFit==true
     if self.zoomSlider then
         if ready and n == 6 and model.footerFit == true then
             self.zoomLabel:ClearAllPoints()
-            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,29)
+            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,55)
             self.zoomDiamond:ClearAllPoints()
             self.zoomDiamond:SetPoint("CENTER",self.zoomStops[z+1],"CENTER",0,0)
             self.zoomSlider:Show()
-            self.footerArt:Show()
-        else self.zoomSlider:Hide(); self.footerArt:Hide() end
+            self.zoomOrnament:Hide()
+        else self.zoomSlider:Hide() end
     end
     return true
 end
@@ -466,12 +433,46 @@ local function progressNumber(value, lo, hi)
     return ordinary(value) and type(value)=="number" and value==value and value>=lo and value<=hi
 end
 
+-- A missing direct lookup alone does not prove absence (the guarded API
+-- can return no values). Require nonsecret global/spell predicates and a
+-- complete ordinary helpful list, including its terminal nil. No aura
+-- identity or timing is retained from the scan; a contradiction is unknown.
+local function verifyHearthAbsence()
+    local function falsePredicate(fn,...)
+        if type(fn)~="function" then return false end
+        local ok,v=pcall(fn,...)
+        return ok and ordinary(v) and v==false
+    end
+    if not C_Secrets or not falsePredicate(C_Secrets.ShouldAurasBeSecret)
+        or not falsePredicate(C_Secrets.ShouldSpellAuraBeSecret,CAMP_BENEFITS_ID)
+        or type(C_UnitAuras.GetAuraDataByIndex)~="function" then return false,"absence-source-unavailable" end
+    for i=1,40 do
+        if not falsePredicate(C_Secrets.ShouldUnitAuraIndexBeSecret,"player",i,"HELPFUL") then
+            return false,"absence-index-unverified"
+        end
+        local ok,aura=pcall(C_UnitAuras.GetAuraDataByIndex,"player",i,"HELPFUL")
+        if not ok or not ordinary(aura) then return false,"absence-query-unverified" end
+        if aura==nil then return true,"complete-helpful-list" end
+        if type(aura)~="table" then return false,"absence-payload-unverified" end
+        local id=aura.spellId
+        if not progressNumber(id,1,2147483647) or id~=math.floor(id) then return false,"absence-identity-unverified" end
+        if id==CAMP_BENEFITS_ID then return false,"absence-source-conflict" end
+    end
+    return false,"absence-scan-bounded"
+end
+
 local function readLiveHearth()
     local out={state="unknown",reason="aura-api-unavailable"}
     if not C_UnitAuras or type(C_UnitAuras.GetPlayerAuraBySpellID)~="function" then return out end
     local ok,aura=pcall(C_UnitAuras.GetPlayerAuraBySpellID,CAMP_BENEFITS_ID)
     if not ok then out.reason="aura-query-failed";return out end
     if not ordinary(aura) then out.reason="aura-restricted";return out end
+    if aura==nil then
+        local absent,reason=verifyHearthAbsence()
+        out.reason=reason
+        if absent then out.state="absent" end
+        return out
+    end
     if type(aura)~="table" then out.reason="aura-not-observed";return out end
     local id=aura.spellId
     if not ordinary(id) then out.reason="aura-identity-restricted";return out end
@@ -517,14 +518,14 @@ function Preview:BuildLiveProgression()
     local group=CreateFrame("Frame",nil,self.root)
     group:Hide()
     self.progression=group
-    group:SetSize(VIEW_WIDTH,68)
-    group:SetPoint("TOP",self.viewport,"BOTTOM",0,0)
+    group:SetSize(VIEW_WIDTH,48)
+    group:SetPoint("TOP",self.viewport,"BOTTOM",0,-2)
     group:EnableMouse(false)
     group:EnableMouseWheel(false)
     local theme=Logres.Theme.activeQuest
     local function plate(anchor,offset)
         local f=CreateFrame("Frame",nil,group)
-        f:SetSize(60,60)
+        f:SetSize(48,48)
         f:SetPoint(anchor,group,anchor,offset,0)
         f:EnableMouse(true)
         f:EnableMouseWheel(false)
@@ -544,8 +545,8 @@ function Preview:BuildLiveProgression()
         local angle=(i-0.5)*2*math.pi/72
         local tick=xp:CreateTexture(nil,"ARTWORK")
         tick:SetTexture("Interface\\Buttons\\WHITE8X8")
-        tick:SetSize(2.2,4.8)
-        tick:SetPoint("CENTER",xp,"CENTER",23*math.sin(angle),23*math.cos(angle))
+        tick:SetSize(1.7,3.8)
+        tick:SetPoint("CENTER",xp,"CENTER",18.4*math.sin(angle),18.4*math.cos(angle))
         tick:SetRotation(-angle)
         tick:Hide()
         self.progressionTicks[i]=tick
@@ -559,12 +560,12 @@ function Preview:BuildLiveProgression()
     self.progressionFire:SetAllPoints(hearth)
     self.progressionFire:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_campfire.tga")
     self.progressionFire:Hide()
+    self.progressionEmbers=hearth:CreateTexture(nil,"ARTWORK")
+    self.progressionEmbers:SetAllPoints(hearth)
+    self.progressionEmbers:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_embers.tga")
+    self.progressionEmbers:Hide()
     self.progressionUnknown=addLabel(hearth,"?",theme.titleFont,"CENTER",0,0)
     self.progressionHearthPlate=hearth
-    local divider=group:CreateTexture(nil,"ARTWORK")
-    divider:SetTexture(theme.assets.dividerPlain)
-    divider:SetSize(154,2)
-    divider:SetPoint("CENTER",group,"CENTER",0,0)
     local function tooltip(frame,title,lines)
         if not self.progressionRunning or not GameTooltip then return end
         GameTooltip:SetOwner(frame,"ANCHOR_TOP")
@@ -581,7 +582,7 @@ function Preview:BuildLiveProgression()
     end)
     hearth:SetScript("OnEnter",function()
         local h=self.progressionHearth or {}
-        pcall(tooltip,hearth,"Camp Benefits",{h.state=="active" and "Active" or "Status unknown"})
+        pcall(tooltip,hearth,"Camp Benefits",{h.state=="active" and "Active" or (h.state=="absent" and "Not active" or "Status unknown")})
     end)
     group:SetScript("OnEvent",function(_,event,unit)
         if not self.progressionRunning then return end
@@ -615,8 +616,11 @@ function Preview:RefreshLiveProgression(trigger)
             if all and events.UNIT_AURA then self.progressionHearth=readLiveHearth()
             else self.progressionHearth={state="unknown",reason="aura-events-unavailable"} end
             hideProgressTooltip(self.progressionHearthPlate)
-            if self.progressionHearth.state=="active" then self.progressionFire:Show();self.progressionUnknown:Hide()
-            else self.progressionFire:Hide();self.progressionUnknown:Show() end
+            local state=self.progressionHearth.state
+            self.progressionFire:Hide();self.progressionEmbers:Hide();self.progressionUnknown:Hide()
+            if state=="active" then self.progressionFire:Show()
+            elseif state=="absent" then self.progressionEmbers:Show()
+            else self.progressionUnknown:Show() end
         end
         self.progressionReason=trigger
         self.progressionRefreshes=(self.progressionRefreshes or 0)+1

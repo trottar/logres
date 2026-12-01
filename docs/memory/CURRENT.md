@@ -66,7 +66,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Next Action
 
-P0538 native XP/hearth gate; P0537 tile renderer REJECTED L-071; L-067/068 OPEN.
+P0539 L-072/073 OPEN; XP/hearth+ PASS; L-066–068 OPEN; P0537 L-071 REJECT.
 P0520 L-001/005 live gate; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
@@ -80,7 +80,7 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
-- docs/memory/evidence/P0538_LIVE_PROGRESSION.md (links P0537)
+- docs/memory/evidence/P0539_MINIMAP_CLEANUP.md (links P0538/37)
 - docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
 - docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md

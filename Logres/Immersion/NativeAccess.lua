@@ -944,7 +944,7 @@ local function applyMapFooter(lease,shell)
         v.touched=true
         v.frame:SetScale(v.targetScale)
         v.frame:ClearAllPoints()
-        v.frame:SetPoint("CENTER",shell.root,"BOTTOMLEFT",v.x/v.targetEffective,24/v.targetEffective)
+        v.frame:SetPoint("CENTER",shell.root,"BOTTOMLEFT",v.x/v.targetEffective,14/v.targetEffective)
     end
 end
 
@@ -1481,7 +1481,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
                 if v.touched then
                     if mapLeaseParentSafe(v.frame,v.parent) then
                         restore(function() v.frame:SetScale(v.scale) end)
-                        restore(function() restoreMapPoints(v.frame,v.points,{"CENTER",self.liveMapShell.root,"BOTTOMLEFT",v.x/v.targetEffective,24/v.targetEffective}) end)
+                        restore(function() restoreMapPoints(v.frame,v.points,{"CENTER",self.liveMapShell.root,"BOTTOMLEFT",v.x/v.targetEffective,14/v.targetEffective}) end)
                     else result=false end
                 end
             end
@@ -1960,6 +1960,11 @@ function NativeAccess:GetDebugStatus()
         liveMinimapIndependentLease = self.liveMapLease ~= nil and self.liveMapLease.independentLayout ~= nil,
         -- Requested geometry from the addon-owned lease, not native readback.
         liveMinimapFitScale = self.liveMapLease and self.liveMapLease.fitScale or 0,
+        -- P0539 owned render intent, never native pixel/visibility readback.
+        liveMinimapRenderedZoom = self.liveMapLease and self.liveMapShell.liveRenderedZoom or nil,
+        liveMinimapRenderedSquare = self.liveMapLease ~= nil and self.liveMapShell.liveRenderedSquare == true,
+        liveMinimapRenderedFit = self.liveMapLease ~= nil and self.liveMapShell.liveRenderedFit == true,
+        liveMinimapTerrainOverlay = self.liveMapLease and ((self.liveMapShell.liveRenderedFit and self.liveMapShell.liveRenderedSquare) and "edge-only" or "none") or "inactive",
         liveMinimapViewWidth = self.liveMapLease and self.liveMapLease.viewWidth or 0,
         liveMinimapViewHeight = self.liveMapLease and self.liveMapLease.viewHeight or 0,
         liveMinimapClusterWidth = self.liveMapLease and self.liveMapLease.width or 0,

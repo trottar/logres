@@ -119,7 +119,7 @@ local s=native.liveMapShell
 assert(s.root~=fixtureRoot and not fixtureRoot.shown and s.root.shown and s.root.alpha==0.75)
 assert(fixtureRoot.width==360 and fixtureRoot.height==310)
 assert(preview.viewport.width==328 and preview.viewport.height==221)
-assert(s.root.width==360 and s.root.height==485 and s.viewport.width==328 and s.viewport.height==328)
+assert(s.root.width==360 and s.root.height==447 and s.viewport.width==328 and s.viewport.height==328)
 assert(cluster.scale==328/256 and cluster.scale>221/256)
 assert(cluster.scale*cluster.width<=s.viewport.width and cluster.scale*cluster.height<=s.viewport.height)
 assert(s.root.point[4]==290 and s.root.point[5]==460)
@@ -228,7 +228,7 @@ Logres.db.meta.minimapPosition={x=0.99,y=0.99}
 cluster:SetSize(300,240)
 ringOpen()
 assert(cluster.scale==328/300 and cluster.scale*cluster.height<=328)
-assert(s.root.point[4]==820 and s.root.point[5]==800-485/2)
+assert(s.root.point[4]==820 and s.root.point[5]==800-447/2)
 assert(native:ToggleLiveMinimap("binding"));stockLayout();assert(ring.shown)
 cluster:SetSize(256,256)
 local function rejectedSize()
@@ -418,7 +418,7 @@ local function open529()
     assert(not extraCluster.shown and not extraContainer.shown and not extraBackdrop.shown and unknown.shown and addonProtected.shown)
     assert(not ring.shown and control.shown and Minimap.shown and MinimapBackdrop.shown and container.shown)
     assert(Minimap.point[2]==container and Minimap.width==198 and Minimap.height==198)
-    assert(s.title.text=="" and s.grip.width==24 and #s.dragMarks==9 and s.dragMarks[1].shown)
+    assert(s.title.text=="" and s.grip.width==24 and s.dragMarks==nil)
     assert(native:GetDebugStatus().liveMinimapIndependentLease)
 end
 -- Independent geometry works on first open even when no mask token exists;
@@ -432,14 +432,14 @@ assert(reason=="partial" and count>=1 and table.concat(auditNames,";"):find("Unk
 assert(not table.concat(auditNames,";"):find("LibDBIcon10_Cluster",1,true))
 -- No audit mutations, including unknown button and protected registration.
 assert(unknown.shown and addonProtected.shown)
-s.plus.scripts.OnClick();assert(s.title.text=="" and s.dragMarks[1].shown)
+s.plus.scripts.OnClick();assert(s.title.text=="" and s.dragMarks==nil)
 locked=true;local ar=native:CaptureLiveMapButtonAudit();assert(ar=="unavailable")
 assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown)
 locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored529();assert(Minimap.mask==original)
 -- Unknown container anchor/secret header geometry: previous whole-cluster fallback retained.
 local oldpoint=Minimap.point;Minimap:SetPoint("LEFT",container,"LEFT",0,0)
 assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapLease.independentLayout and native.liveMapIndependentReason=="terrain-not-centered")
-assert(s.title.text=="Local map" and not s.dragMarks[1].shown);assert(native:ToggleLiveMinimap("binding"));Minimap.point=oldpoint;restored529()
+assert(s.title.text=="Local map" and s.dragMarks==nil);assert(native:ToggleLiveMinimap("binding"));Minimap.point=oldpoint;restored529()
 local oldW=zone.GetWidth;zone.GetWidth=function() return secret end
 assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapLease.independentLayout)
 assert(native:ToggleLiveMinimap("binding"));zone.GetWidth=oldW;restored529()
@@ -494,8 +494,8 @@ assert(Minimap.mask==square and native.liveMapMaskReason=="square-stock-policy-r
 assert(native.liveMapLease.mask.stockPolicy and native:GetDebugStatus().liveMinimapStockMaskPolicy and native:GetDebugStatus().liveMinimapStockPolicyReason=="stock-policy-eligible")
 assert(not native:GetDebugStatus().liveMinimapMaskObserved and native:GetDebugStatus().liveMinimapFooterCount==2)
 assert(diel.point[2]==s.root and coords.point[2]==s.root and diel.scale<1 and coords.scale<1)
-assert(s.zoomOrnament.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==54)
-s.plus.scripts.OnClick();assert(s.zoomOrnament.shown and coords.point[2]==s.root)
+assert(s.zoomSlider.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==54)
+s.plus.scripts.OnClick();assert(s.zoomSlider.shown and coords.point[2]==s.root)
 assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask and native.liveMapMaskReason=="stock-mask-restored")
 -- Automatic reopen requires no new observation; foreign writes remain stronger.
 open529();assert(Minimap.mask==square);Minimap:SetMaskTexture("foreign-mask-530")
@@ -525,7 +525,7 @@ end
 build="71139";rotated=false;cluster.UpdateMinimapConfig=MinimapClusterMixin.UpdateMinimapConfig
 -- Diel unknown atlas and protected coords fall back individually, without loss.
 resetUnseen();dielAtlas="unknown";coords.protected=true
-open529();assert(not native.liveMapLease.footer and not s.zoomOrnament.shown and diel.point[2]==container and coords.point[2]==Minimap)
+open529();assert(not native.liveMapLease.footer and not s.zoomSlider.shown and diel.point[2]==container and coords.point[2]==Minimap)
 assert(native:ToggleLiveMinimap("binding"));coords.protected=false;footerRestored()
 dielAtlas="UI-HUD-Minimap-NightCycle";open529();assert(native.liveMapLease.footer and diel.point[2]==s.root)
 -- Exact anchor/scale restoration on combat deferral and OFF.
@@ -546,7 +546,7 @@ local alt=false
 function IsAltKeyDown() return alt end
 resetUnseen();open529()
 assert(s.root.mouse and s.root.dragButton=="LeftButton" and not s.viewport.mouse and not s.viewport.wheel)
-assert(s.paperWash.shown and not s.paperWash.mouse and not s.paperWash.wheel and not s.moveOverlay.shown)
+assert(s.terrainInset.shown and not s.terrainInset.mouse and not s.terrainInset.wheel and s.paperWash==nil and not s.moveOverlay.shown)
 assert(s.zoomSlider.shown and not s.closeLabel.shown)
 s.zoomStops[6].scripts.OnClick();assert(Minimap.z==5 and s.zoomDiamond.point[2]==s.zoomStops[6] and s.zoomLabel.text=="6/6")
 s.zoomStops[1].scripts.OnClick();assert(Minimap.z==0 and s.zoomDiamond.point[2]==s.zoomStops[1])
@@ -568,7 +568,7 @@ alt=true;open529();assert(s.moveOverlay.shown)
 alt=secret;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(not s.moveOverlay.shown)
 alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");s.moveOverlay.scripts.OnDragStart()
 immersion=false;native:Reconcile("preference");footerRestored();assert(not s.moveOverlay.shown and not s.dragging)
-print("P0531 exposed shell drag, visible modifier mode, absolute zoom, warm wash and close/combat/OFF PASS")
+print("P0531 exposed shell drag, visible modifier mode, absolute zoom, edge-only inset and close/combat/OFF PASS")
 
 -- P0532: independently authored header, exact native control parking,
 -- explicit strata and modifier mouse event reception, square provider lease.
@@ -608,7 +608,7 @@ zin:Show();zout:Show();assert(not zin:IsVisible() and not zout:IsVisible())
 -- Mock the native wheel route using its unchanged programmatic button click.
 Minimap.z=0;zin:Click();assert(Minimap.z==1);zout:Click();assert(Minimap.z==0)
 location="Dun Morogh";pvp="hostile";native:OnNativeEvent("ZONE_CHANGED")
-assert(s.locationName.text==location and s.locationName.color[1]==1)
+assert(s.locationName.text==location and s.locationName.color[1]==0.94)
 s.locationHeader.scripts.OnMouseDown();s.locationHeader.scripts.OnClick();assert(worldOpens==1)
 s.locationHeader.scripts.OnMouseDown();s.locationHeader.scripts.OnDragStart();assert(s.dragging)
 s.locationHeader.scripts.OnDragStop();s.locationHeader.scripts.OnClick();assert(worldOpens==1)
@@ -665,7 +665,7 @@ local function stockScripts()
     assert(Minimap.dragButton==dragRegistration)
 end
 open532();assert(native:GetDebugStatus().liveMinimapDirectActive and native.liveMapDirectReason=="direct-requested")
-assert(not s.moveOverlay.shown and s.footerAccents[1].shown and s.footerAccents[2].shown and s.locationName.font[2]==13)
+assert(not s.moveOverlay.shown and s.footerAccents==nil and s.locationName.font[2]==15 and s.locationName.justify=="CENTER")
 local b=native:GetDebugStatus()
 mouse("OnMouseDown","LeftButton");assert(s.dragging and not s.moveOverlay.shown)
 cursorX,cursorY=240,330;s.root.cx,s.root.cy=620,460
@@ -786,8 +786,41 @@ local function ringCounts()
     end
     return gold,blue
 end
-assert(s.root.height==485 and s.viewport.width==328 and s.viewport.height==328 and panel.point[2]==s.viewport and panel.height==68)
+assert(s.root.height==447 and s.viewport.width==328 and s.viewport.height==328 and panel.point[2]==s.viewport and panel.height==48 and panel.point[5]==-2)
 assert(not panel.mouse and not panel.wheel and s.progressionXPPlate.parent==panel and s.progressionHearthPlate.parent==panel)
+assert(s.progressionXPPlate.width==48 and s.progressionHearthPlate.width==48)
+assert(s.root.height-43-s.viewport.height==76)
+assert(near(diel.point[5]*native.liveMapLease.footer.tokens[1].targetEffective,14))
+assert(near(coords.point[5]*native.liveMapLease.footer.tokens[2].targetEffective,14))
+assert(s.minus.point[5]==38 and s.plus.point[5]==38 and s.zoomSlider.point[5]==38)
+assert(s.locationHeader.width==178 and s.locationHeader.point[4]==52 and s.locationName.justify=="CENTER")
+assert(not s.zoomOrnament.shown and s.footerArt==nil and s.paperWash==nil and s.terrainInset.shown)
+local edgeCount=0
+for _,w in ipairs(frames) do
+    if w.parent==s.terrainInset then
+        assert((w.width==328 and w.height==1) or (w.width==1 and w.height==328))
+        assert(w.allPoints==nil)
+        edgeCount=edgeCount+1
+    end
+end
+assert(edgeCount==4)
+-- Territory remains available in the exact owned-header tooltip, not title color.
+local tooltipLines={}
+GameTooltip={SetOwner=function() end,SetText=function(_,t) tooltipLines[#tooltipLines+1]={t} end,
+    AddLine=function(_,...) tooltipLines[#tooltipLines+1]={...} end,Show=function() end,Hide=function() end}
+location="Mage Quarter";pvp="friendly";native:OnNativeEvent("ZONE_CHANGED")
+assert(s.locationName.text==location and s.locationName.color[1]==0.94 and s.locationName.color[2]==0.84)
+s.locationHeader.scripts.OnEnter()
+local foundTerritory=false
+for _,line in ipairs(tooltipLines) do if line[1]=="friendly" then assert(line[2]==0.55 and line[3]==0.88);foundTerritory=true end end
+assert(foundTerritory)
+s.locationHeader.scripts.OnLeave();GameTooltip=nil
+
+local intent=native:GetDebugStatus()
+assert(intent.liveMinimapRenderedFit and intent.liveMinimapRenderedSquare and intent.liveMinimapTerrainOverlay=="edge-only" and intent.liveMinimapRenderedZoom==Minimap.z)
+-- Exact native access remains the deliberate same-location comparison/fallback.
+-- Existing native writers and stock access are exercised elsewhere in this fixture.
+
 assert(s.progressionXPPlate.dragButton=="LeftButton" and s.progressionHearthPlate.dragButton=="LeftButton")
 assert(panel.shown and info().shown and info().eventCount==7 and info().earned==0.4 and info().reserve==0.8 and info().level==18 and not preview.progression)
 assert(info().hearthState=="active" and info().hearthSpellID==1229741 and info().hearthDuration==3600 and info().hearthExpiration==4000)
@@ -806,7 +839,28 @@ cap=false;xpNow=40;reserve=50;fire("PLAYER_XP_UPDATE");assert(info().earned==.4)
 for _,v in ipairs({secret,{spellId=secret},{spellId=42},{spellId=1229741,expirationTime=499}}) do
     aura=v;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and not s.progressionFire.shown and s.progressionUnknown.shown)
 end
-aura=nil;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and info().hearthReason=="aura-not-observed")
+aura=nil;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and info().hearthReason=="absence-source-unavailable")
+local savedSecrets=C_Secrets
+local predicate,spellPredicate,indexPredicate=false,false,false
+local list={{spellId=42},{spellId=314}}
+C_Secrets={ShouldAurasBeSecret=function() return predicate end,
+    ShouldSpellAuraBeSecret=function(id) assert(id==1229741);return spellPredicate end,
+    ShouldUnitAuraIndexBeSecret=function(unit,i,filter) assert(unit=="player" and filter=="HELPFUL");return indexPredicate end}
+C_UnitAuras.GetAuraDataByIndex=function(unit,i,filter) assert(unit=="player" and filter=="HELPFUL");return list[i] end
+fire("UNIT_AURA","player");assert(info().hearthState=="absent" and info().hearthReason=="complete-helpful-list" and s.progressionEmbers.shown and not s.progressionFire.shown and not s.progressionUnknown.shown)
+predicate=true;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and not s.progressionEmbers.shown);predicate=false
+spellPredicate=secret;fire("UNIT_AURA","player");assert(info().hearthState=="unknown");spellPredicate=false
+indexPredicate=true;fire("UNIT_AURA","player");assert(info().hearthState=="unknown");indexPredicate=false
+list={{spellId=secret}};fire("UNIT_AURA","player");assert(info().hearthReason=="absence-identity-unverified")
+list={{spellId=1229741}};fire("UNIT_AURA","player");assert(info().hearthReason=="absence-source-conflict")
+list={secret};fire("UNIT_AURA","player");assert(info().hearthReason=="absence-query-unverified")
+list={};for i=1,40 do list[i]={spellId=42} end
+fire("UNIT_AURA","player");assert(info().hearthReason=="absence-scan-bounded")
+list={};fire("UNIT_AURA","player");assert(info().hearthState=="absent")
+local priorIndex=C_UnitAuras.GetAuraDataByIndex
+C_UnitAuras.GetAuraDataByIndex=function() error("query") end;fire("UNIT_AURA","player");assert(info().hearthReason=="absence-query-unverified")
+C_UnitAuras.GetAuraDataByIndex=priorIndex
+C_Secrets=savedSecrets
 aura={spellId=1229741,duration=secret,expirationTime=secret};fire("UNIT_AURA","player");assert(info().hearthState=="active" and info().hearthDuration==nil and info().hearthExpiration==nil)
 local originalLookup=C_UnitAuras.GetPlayerAuraBySpellID
 C_UnitAuras.GetPlayerAuraBySpellID=function() error("query unavailable") end;fire("UNIT_AURA","player");assert(info().hearthState=="unknown" and info().hearthReason=="aura-query-failed")

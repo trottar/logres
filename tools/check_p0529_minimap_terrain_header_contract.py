@@ -38,7 +38,8 @@ assert n.count('GetChildren(')==1 and n.count('CaptureLiveMapButtonAudit()')==1
 assert d.count(':CaptureLiveMapButtonAudit()')==1 and 'incident.snapshot.minimapButtonAudit=audit' in d
 for t in ('SetPoint(', 'SetSize(', ':Hide()', ':Show()', 'SetScale(', 'SetVertexColor(', 'SetScript('):
     assert t not in audit,t
-assert 'self.dragMarks = {}' in p and 'if model.terrainFit then mark:Show() else mark:Hide() end' in p
+# P0539 removes decorative grip dots but keeps the input grip.
+assert 'self.grip = grip' in p and 'bindDrag(grip)' in p and 'self.dragMarks' not in p
 assert 'liveMinimapIndependentLease' in n and 'liveMinimapIndependentLease' in d
 for issue in ('L-063','L-064','L-065','L-066'):
     assert f'| {issue} |' in (R/'docs/memory/investigations/ISSUE_LEDGER.md').read_text()

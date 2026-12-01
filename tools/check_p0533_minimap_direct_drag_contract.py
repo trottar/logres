@@ -36,7 +36,7 @@ assert rel.index('writeMapPalette(t,true)')<rel.index('self.liveMapLease = nil')
 pal=n.split('local function captureMapPalette(lease)',1)[1].split('local function writeMapPalette(',1)[0]
 for t in ('tracking.Button','button.StateTexture','button.AddTexture','ui-hud-minimap-tracking-button','ui-hud-minimap-daycycle','ui-hud-minimap-nightcycle','v.frame.CoordText','mapLeaseParentSafe(region,parent)','mapOrdinary(atlas)','mapNumber(a4,0,1)','region:GetTextColor()'): assert t in pal,t
 for t in (':Hide()',':Show()',':SetScript(',':SetAtlas(',':SetTexture(',':SetVertexColor(',':SetTextColor('): assert t not in pal,t
-for t in ('name:SetFont(path,13,flags)','paper:SetVertexColor(0.80,0.70,0.42,0.20)','self.footerAccents=footerAccents','if model.footerFit then accent:Show() else accent:Hide() end'): assert t in p,t
+for t in ('name:SetFont(path,15,flags)','self.terrainInset=inset','if model.terrainFit and model.squareFit then self.terrainInset:Show() else self.terrainInset:Hide() end','self.locationName:SetTextColor(0.94,0.84,0.62,1)'): assert t in p,t
 for key in ('PaletteCount','DirectReason','DirectActive','DirectDown','DirectUp','DirectDrags','DirectClicks','DirectFailures'):
     assert 'liveMinimap'+key in n and 'liveMinimap'+key in d,key
 engine=shutil.which('lua5.4') or shutil.which('texlua') or shutil.which('lua')
