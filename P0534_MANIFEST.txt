@@ -1,0 +1,22 @@
+P0534 Adventurer's Chart approved design and architecture
+Verified baseline: 0986ccd2b99bf3ab7564df2a46db58349ec905e2
+Candidate runtime version: 0.0.396-dev
+PREWRITE: 391/391 STATIC PASS
+POSTWRITE: 391/391 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: NO RUNTIME FILES CHANGED
+Commit/push performed: NO
+
+Changed paths:
+docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
+docs/design/navigation/P0534_APPROVED_ADVENTURERS_CHART.png
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0534_ADVENTURERS_CHART.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0534_ADVENTURERS_CHART.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+P0534_MANIFEST.txt
