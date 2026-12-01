@@ -82,7 +82,7 @@ near(s.eastNorth,0);near(s.eastWest,-1);near(s.southNorth,-1);near(s.southWest,0
 assert(probe.currentMapID==999 and probe.captureCount==7 and probe.secretSkipCount==2)
 assert(probe.minimapProjectionSample==s and probe.minimapProjectionCount==1 and #logs>20)
 zoom=2;assert(capture().reason=="map-or-view-unavailable");zoom=0
-miniMap=111;assert(capture().reason=="map-or-view-unavailable");miniMap=map
+miniMap=111;assert(capture().reason=="minimap-map-mismatch");miniMap=map
 rotating=true;facing=secret;assert(capture().reason=="map-or-view-unavailable");facing=math.pi
 assert(capture().reason=="ordinary-world-basis-candidate");rotating=false
 worldSecret=true;assert(capture().reason=="world-conversion-inconsistent");worldSecret=false
@@ -91,3 +91,93 @@ instance=2;assert(capture().reason=="player-world-mismatch");instance=0
 intent.shape="UNKNOWN";assert(capture().reason=="shape-unverified");intent=nil
 assert(capture().reason=="live-lease-unavailable")
 print("P0542 actual-source projection, context guards, manual world basis, provider snapshot/cache isolation PASS; live alignment UNVERIFIED")
+-- P0543: absent optional map ID permits ONLY independently corroborated basis.
+intent={width=328,height=328,shape="SQUARE",zoom=0}
+miniMap=nil;s=capture();assert(s.reason=="ordinary-world-basis-candidate" and s.minimapMapStatus=="absent")
+assert(s.mapIdentityEvidence=="world-corroborated-without-minimap-id" and s.floorEvidence=="UNVERIFIED")
+local getter=env.C_Minimap.GetUiMapID;env.C_Minimap.GetUiMapID=nil
+s=capture();assert(s.reason=="ordinary-world-basis-candidate" and s.minimapMapStatus=="api-unavailable")
+instance=2;assert(capture().reason=="player-world-mismatch");instance=0
+worldSecret=true;assert(capture().reason=="world-conversion-inconsistent");worldSecret=false
+axisFlip=true;assert(capture().reason=="world-axis-unverified");axisFlip=false
+env.C_Minimap.GetUiMapID=function()error("restricted")end
+assert(capture().reason=="minimap-map-unverified")
+env.C_Minimap.GetUiMapID=getter;miniMap=secret;assert(capture().reason=="minimap-map-unverified")
+miniMap=0;assert(capture().reason=="minimap-map-invalid");miniMap=map
+assert(capture().mapIdentityEvidence=="matched-minimap-map")
+-- Fresh query uses the existing production eligibility engine, not the stale cache.
+local active,complete={},{}
+env.C_QuestLog={IsOnQuest=function(id)return active[id]==true end,
+ IsQuestFlaggedCompleted=function(id)return complete[id]==true end}
+env.QuestDB={Get=function(id,key)if key=="name" then return "quest" end end}
+env.LibQuestieDB={RequireContract=function()return true end}
+env.UnitLevel=function()return 20 end
+nearby.rows={{npcID=1,x=.4,y=.5,questIDs={1,2}}, {npcID=1,x=.9,y=.5,questIDs={1,2}},
+ {npcID=2,x=.41,y=.5,questIDs={3}}, {npcID=3,x=.42,y=.5,questIDs={4}},
+ {npcID=4,x=.43,y=.5,questIDs={5}}, {npcID=5,x=.44,y=.5,questIDs={6}}}
+nearby.observedNoOfferNPCIDs={[3]=true};active[2]=true;complete[5]=true
+local query=nearby:QueryQuestGeography(map,.4,.5,1000,2000,200,{[6]=true})
+assert(#query.rows==3 and query.vetoed==1 and query.checked==4,query.status..":"..#query.rows..":"..query.checked)
+assert(#query.rows[1].questIDs==1 and query.rows[1].questIDs[1]==1 and query.rows[2].x==.9)
+assert(nearby.questEligibilityCache[2][1]==false and nearby.questEligibilityChecksThisRefresh==11)
+active[1]=true;query=nearby:QueryQuestGeography(map,.4,.5,1000,2000,200,{[6]=true});assert(#query.rows==1)
+active[1]=nil
+assert(#nearby:QueryQuestGeography(secret,.4,.5,1000,2000,200,{}).rows==0)
+local D=Logres.QuestOpportunityDensity
+local function row(n,x,y,ids)return {mapID=map,npcID=n,x=x,y=y,questIDs=ids}end
+local model=D:Build(map,1000,1000,.4,.5,100,{row(1,.4,.5,{1})},{})
+assert(#model.cells==1);local cell=model.cells[1];near(cell.weight,1)
+near(D:Opacity(model,cell.x,cell.y),.28*(1-math.exp(-.8)))
+assert(D:Opacity(model,cell.x+136,cell.y)==0)
+local dup=D:Build(map,1000,1000,.4,.5,100,{row(1,.4,.5,{1,1}),row(1,.4,.5,{1})},{})
+near(dup.cells[1].weight,1)
+local alt=D:Build(map,1000,1000,.4,.5,100,{row(1,.4,.5,{1}),row(1,.48,.5,{1})},{})
+assert(#alt.cells==2);near(alt.cells[1].weight,.5);near(alt.cells[2].weight,.5)
+local multi=D:Build(map,1000,1000,.4,.5,100,{row(1,.4,.5,{1,2})},{})
+near(multi.cells[1].weight,1.2)
+local native=D:Build(map,1000,1000,.4,.5,100,{row(1,.4,.5,{1})},{{questID=1,x=.48,y=.5}})
+assert(#native.cells==1 and native.cells[1].x>450);near(native.cells[1].weight,1)
+local shared=D:Build(map,1000,1000,.4,.5,100,{row(1,.4,.5,{1}),row(2,.48,.5,{1})},{})
+near(shared.cells[1].weight,.5);near(shared.cells[2].weight,.5)
+local saturated=D:Build(map,1000,1000,.4,.5,100,{row(1,.4,.5,{1,2}),row(2,.4,.5,{3})},{})
+near(saturated.cells[1].weight,1.5);assert(D:Opacity(saturated,cell.x,cell.y)<.28)
+assert(#D:Build(map,1000,1000,.4,.5,100,{row(1,secret,.5,{1})},{}).cells==0)
+assert(D:Opacity(secret,0,0)==nil)
+s=capture();assert(s.densityChecks>0 and s.densityProviderRows>0 and s.densityCells>0 and s.densityCenterAlpha>=0)
+local requests=0
+local oldRead=env.C_QuestLog.IsOnQuest
+env.C_QuestLog.GetQuestsOnMap=function(m)
+ assert(m==map);return {{questID=6,mapID=map,x=.45,y=.5,isQuestStart=true},
+ {questID=2,mapID=map,x=.46,y=.5,isQuestStart=false},
+ {questID=5,mapID=map,x=.46,y=.5,isQuestStart=true},
+ {questID=999,mapID=map,x=.46,y=.5,isQuestStart=true}}
+end
+env.C_QuestLog.IsOnQuest=function(id)if id==999 then return secret end;return oldRead(id) end
+env.C_QuestLine={GetAvailableQuestLines=function()return {} end,RequestQuestLinesForMap=function() requests=requests+1 end}
+s=capture();assert(s.densityNativeRows==1 and s.densityAcceptedRows==1 and requests==0)
+assert(s.densityMapStatus=="ordinary-list" and s.densityLineStatus=="ordinary-list")
+local prior=nearby.rows;nearby.rows={}
+for i=1,80 do nearby.rows[i]={npcID=100+i,x=.4,y=.5,questIDs={100+i}} end
+local bounded=nearby:QueryQuestGeography(map,.4,.5,1000,2000,200,{})
+assert(bounded.checked==64 and bounded.limited and bounded.status=="query-partial" and #bounded.rows==64)
+nearby.rows=prior
+-- Same map ID/instance is insufficient if actual player coordinates disagree.
+miniMap=nil
+local oldUnitPosition=env.UnitPosition
+env.UnitPosition=function(u)local n,w,z,i=oldUnitPosition(u);return n+6,w,z,i end
+s=capture();assert(s.reason=="player-world-mismatch" and s.mapIdentityEvidence=="UNVERIFIED")
+env.UnitPosition=oldUnitPosition;miniMap=map
+local oldTime=env.time;env.time=function()return secret end;env.GetServerTime=function()return 1796144500 end
+assert(capture().sampleTime==1796144500);env.time=oldTime
+-- Cap the actual cell pool, retain padded offscreen tails, use world-stable cells.
+local dense={}
+for y=0,11 do for x=0,11 do
+ local id=y*12+x+1;dense[#dense+1]=row(id,(1000+32*x)/3000,(1000+32*y)/3000,{id})
+end end
+local capped=D:Build(map,3000,3000,.4,.4,1000,dense,{})
+assert(#capped.cells==128 and capped.status=="model-partial")
+local tail=D:Build(map,1000,1000,.4,.5,100,{row(1,.54,.5,{1})},{})
+assert(#tail.cells==1 and tail.cells[1].x>500 and D:Opacity(tail,500,tail.cells[1].y)>0)
+local stable=D:Build(map,1000,1000,.41,.51,100,{row(1,.54,.5,{1})},{})
+near(stable.cells[1].x,tail.cells[1].x);near(stable.cells[1].y,tail.cells[1].y)
+print("P0543 actual-source optional map identity, fresh isolated eligibility and Gaussian model PASS; no live rendering")

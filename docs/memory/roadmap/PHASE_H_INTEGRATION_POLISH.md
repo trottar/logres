@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0543 — Optional minimap map ID and quest density model (2026-12-01)
+
+P0542 `858a2047` Forever session279 #33704–#33719: map1436, square328, radius233.33/66.67 and 52 geographic rows PASS scoped; missing minimapMapID blocked world basis (L-074 PARTIAL). Last sample retained, not each screenshot zoom. P0543 distinguishes missing optional ID from mismatch/restriction; still requires world basis and UnitPosition corroboration. Manual fresh bounded shared eligibility, ordinary-false native offer fix, pure Gaussian cells/saturation; no renderer or focus action. L-072 Westfall terrain scoped PASS, original Trade District interior unverified. Client UNVERIFIED. See `docs/memory/evidence/P0543_MINIMAP_QUEST_DENSITY_MODEL.md`.
+
 ## P0542 — Native minimap geographic capability (2026-12-01)
 
 P0541 `bcf150e6` verified; user accepts terrain fix, #33388 Forever 71139 session277 Elwynn Forest map1429 renders; original Trade District interior not independently retested, L-072 PARTIAL. P0542 adds explicit Minimap Capability projection basis and provider geographic snapshot, cache-only diagnostic, no render/click or native mutation. Alignment/floor UNVERIFIED. Next qualify separate density query, then accepted quest markers/focus. Approved audit docs/design/navigation/P0542_MINIMAP_INTEGRATION_AUDIT.md; evidence docs/memory/evidence/P0542_MINIMAP_PROJECTION.md.

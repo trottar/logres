@@ -1,0 +1,29 @@
+P0543 Optional minimap map ID and quest density model
+Verified baseline: 858a2047dcb10ff6dac2d3ab083973eeca76587a
+Candidate runtime version: 0.0.404-dev
+PREWRITE: 398/398 STATIC PASS
+POSTWRITE: 398/398 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0543_MINIMAP_QUEST_DENSITY_MODEL.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0543_MINIMAP_QUEST_DENSITY_MODEL.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0543_minimap_quest_density_contract.py
+tools/test_p0542_minimap_projection.lua
+P0543_MANIFEST.txt

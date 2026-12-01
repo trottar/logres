@@ -278,6 +278,7 @@ function Probe:ResetCaptureState(reason)
 
     self.currentMapID = nil
     self.minimapMapID = nil
+    self.minimapMapStatus = "not-sampled"
     self.playerX = nil
     self.playerY = nil
     self.mapWidth = nil
@@ -364,8 +365,12 @@ function Probe:ReadMap()
     )
 
     if okMini then
-        self.minimapMapID =
+        self.minimapMapID, self.minimapMapStatus =
             ordinaryField(self, minimapMapID, "number", "minimapMapID")
+    else
+        self.minimapMapID = nil
+        self.minimapMapStatus = C_Minimap and type(C_Minimap.GetUiMapID) == "function"
+            and "call-failed" or "api-unavailable"
     end
 
     local okRadius, radius = call(
@@ -477,7 +482,8 @@ end
 -- the HBD convention is native vector X=north, Y=west. Never guess a floor,
 -- use a fallback zoom table or promote this result into a render lease.
 function Probe:CaptureMinimapProjection(emit)
-    local result = {reason="not-sampled", alignment="UNVERIFIED", floorEvidence="UNVERIFIED"}
+    local result = {reason="not-sampled", alignment="UNVERIFIED", floorEvidence="UNVERIFIED",
+        mapIdentityEvidence="UNVERIFIED", densityStatus="not-sampled"}
     self.minimapProjectionSample = result
     self.minimapProjectionCount = (self.minimapProjectionCount or 0) + 1
     result.sample = self.minimapProjectionCount
@@ -488,7 +494,9 @@ function Probe:CaptureMinimapProjection(emit)
                 "parentMapID","playerX","playerY","mapWidth","mapHeight","radius","zoom","requestedZoom",
                 "rotating","facing","terrainWidth","terrainHeight","shape","worldToken",
                 "instanceID","eastNorth","eastWest","southNorth","southWest","playerResidual",
-                "geographyStatus","geographyRows","geographyCachedEligible","geographyUnknown"}
+                "geographyStatus","geographyRows","geographyCachedEligible","geographyUnknown",
+                "minimapMapStatus","mapIdentityEvidence","densityStatus","densityNativeRows","densityAcceptedRows","densityProviderRows","densityChecks","densityLimited","densityVetoed","densityWithheld","densityFailures",
+                "densityMapStatus","densityLineStatus","densityCells","densityCenterAlpha"}
             for _, key in ipairs(fields) do
                 emit("Logres minimap projection " .. key .. "=" .. tostring(result[key]))
             end
@@ -497,6 +505,7 @@ function Probe:CaptureMinimapProjection(emit)
     end
     local scratch = {secretSkipCount=0, failureCount=0}
     local mapReadOK = pcall(Probe.ReadMap, scratch)
+    result.minimapMapStatus = scratch.minimapMapStatus or "not-sampled"
     for _, key in ipairs({"currentMapID","minimapMapID","playerX","playerY","mapWidth","mapHeight","viewRadius"}) do
         if finite(scratch[key]) then
             local target = key == "currentMapID" and "mapID" or key == "viewRadius" and "radius" or key
@@ -516,7 +525,7 @@ function Probe:CaptureMinimapProjection(emit)
         result.terrainWidth, result.terrainHeight, result.shape = intent.width, intent.height, intent.shape
         result.requestedZoom = intent.zoom
     end
-    result.sampleTime = sample(time, "number")
+    result.sampleTime = sample(time, "number") or sample(GetServerTime, "number")
     result.build = sample(function() local _, build = GetBuildInfo(); return build end,"string")
     result.zoom = sample(function() return Minimap:GetZoom() end,"number")
     local rotate = C_CVar and C_CVar.GetCVarBool or GetCVarBool
@@ -540,7 +549,7 @@ function Probe:CaptureMinimapProjection(emit)
     if not intent then return finish("live-lease-unavailable") end
     if not mapReadOK then return finish("map-read-failed") end
     if result.shape ~= "SQUARE" then return finish("shape-unverified") end
-    if not projectionID(result.mapID,1) or result.mapID ~= result.minimapMapID
+    if not projectionID(result.mapID,1)
         or not projectionID(result.zoom,0) or result.zoom ~= result.requestedZoom
         or not finite(result.playerX) or result.playerX < 0 or result.playerX > 1
         or not finite(result.playerY) or result.playerY < 0 or result.playerY > 1
@@ -550,6 +559,19 @@ function Probe:CaptureMinimapProjection(emit)
         or result.rotating == nil or (result.rotating and not finite(result.facing)) then
         return finish("map-or-view-unavailable")
     end
+    -- A missing optional minimap map ID is not a map mismatch. Permit only
+    -- an absent ordinary value or missing method to reach world corroboration.
+    -- Restricted, invalid and failed reads are not evidence of absence.
+    if result.minimapMapStatus == "ordinary" then
+        if not projectionID(result.minimapMapID,1) then return finish("minimap-map-invalid") end
+        if result.mapID ~= result.minimapMapID then return finish("minimap-map-mismatch") end
+    elseif result.minimapMapStatus ~= "api-unavailable" and result.minimapMapStatus ~= "absent" then
+        return finish("minimap-map-unverified")
+    end
+    -- This independent diagnostic can establish quest data availability even
+    -- when world position corroboration subsequently fails. No live rendering.
+    local densityOK = pcall(Probe.CaptureQuestDensityEvidence,self,scratch,result)
+    if not densityOK then result.densityStatus="diagnostic-failed" end
     if type(CreateVector2D) ~= "function" or not C_Map or type(C_Map.GetWorldPosFromMapPos) ~= "function" then
         return finish("world-conversion-unavailable")
     end
@@ -584,8 +606,150 @@ function Probe:CaptureMinimapProjection(emit)
     result.instanceID = instance
     result.playerResidual = math.sqrt((pn-n)^2+(pw-w)^2)
     if instance ~= token or result.playerResidual > 5 then return finish("player-world-mismatch") end
+    result.mapIdentityEvidence = result.minimapMapStatus == "ordinary"
+        and "matched-minimap-map" or "world-corroborated-without-minimap-id"
     -- This is a capability sample, not a floor or landmark alignment PASS.
     return finish("ordinary-world-basis-candidate")
+end
+
+-- P0543: independent, non-rendering density model in stable map-chart yards.
+-- These are candidate data, not proven floor/landmark alignment. The live
+-- renderer must still establish compatible world context and clipping.
+local Density = {}
+Logres.QuestOpportunityDensity = Density
+local DENSITY_CELL, DENSITY_SIGMA, DENSITY_CAP = 32, 45, 128
+
+function Density:Build(map,width,height,px,py,radius,providerRows,nativeRows)
+    local result={cells={},status="invalid-chart"}
+    if not projectionID(map,1) or not finite(width) or not finite(height)
+        or width<=0 or height<=0 or not finite(px) or not finite(py)
+        or px<0 or px>1 or py<0 or py>1 or not finite(radius) or radius<=0
+        or not projectionOrdinary(providerRows) or type(providerRows)~="table"
+        or not projectionOrdinary(nativeRows) or type(nativeRows)~="table" then return result end
+    local groups, nativeIDs, questGroups = {},{},{}
+    local function add(row,key,id)
+        if not projectionID(id,1) or not finite(row.x) or not finite(row.y)
+            or row.x<0 or row.x>1 or row.y<0 or row.y>1 then return end
+        local cx,cy=math.floor(row.x*width/DENSITY_CELL),math.floor(row.y*height/DENSITY_CELL)
+        local cellKey=cx..":"..cy
+        local group=groups[key] or {cells={},ids={}}
+        groups[key]=group
+        group.cells[cellKey]={x=(cx+0.5)*DENSITY_CELL,y=(cy+0.5)*DENSITY_CELL}
+        group.ids[id]=true
+        local owners=questGroups[id] or {}
+        owners[key]=true;questGroups[id]=owners
+    end
+    for i=1,math.min(#nativeRows,56) do
+        local row=nativeRows[i]
+        if projectionOrdinary(row) and type(row)=="table" and projectionID(row.questID,1)
+            and finite(row.x) and finite(row.y) and row.x>=0 and row.x<=1 and row.y>=0 and row.y<=1 then
+            nativeIDs[row.questID]=true
+            add(row,"quest:"..row.questID,row.questID)
+        end
+    end
+    for i=1,math.min(#providerRows,1024) do
+        local row=providerRows[i]
+        if projectionOrdinary(row) and type(row)=="table" and projectionID(row.mapID,1) and row.mapID==map
+            and projectionID(row.npcID,1) and projectionOrdinary(row.questIDs) and type(row.questIDs)=="table" then
+            for j=1,math.min(#row.questIDs,32) do
+                local id=row.questIDs[j]
+                if projectionID(id,1) and not nativeIDs[id] then add(row,"npc:"..row.npcID,id) end
+            end
+        end
+    end
+    local function count(t) local n=0;for _ in pairs(t) do n=n+1 end;return n end
+    local function keys(t) local out={};for k in pairs(t) do out[#out+1]=k end;table.sort(out);return out end
+    local cells={}
+    local reach=radius*math.sqrt(2)+3*DENSITY_SIGMA
+    for _,key in ipairs(keys(groups)) do
+        local group=groups[key]
+        local sum,largest=0,0
+        for _,id in ipairs(keys(group.ids)) do
+            local share=1/count(questGroups[id]);sum=sum+share;largest=math.max(largest,share)
+        end
+        -- One NPC weight, modest distinct-quest increment, split alternatives.
+        local weight=math.min(1.5,largest+0.2*(sum-largest))/count(group.cells)
+        for _,cellKey in ipairs(keys(group.cells)) do
+            local cell=group.cells[cellKey]
+            if math.abs(cell.x-px*width)<=reach and math.abs(cell.y-py*height)<=reach then
+                local entry=cells[cellKey] or {x=cell.x,y=cell.y,weight=0}
+                entry.weight=math.min(1.5,entry.weight+weight);cells[cellKey]=entry
+            end
+        end
+    end
+    for _,key in ipairs(keys(cells)) do result.cells[#result.cells+1]=cells[key] end
+    table.sort(result.cells,function(a,b)
+        local ad=(a.x-px*width)^2+(a.y-py*height)^2
+        local bd=(b.x-px*width)^2+(b.y-py*height)^2
+        if ad~=bd then return ad<bd end
+        if a.x~=b.x then return a.x<b.x end
+        return a.y<b.y
+    end)
+    result.status=#result.cells>DENSITY_CAP and "model-partial" or "chart-candidate"
+    for i=#result.cells,DENSITY_CAP+1,-1 do result.cells[i]=nil end
+    return result
+end
+
+function Density:Opacity(model,x,y)
+    if not projectionOrdinary(model) or type(model)~="table" or not finite(x) or not finite(y)
+        or not projectionOrdinary(model.cells) or type(model.cells)~="table" then return nil end
+    local total=0
+    for i=1,math.min(#model.cells,DENSITY_CAP) do
+        local cell=model.cells[i]
+        if not projectionOrdinary(cell) or type(cell)~="table" or not finite(cell.x) or not finite(cell.y)
+            or not finite(cell.weight) or cell.weight<0 or cell.weight>1.5 then return nil end
+        local d2=(x-cell.x)^2+(y-cell.y)^2
+        if d2<=(3*DENSITY_SIGMA)^2 then total=total+cell.weight*math.exp(-d2/(2*DENSITY_SIGMA^2)) end
+    end
+    return 0.28*(1-math.exp(-0.8*total))
+end
+
+function Probe:CaptureQuestDensityEvidence(scratch,result)
+    -- Fresh sanitized source reads on a scratch owner. Set the existing
+    -- request-map latch to prohibit a quest-line request from this read-only action.
+    scratch.DistanceYards=Probe.DistanceYards
+    scratch.RequestAvailableQuestLinesForCurrentMap=Probe.RequestAvailableQuestLinesForCurrentMap
+    scratch.questLineRequestMapID=scratch.currentMapID
+    scratch.availableQuestRows={};scratch.availableQuestScanned=0
+    scratch.availableQuestPositioned=0;scratch.availableQuestNearby=0
+    scratch.questMapRows={};scratch.questMapScanned=0;scratch.questMapNearby=0;scratch.questMapAccepted=0
+    local mapOK=pcall(Probe.ReadQuestMapPOIs,scratch)
+    local lineOK=pcall(Probe.ReadAvailableQuestLines,scratch)
+    local nativeRows,nativeIDs={},{}
+    local function offer(row)
+        if projectionID(row.questID,1) and finite(row.x) and finite(row.y)
+            and row.x>=0 and row.x<=1 and row.y>=0 and row.y<=1 then
+            nativeRows[#nativeRows+1]=row;nativeIDs[row.questID]=true
+        end
+    end
+    if mapOK then
+        for _,row in ipairs(scratch.questMapRows) do if row.role=="poi" then offer(row) end end
+    end
+    if lineOK then
+        for _,row in ipairs(scratch.availableQuestRows) do if row.eligible==true then offer(row) end end
+    end
+    result.densityMapStatus=mapOK and scratch.questMapStatus or "read-failed"
+    result.densityLineStatus=lineOK and scratch.availableQuestReason or "read-failed"
+    result.densityNativeRows=#nativeRows
+    result.densityAcceptedRows=mapOK and scratch.questMapAccepted or nil
+    local provider=Logres:GetModule("QuestieDBNearby")
+    local query={status="provider-unavailable",rows={},checked=0,limited=false,vetoed=0,withheld=0,failures=0}
+    if provider and provider.QueryQuestGeography then
+        local reach=result.radius*math.sqrt(2)+3*DENSITY_SIGMA+DENSITY_CELL
+        local ok,value=pcall(provider.QueryQuestGeography,provider,result.mapID,result.playerX,result.playerY,
+            result.mapWidth,result.mapHeight,reach,nativeIDs)
+        if ok then query=value else query.status="provider-query-failed" end
+    end
+    result.densityStatus=query.status
+    result.densityProviderRows=#query.rows;result.densityChecks=query.checked
+    result.densityLimited=query.limited;result.densityVetoed=query.vetoed
+    result.densityWithheld=query.withheld;result.densityFailures=query.failures
+    local model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
+        result.radius,query.rows,nativeRows)
+    result.densityCells=#model.cells
+    -- Aggregate only; no exact giver location or model is exported or rendered.
+    result.densityCenterAlpha=Density:Opacity(model,result.playerX*result.mapWidth,result.playerY*result.mapHeight)
+    if model.status=="model-partial" then result.densityStatus="model-partial" end
 end
 
 function Probe:DistanceYards(x, y)
@@ -1175,8 +1339,10 @@ function Probe:ReadQuestMapPOIs()
                 if C_QuestLog.IsOnQuest and C_QuestLog.IsQuestFlaggedCompleted then
                     local okOn, valueOn = pcall(C_QuestLog.IsOnQuest, questID)
                     local okDone, valueDone = pcall(C_QuestLog.IsQuestFlaggedCompleted, questID)
-                    onQuest = okOn and ordinaryField(self, valueOn, "boolean", "questMap.onQuest") or nil
-                    completed = okDone and ordinaryField(self, valueDone, "boolean", "questMap.completed") or nil
+                    -- Preserve ordinary false. and/or would discard the very
+                    -- negative facts needed to qualify an unaccepted offer.
+                    if okOn then onQuest = ordinaryField(self, valueOn, "boolean", "questMap.onQuest") end
+                    if okDone then completed = ordinaryField(self, valueDone, "boolean", "questMap.completed") end
                 end
                 local role = nil
                 if start == true and onQuest == false and completed == false then

@@ -553,7 +553,9 @@ function Logres:CaptureBugIncident()
         "playerX","playerY","mapWidth","mapHeight","radius","zoom","requestedZoom","rotating","facing",
         "terrainWidth","terrainHeight","shape","worldToken","instanceID","eastNorth","eastWest",
         "southNorth","southWest","playerResidual","geographyStatus","geographyRows",
-        "geographyCachedEligible","geographyUnknown"})
+        "geographyCachedEligible","geographyUnknown",
+        "minimapMapStatus","mapIdentityEvidence","densityStatus","densityNativeRows","densityAcceptedRows","densityProviderRows","densityChecks","densityLimited","densityVetoed","densityWithheld","densityFailures",
+        "densityMapStatus","densityLineStatus","densityCells","densityCenterAlpha"})
     incident.snapshot.questCompassDB = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("QuestieDBNearby"):GetDebugStatus()
     end), {"state", "map", "area", "zoneNPCs", "questNPCs", "spawns",

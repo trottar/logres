@@ -1180,6 +1180,77 @@ function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
     return unique, self.state, services
 end
 
+-- P0543: explicit bounded geographic eligibility query, separate from the
+-- compass presentation quota and cache. Reuse the same current-player rules.
+-- No-offer observations remain a conservative veto. Native positioned offers
+-- are represented by their native coordinates, not duplicated DB alternatives.
+function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs)
+    local out = {status="query-unavailable",rows={},checked=0,limited=false,vetoed=0,withheld=0,failures=0}
+    map,px,py,width,height,reach = number(map),number(px),number(py),number(width),number(height),number(reach)
+    nativeIDs = ordinary(nativeIDs,"table")
+    if not map or not px or not py or not width or not height or not reach or not nativeIDs
+        or px<0 or px>1 or py<0 or py>1 or width<=0 or height<=0 or reach<=0 then return out end
+    local snapshot = self:GetQuestGeographySnapshot(map)
+    out.status = snapshot.status
+    if snapshot.mapID ~= map then return out end
+    -- Work nearest first, but retain all indexed alternatives for qualified
+    -- NPC/quest pairs (including offscreen alternatives) in the returned model.
+    local hits, memo, pairsByNPC = {}, {}, {}
+    for _,row in ipairs(snapshot.rows) do
+        local dx,dy = (row.x-px)*width,(row.y-py)*height
+        if math.abs(dx)<=reach and math.abs(dy)<=reach then
+            hits[#hits+1] = {row=row,distance=dx*dx+dy*dy}
+        end
+    end
+    table.sort(hits,function(a,b)
+        if a.distance~=b.distance then return a.distance<b.distance end
+        if a.row.npcID~=b.row.npcID then return a.row.npcID<b.row.npcID end
+        if a.row.x~=b.row.x then return a.row.x<b.row.x end
+        return a.row.y<b.row.y
+    end)
+    for _,hit in ipairs(hits) do
+        local row=hit.row
+        if self.observedNoOfferNPCIDs and self.observedNoOfferNPCIDs[row.npcID] == true then
+            out.vetoed=out.vetoed+1
+        else
+            for _,entry in ipairs(row.questIDs) do
+                local id=validQuestID(entry.questID)
+                if id and ordinary(nativeIDs[id],"boolean")~=true then
+                    if memo[id]==nil then
+                        if out.checked>=64 then out.limited=true
+                        else
+                            out.checked=out.checked+1
+                            local ok,allowed=pcall(independentlyEligible,id)
+                            memo[id]=ok and allowed==true
+                            if not memo[id] then out.withheld=out.withheld+1 end
+                            if not ok then out.failures=out.failures+1 end
+                        end
+                    end
+                    if memo[id]==true then
+                        local qualified=pairsByNPC[row.npcID] or {}
+                        qualified[id]=true
+                        pairsByNPC[row.npcID]=qualified
+                    end
+                end
+            end
+        end
+    end
+    for _,row in ipairs(snapshot.rows) do
+        local allowed=pairsByNPC[row.npcID]
+        if allowed then
+            local ids={}
+            for _,entry in ipairs(row.questIDs) do
+                if allowed[entry.questID] then ids[#ids+1]=entry.questID end
+            end
+            if #ids>0 then
+                out.rows[#out.rows+1]={mapID=map,npcID=row.npcID,x=row.x,y=row.y,questIDs=ids}
+            end
+        end
+    end
+    if out.limited or out.failures>0 then out.status="query-partial" end
+    return out
+end
+
 function Nearby:GetDebugStatus()
     local health = self.providerHealth or {}
     return {

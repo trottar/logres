@@ -1,0 +1,5 @@
+## P0543 — Optional minimap map ID and quest density model (2026-12-01)
+
+P0542 `858a2047` Forever session279 #33704–#33719: map1436, square328, radius233.33/66.67 and 52 geographic rows PASS scoped; missing minimapMapID blocked world basis (L-074 PARTIAL). Last sample retained, not each screenshot zoom. P0543 distinguishes missing optional ID from mismatch/restriction; still requires world basis and UnitPosition corroboration. Manual fresh bounded shared eligibility, ordinary-false native offer fix, pure Gaussian cells/saturation; no renderer or focus action. L-072 Westfall terrain scoped PASS, original Trade District interior unverified. Client UNVERIFIED. See `docs/memory/evidence/P0543_MINIMAP_QUEST_DENSITY_MODEL.md`.
+
+Runtime 0.0.404-dev. Add read-only optional ID classification, fresh bounded eligibility and pure density model, shared native false-result correction, diagnostics and actual-source fixture. No terrain/presentation/interaction mutation. Full exact candidate and archive audit required. Client UNVERIFIED.
