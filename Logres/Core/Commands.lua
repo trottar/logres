@@ -3793,9 +3793,20 @@ local function handleCommand(message)
         return
     end
 
-    if command == "minimapartpreview" then
-        local ok, reason = Logres.MinimapPreview:Toggle()
-        emit("Logres minimap preview: " .. reason)
+    if command == "minimapartpreview" or command == "chartpreview" then
+        local ok, reason
+        if argument == "fixture" then
+            Logres.AdventurersChart:Hide()
+            ok, reason = Logres.MinimapPreview:Toggle()
+        else
+            ok, reason = Logres.AdventurersChart:Toggle()
+        end
+        emit("Logres chart preview: " .. reason)
+        return
+    end
+
+    if command == "chartauraprobe" then
+        Logres.AdventurersChart:ProbeHearth(emit)
         return
     end
 

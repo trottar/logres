@@ -2341,3 +2341,7 @@ P0532 `8f5aa6f` verified. Forever #30420/session259 0.0.395-dev: user reports fu
 P0533 `0986ccd` #31016 direct gate FAIL, 0 direct events; palette visual FAIL. P0534 chart design approved; real tiles/transform/XP/waypoint/density/campfire gates; P0535 owned prototype; no runtime change. Exact tree, docs-only scope, reference SHA, complete candidate static suite and archive rollback checks required. Canonical text-diff builder refuses binary PNG; use its byte-payload zip packer with unchanged guarded applier and explicit byte/hash/allowlist audit. No runtime changes.
 
 Initial candidate audit: 387/391. Four historical handoff contracts (P0477-P0480) refused condensed P0477-P0479 headings. Restored exact headings and shortened only the current navigation summary to preserve the size limit. No checker or runtime changes; rerun complete candidate audit before release.
+
+## P0535 — Independent chart prototype (2026-11-30)
+
+P0534 `a3ab0c7` verified. P0535 isolated chart prototype: real zone-map tiles, north-up yard-scaled snapshot, owned left drag, six local zooms, passive XP/rested sample, explicit aura identity probe. Native minimap unchanged; no density or waypoint writes. Client UNVERIFIED; L-067/068 OPEN. See `docs/memory/evidence/P0535_CHART_PROTOTYPE.md`. Complete static suite, exact candidate, syntax, archive/refusal and rollback audit required; runtime UNVERIFIED.

@@ -536,3 +536,34 @@ function XP:RunDevXPCheck(emit)
         .. ")"
     )
 end
+
+-- P0535: passive chart sample, independent of pulse baseline and lifetime.
+function XP:ReadChartSample()
+    local out={reason="xp-unavailable",restReason="rest-unavailable"}
+    local function read(fn,...)
+        if type(fn)~="function" or type(issecretvalue)~="function" then return nil,"api-unavailable" end
+        local ok,v=pcall(fn,...)
+        if not ok then return nil,"call-failed" end
+        local guard,secret=pcall(issecretvalue,v)
+        if not guard or secret~=false then return nil,"restricted" end
+        if v==nil then return nil,"nil-unverified" end
+        return v,"ordinary"
+    end
+    local function valid(v,lo,hi)
+        return type(v)=="number" and v==v and v>=lo and v<=hi
+    end
+    local level=read(UnitLevel,"player")
+    if valid(level,1,1000) and level==math.floor(level) then out.level=level end
+    if read(IsPlayerAtEffectiveMaxLevel)==true then out.reason="level-cap";return out end
+    local earned,earnedReason=read(UnitXP,"player")
+    local total,totalReason=read(UnitXPMax,"player")
+    if earnedReason~="ordinary" then out.reason="xp-"..earnedReason;return out end
+    if totalReason~="ordinary" then out.reason="xp-max-"..totalReason;return out end
+    if not valid(total,1,1000000000) or not valid(earned,0,total) then out.reason="xp-invalid-range";return out end
+    out.earned=earned/total;out.reason="ordinary"
+    local rested,restReason=read(GetXPExhaustion)
+    if valid(rested,0,1000000000) then out.reserve=rested/total;out.restReason="ordinary"
+    else out.restReason=restReason=="ordinary" and "rest-invalid-range" or restReason end
+    -- Nil or restricted reserve is not evidence of zero rested XP.
+    return out
+end

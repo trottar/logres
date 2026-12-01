@@ -454,4 +454,331 @@ function Preview:Probe(emit)
     emit("Logres minimap terrain/tint, input, movement, blip positions and restoration: NOT PROVEN")
 end
 
+-- P0535: isolated, explicitly opened geographic snapshot. This controller
+-- shares the loaded preview file, not the native shell, state or input lease.
+-- North-up; no marker placement, pin suppression or fictional terrain.
+do
+    local Chart = { zoom = 3, generation = 0, pool = {}, moving = false }
+    Logres.AdventurersChart = Chart
+    local SIDE, HALF, MAX_TILES = 328, 164, 256
+    local RADII = {1600, 800, 400, 200, 100, 50}
+    local function num(v, lo, hi, integer)
+        return ordinary(v) and type(v)=="number" and v==v and v>=lo and v<=hi
+            and (not integer or v==math.floor(v))
+    end
+    local function checked(fn, ...)
+        if type(fn)~="function" then return nil end
+        local ok,a,b=pcall(fn,...)
+        if not ok or not ordinary(a) or not ordinary(b) then return nil end
+        return a,b
+    end
+    local function permitted()
+        local ok,combat=pcall(InCombatLockdown)
+        local preference=checked(Logres.GetPreference,Logres,"immersionEnabled")
+        return ok and ordinary(combat) and (combat==false or combat==nil) and preference==true and not Logres.MinimapLiveActive
+    end
+    -- Shared forward/inverse, down-positive in the owned square canvas.
+    -- A generation is usable only while this exact sample remains current.
+    function Chart:Project(u,v,generation)
+        local m=self.model
+        if not m or not num(generation,0,1000000000,true) or generation~=m.generation or not num(u,0,1) or not num(v,0,1) then return end
+        local x,y=HALF+(u-m.px)*m.sx, HALF+(v-m.py)*m.sy
+        if not num(x,0,SIDE) or not num(y,0,SIDE) then return end
+        return x,y
+    end
+    function Chart:Unproject(x,y,generation)
+        local m=self.model
+        if not m or not num(generation,0,1000000000,true) or generation~=m.generation or not num(x,0,SIDE) or not num(y,0,SIDE) then return end
+        local u,v=m.px+(x-HALF)/m.sx,m.py+(y-HALF)/m.sy
+        if not num(u,0,1) or not num(v,0,1) then return end
+        return u,v
+    end
+    function Chart:ReadMap()
+        if not C_Map then return nil,"map-api-unavailable" end
+        local mapID=checked(C_Map.GetBestMapForUnit,"player")
+        if not num(mapID,1,1000000,true) then return nil,"map-id-unavailable" end
+        local artID=checked(C_Map.GetMapArtID,mapID)
+        if not num(artID,1,1000000000,true) then return nil,"art-id-unavailable" end
+        local w,h=checked(C_Map.GetMapWorldSize,mapID)
+        if not num(w,1,1000000) or not num(h,1,1000000) then return nil,"map-size-unavailable" end
+        local pos=checked(C_Map.GetPlayerMapPosition,mapID,"player")
+        if pos==nil or not ordinary(pos) then return nil,"position-unavailable" end
+        local px,py=checked(function() return pos:GetXY() end)
+        if not num(px,0,1) or not num(py,0,1) then return nil,"position-unavailable" end
+        local layers=checked(C_Map.GetMapArtLayers,mapID)
+        if type(layers)~="table" or #layers<1 or #layers>16 then return nil,"layers-unavailable" end
+        -- Highest supported pixel density, not necessarily last layer.
+        -- Reject incomplete or unordinary arrays before any texture write.
+        local best
+        for i=1,#layers do
+            local l=layers[i]
+            if ordinary(l) and type(l)=="table" then
+                local lw,lh,tw,th=l.layerWidth,l.layerHeight,l.tileWidth,l.tileHeight
+                if num(lw,1,32768,true) and num(lh,1,32768,true) and num(tw,1,4096,true) and num(th,1,4096,true) then
+                    local cols,rows=math.ceil(lw/tw),math.ceil(lh/th)
+                    if cols*rows<=MAX_TILES and (not best or lw*lh>best.lw*best.lh) then
+                        local ids=checked(C_Map.GetMapArtLayerTextures,mapID,i)
+                        if type(ids)=="table" and #ids==cols*rows then
+                            local copy,valid={},true
+                            for j=1,cols*rows do
+                                local id=ids[j]
+                                if not num(id,1,1000000000,true) then valid=false; break end
+                                copy[j]=id
+                            end
+                            if valid then best={layer=i,lw=lw,lh=lh,tw=tw,th=th,cols=cols,rows=rows,ids=copy} end
+                        end
+                    end
+                end
+            end
+        end
+        if not best then return nil,"complete-tile-layer-unavailable" end
+        if checked(C_Map.GetBestMapForUnit,"player")~=mapID or checked(C_Map.GetMapArtID,mapID)~=artID then
+            return nil,"map-changed-during-sample"
+        end
+        local name="Map "..mapID
+        local info=checked(C_Map.GetMapInfo,mapID)
+        if type(info)=="table" and ordinary(info.name) and type(info.name)=="string" and #info.name>0 and #info.name<=128 then name=info.name end
+        local radius=RADII[self.zoom]
+        best.mapID,best.artID,best.name,best.px,best.py,best.w,best.h,best.radius=mapID,artID,name,px,py,w,h,radius
+        best.sx,best.sy=HALF*w/radius,HALF*h/radius
+        return best,"tile-snapshot"
+    end
+    function Chart:ClearMap(reason)
+        self.generation=self.generation+1
+        self.model=nil
+        self.reason=reason
+        self.visibleTiles=0
+        for _,texture in ipairs(self.pool) do texture:Hide() end
+        if self.player then self.player:Hide() end
+        if self.note then self.note:SetText(reason) end
+        if self.title then self.title:SetText("Chart snapshot") end
+    end
+    function Chart:RenderMap(m)
+        -- Blizzard MapCanvasDetailLayer uses row-major texture indices:
+        -- (row-1)*columns+column. Edge tiles retain their full native UV basis.
+        -- Clip each tile analytically to both map extents and viewport.
+        local count=0
+        local minU,maxU=m.px-HALF/m.sx,m.px+HALF/m.sx
+        local minV,maxV=m.py-HALF/m.sy,m.py+HALF/m.sy
+        for row=1,m.rows do
+            for col=1,m.cols do
+                local u0,v0=(col-1)*m.tw/m.lw,(row-1)*m.th/m.lh
+                local du,dv=m.tw/m.lw,m.th/m.lh
+                local a,b=math.max(u0,minU,0),math.min(u0+du,maxU,1)
+                local c,d=math.max(v0,minV,0),math.min(v0+dv,maxV,1)
+                if b>a and d>c then
+                    count=count+1
+                    local tile=self.pool[count]
+                    if not tile then tile=self.viewport:CreateTexture(nil,"BACKGROUND");self.pool[count]=tile end
+                    tile:ClearAllPoints()
+                    tile:SetPoint("TOPLEFT",self.viewport,"TOPLEFT",HALF+(a-m.px)*m.sx,-(HALF+(c-m.py)*m.sy))
+                    tile:SetSize((b-a)*m.sx,(d-c)*m.sy)
+                    local assigned=tile:SetTexture(m.ids[(row-1)*m.cols+col],nil,nil,"TRILINEAR")
+                    if not ordinary(assigned) or assigned==false then return false end
+                    local function uv(value) return math.max(0,math.min(1,value)) end
+                    tile:SetTexCoord(uv((a-u0)/du),uv((b-u0)/du),uv((c-v0)/dv),uv((d-v0)/dv))
+                    tile:SetVertexColor(0.94,0.86,0.69,1)
+                    tile:Show()
+                end
+            end
+        end
+        self.visibleTiles=count
+        if count==0 then return false end
+        self.player:Show()
+        return true
+    end
+    function Chart:RefreshXP()
+        local xp=Logres:GetModule("QuestXP"):ReadChartSample()
+        self.xp=xp
+        if not self.level then return end
+        self.level:SetText(xp.level and tostring(xp.level) or "?")
+        if xp.earned then
+            self.xpNote:SetText(string.format("XP %.1f%%",xp.earned*100))
+        else self.xpNote:SetText("XP unavailable") end
+        if xp.reserve then
+            self.restNote:SetText(string.format("Rest %.1f%%",xp.reserve*100))
+        else self.restNote:SetText("Rest unknown") end
+        for i,tick in ipairs(self.xpTicks) do
+            local at=(i-0.5)/#self.xpTicks
+            if xp.earned and at<=xp.earned then tick:SetVertexColor(0.92,0.69,0.27,1)
+            elseif xp.earned and xp.reserve and at<=math.min(1,xp.earned+xp.reserve) then tick:SetVertexColor(0.40,0.65,0.76,1)
+            else tick:SetVertexColor(0.35,0.24,0.13,0.8) end
+        end
+    end
+    function Chart:Refresh()
+        self:ClearMap("Sampling map art")
+        if not permitted() then self:Hide();return false,"chart-unavailable" end
+        self:RefreshXP()
+        self.zoomNote:SetText(self.zoom.."/"..#RADII)
+        self.minus:SetEnabled(self.zoom>1);self.plus:SetEnabled(self.zoom<#RADII)
+        if self.moving then self:ClearMap("Moving - refresh when stopped");return false,self.reason end
+        local ok,m,reason=pcall(self.ReadMap,self)
+        if not ok or not m then self:ClearMap(ok and reason or "map-read-failed");return false,self.reason end
+        m.generation=self.generation
+        local rendered,success=pcall(self.RenderMap,self,m)
+        if not rendered or not success then self:ClearMap("tile-render-failed");return false,self.reason end
+        self.model=m;self.reason="tile-snapshot"
+        self.title:SetText(m.name)
+        self.note:SetText(string.format("Snapshot | %d yd half-width | %d tiles",m.radius,self.visibleTiles))
+        return true,self.reason
+    end
+    function Chart:Zoom(delta)
+        if not self.root or not self.root:IsShown() or not num(delta,-100,100) or delta==0 then return end
+        self.zoom=math.max(1,math.min(#RADII,self.zoom+(delta>0 and 1 or -1)))
+        self:Refresh()
+    end
+    function Chart:StopDrag()
+        if self.dragging then
+            self.root:StopMovingOrSizing()
+            self.dragging=false
+            self.dragStops=(self.dragStops or 0)+1
+        end
+    end
+    function Chart:Hide()
+        if self.root and self.root:IsShown() then self.root:Hide() end
+    end
+    function Chart:OnHidden()
+        self:StopDrag()
+        self:ClearMap("closed")
+        self.xp=nil
+        self.root:UnregisterAllEvents()
+        if self.unsubscribe then self.unsubscribe();self.unsubscribe=nil end
+    end
+    function Chart:Build()
+        if self.root then return true end
+        if self.buildFailed then return false end
+        local root=CreateFrame("Frame",nil,UIParent)
+        root:Hide()
+        root:SetSize(360,458)
+        root:SetPoint("CENTER",UIParent,"CENTER",-210,60)
+        root:SetFrameStrata("DIALOG")
+        root:SetAlpha(0.75)
+        root:SetMovable(true);root:SetClampedToScreen(true)
+        local theme=Logres.Theme.activeQuest
+        local surface=Logres.PanelSurface.Paint(root,{background={mode="nine-slice",corner=20,referenceWidth=512,referenceHeight=256,texture=theme.assets.panel,layer="BACKGROUND",sublevel=0},divider={texture=theme.assets.dividerPlain,layer="ARTWORK",sublevel=0,horizontalInset=32,height=2,x=0,y=-40}},360,458)
+        if not surface then self.buildFailed=true;return false end
+        self.root=root
+        self.title=addLabel(root,"Chart prototype",theme.titleFont,"TOPLEFT",20,-13)
+        self.title:SetWidth(215);self.title:SetJustifyH("LEFT");self.title:SetWordWrap(false)
+        self.note=addLabel(root,"",theme.ambientFont,"BOTTOMLEFT",16,75)
+        local view=CreateFrame("Frame",nil,root)
+        view:SetSize(SIDE,SIDE);view:SetPoint("TOP",root,"TOP",0,-43)
+        self.viewport=view
+        local backing=view:CreateTexture(nil,"BACKGROUND",nil,-8)
+        backing:SetAllPoints(view);backing:SetTexture("Interface\\Buttons\\WHITE8X8");backing:SetVertexColor(0.27,0.18,0.10,1)
+        self.player=view:CreateTexture(nil,"OVERLAY")
+        self.player:SetTexture(Logres.Theme.mediaRoot.."Compass\\compass_center.tga")
+        self.player:SetSize(18,18);self.player:SetPoint("CENTER",view,"CENTER",0,0);self.player:Hide()
+        local function drag(frame)
+            frame:EnableMouse(true);frame:RegisterForDrag("LeftButton")
+            frame:SetScript("OnDragStart",function()
+                if permitted() and not self.dragging then
+                    root:StartMoving();self.dragging=true;self.dragStarts=(self.dragStarts or 0)+1
+                end
+            end)
+            frame:SetScript("OnDragStop",function() self:StopDrag() end)
+            frame:SetScript("OnMouseUp",function(_,button) if button=="LeftButton" then self:StopDrag() end end)
+        end
+        drag(root);drag(view)
+        view:EnableMouseWheel(true);view:SetScript("OnMouseWheel",function(_,d) self:Zoom(d) end)
+        self.close=addControl(root,"X",26,"TOPRIGHT",root,"TOPRIGHT",-12,-8,function() self:Hide() end)
+        self.minus=addControl(root,"-",25,"BOTTOM",root,"BOTTOM",-23,36,function() self:Zoom(-1) end)
+        self.plus=addControl(root,"+",25,"BOTTOM",root,"BOTTOM",73,36,function() self:Zoom(1) end)
+        self.zoomNote=addLabel(root,"3/6",theme.ambientFont,"BOTTOM",25,41)
+        self.refresh=addControl(root,"Refresh",64,"BOTTOM",root,"BOTTOM",25,10,function() self:Refresh() end)
+        self.native=addControl(root,"Native",62,"TOPRIGHT",root,"TOPRIGHT",-42,-8,function() self:Hide();if type(Logres_ToggleMinimap)=="function" then Logres_ToggleMinimap() end end)
+        self.level=addLabel(root,"?",theme.titleFont,"BOTTOMLEFT",36,36)
+        self.xpNote=addLabel(root,"XP unavailable",theme.ambientFont,"BOTTOMLEFT",72,45)
+        self.restNote=addLabel(root,"Rest unknown",theme.ambientFont,"BOTTOMLEFT",72,32)
+        self.xpTicks={}
+        for i=1,24 do
+            local angle=(i-1)*2*math.pi/24
+            local t=root:CreateTexture(nil,"ARTWORK")
+            t:SetTexture("Interface\\Buttons\\WHITE8X8");t:SetSize(3,5)
+            t:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",42+20*math.sin(angle),43+20*math.cos(angle))
+            t:SetRotation(-angle);self.xpTicks[i]=t
+        end
+        addLabel(root,"Hearth unknown",theme.ambientFont,"BOTTOMRIGHT",-14,13)
+        root:SetScript("OnHide",function() self:OnHidden() end)
+        root:SetScript("OnEvent",function(_,event,unit)
+            if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" then self:Hide()
+            elseif event=="PLAYER_STARTED_MOVING" then self.moving=true;self:ClearMap("Moving - refresh when stopped")
+            elseif event=="PLAYER_STOPPED_MOVING" then self.moving=false;self:Refresh()
+            elseif event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" or event=="NEW_WMO_CHUNK" or event=="PLAYER_MOUNT_DISPLAY_CHANGED" or event=="PLAYER_CONTROL_LOST" or event=="PLAYER_CONTROL_GAINED" then
+                self:ClearMap("Map changed - refresh")
+            elseif event=="PLAYER_XP_UPDATE" or event=="PLAYER_LEVEL_UP" or event=="UPDATE_EXHAUSTION" then
+                if permitted() then self:RefreshXP() else self:Hide() end
+            elseif event=="ADDON_RESTRICTION_STATE_CHANGED" then
+                self:ClearMap("Restriction changed - refresh");if permitted() then self:RefreshXP() else self:Hide() end
+            end
+        end)
+        return true
+    end
+    function Chart:Toggle()
+        if self.root and self.root:IsShown() then self:Hide();return true,"closed" end
+        if not permitted() then return false,"chart-unavailable" end
+        local ok,built=pcall(self.Build,self)
+        if not ok or not built then self.buildFailed=true;self:Hide();return false,"chart-shell-unavailable" end
+        Preview:Hide()
+        self.eventCount=0
+        for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","ZONE_CHANGED","ZONE_CHANGED_INDOORS","ZONE_CHANGED_NEW_AREA","NEW_WMO_CHUNK","PLAYER_MOUNT_DISPLAY_CHANGED","PLAYER_CONTROL_LOST","PLAYER_CONTROL_GAINED","PLAYER_XP_UPDATE","PLAYER_LEVEL_UP","UPDATE_EXHAUSTION","ADDON_RESTRICTION_STATE_CHANGED"}) do
+            local ok,result=pcall(self.root.RegisterEvent,self.root,event)
+            local registered=ok and ordinary(result) and result~=false
+            if registered then self.eventCount=self.eventCount+1 end
+            if not registered and (event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD") then
+                self.root:UnregisterAllEvents();return false,"chart-lifecycle-unavailable"
+            end
+        end
+        self.unsubscribe=Logres:SubscribePreferences(function(p) if not p.immersionEnabled then self:Hide() end end)
+        self.moving=false;self.root:Show();self:Refresh()
+        return self.root:IsShown(),self.reason
+    end
+    -- Explicit evidence only. Never infer absence or guess the campfire ID.
+    -- Captures bounded ordinary helpful-aura identities for positive identification.
+    function Chart:ProbeHearth(emit)
+        self.auraEvidence={};self.auraTiming={};self.auraReason="identity-unverified"
+        local now=checked(GetTime)
+        self.auraSampleTime=num(now,0,1000000000) and now or nil
+        if not C_Secrets or not C_UnitAuras then self.auraReason="aura-api-unavailable";emit(self.auraReason);return end
+        for i=1,40 do
+            local secret=checked(C_Secrets.ShouldUnitAuraIndexBeSecret,"player",i,"HELPFUL")
+            if secret~=false then self.auraReason="partial-restricted";break end
+            local ok,aura=pcall(C_UnitAuras.GetAuraDataByIndex,"player",i,"HELPFUL")
+            if not ok or not ordinary(aura) then self.auraReason="partial-unavailable";break end
+            if aura==nil then break end
+            if type(aura)~="table" then self.auraReason="partial-invalid";break end
+            local id,name=aura.spellId,aura.name
+            if num(id,1,1000000000,true) and ordinary(name) and type(name)=="string" and #name<=55 and name:match("^[%w _%-]+$") then
+                local line=id.." "..name
+                if #line<=72 then
+                    local index=#self.auraEvidence+1
+                    self.auraEvidence[index]=line
+                    local duration,expires=aura.duration,aura.expirationTime
+                    self.auraTiming[index]={duration=num(duration,0,1000000000) and duration or nil,
+                        expires=num(expires,0,1000000000) and expires or nil}
+                    emit(line)
+                end
+            else self.auraReason="partial-identity" end
+            if i==40 then self.auraReason="bounded-scan" end
+        end
+        emit("Logres chart hearth: "..self.auraReason.." (no buff identity assumed)")
+    end
+    function Chart:GetDebugStatus()
+        local m,x=self.model,self.xp
+        local d={shown=self.root~=nil and self.root:IsShown(),reason=self.reason or "not-attempted",generation=self.generation,
+            zoom=self.zoom,visibleTiles=self.visibleTiles or 0,poolSize=#self.pool,eventCount=self.eventCount or 0,
+            dragStarts=self.dragStarts or 0,dragStops=self.dragStops or 0,hearthReason=self.auraReason or "not-probed",
+            mapID=m and m.mapID,artID=m and m.artID,layer=m and m.layer,layerWidth=m and m.lw,layerHeight=m and m.lh,
+            tileWidth=m and m.tw,tileHeight=m and m.th,mapWidth=m and m.w,mapHeight=m and m.h,playerX=m and m.px,playerY=m and m.py,radius=m and m.radius,
+            xpReason=x and x.reason,restReason=x and x.restReason,earned=x and x.earned,reserve=x and x.reserve,level=x and x.level}
+        d.hearthSampleTime=self.auraSampleTime
+        for i,line in ipairs(self.auraEvidence or {}) do
+            d["hearthAura"..i]=line
+            local timing=self.auraTiming[i]
+            if timing then d["hearthDuration"..i]=timing.duration;d["hearthExpires"..i]=timing.expires end
+        end
+        return d
+    end
+end
+
 return Preview

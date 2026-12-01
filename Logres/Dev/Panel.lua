@@ -371,6 +371,17 @@ function Logres:CaptureBugIncident()
         "liveMinimapClusterWidth", "liveMinimapClusterHeight", "liveMinimapTerrainWidth", "liveMinimapTerrainHeight",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
         "refoldFailures", "lastRefoldEvent"})
+    local chartFields={"shown","reason","generation","zoom","visibleTiles","poolSize","eventCount","dragStarts","dragStops","hearthReason",
+        "mapID","artID","layer","layerWidth","layerHeight","tileWidth","tileHeight","mapWidth","mapHeight","playerX","playerY","radius",
+        "xpReason","restReason","earned","reserve","level","hearthSampleTime"}
+    for i=1,40 do
+        chartFields[#chartFields+1]="hearthAura"..i
+        chartFields[#chartFields+1]="hearthDuration"..i
+        chartFields[#chartFields+1]="hearthExpires"..i
+    end
+    incident.snapshot.adventurersChart=pickTraceStatus(ownedTraceStatus(function()
+        return self.AdventurersChart:GetDebugStatus()
+    end),chartFields)
     -- Explicit Report Bug only; ordinary named button evidence, not policy.
     local auditOK,auditReason,auditCount,auditUnnamed,auditNames = pcall(function()
         return self:GetModule("NativeAccess"):CaptureLiveMapButtonAudit()

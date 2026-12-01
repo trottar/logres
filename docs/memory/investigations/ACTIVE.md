@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0535 — Independent chart prototype (2026-11-30)
+
+P0534 `a3ab0c7` verified. P0535 isolated chart prototype: real zone-map tiles, north-up yard-scaled snapshot, owned left drag, six local zooms, passive XP/rested sample, explicit aura identity probe. Native minimap unchanged; no density or waypoint writes. Client UNVERIFIED; L-067/068 OPEN. See `docs/memory/evidence/P0535_CHART_PROTOTYPE.md`.
+
 ## P0534 — Adventurer's Chart design (2026-11-30)
 
 P0533 `0986ccd` #31016 direct gate FAIL, 0 direct events; palette visual FAIL. P0534 chart design approved; real tiles/transform/XP/waypoint/density/campfire gates; P0535 owned prototype; no runtime change. See `docs/memory/evidence/P0534_ADVENTURERS_CHART.md`.

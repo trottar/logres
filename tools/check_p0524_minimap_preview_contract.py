@@ -13,7 +13,8 @@ acts=re.findall(r'Logres:RegisterDevPanelAction\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*
 new=[('minimapArtPreview','Minimap Art Preview','minimapartpreview','P'),('minimapCapability','Minimap Capability','minimapcapability','E')]
 assert all(acts.count(x)==1 for x in new) and len(acts)==124
 assert digest([a for a in acts if a not in new])=='69ae429af81ae87172bcb6d9d80fab53179bb2c477147f60d19dcc2567f3e578'
-s=read('Logres/Navigation/MinimapPreview.lua')
+# P0535 adds a distinct chart controller after the historical preview source.
+s=read('Logres/Navigation/MinimapPreview.lua').split('-- P0535: isolated',1)[0]
 for token in ('root:SetAlpha(0.75)','Logres.PanelSurface.Paint','theme.assets.panel','model.kind ~= "fixture"','Illustrative terrain - not live navigation','viewport:EnableMouseWheel(true)','root:SetClampedToScreen(true)','root:SetScript("OnHide"','function Preview:Probe(emit)','pcall(issecretvalue, value)','if not ordinary(value) then'):
     assert token in s,token
 for forbidden in ('Minimap:Set','Minimap:Hide','Minimap:Show','MinimapCluster','GetChildren(', 'GetRegions(', 'SetCVar(', 'GetPoint(', 'OnUpdate', 'C_Timer', 'RegisterEvent(', 'SetBinding(', 'SetParent('):
