@@ -362,6 +362,8 @@ function Logres:CaptureBugIncident()
         "liveMinimapTrimLease", "liveMinimapTrimReason",
         "liveMinimapMaskReason", "liveMinimapMaskObserved", "liveMinimapMaskObserver", "liveMinimapMaskLease",
         "liveMinimapStockMaskPolicy", "liveMinimapStockPolicyReason", "liveMinimapFooterReason", "liveMinimapFooterCount", "liveMinimapModifierEvent", "liveMinimapMoveMode",
+        "liveMinimapZoomParkCount", "liveMinimapLocationOwned", "liveMinimapShapePublished",
+        "liveMinimapMoveDown", "liveMinimapMoveUp", "liveMinimapMoveStarts", "liveMinimapMoveStops", "liveMinimapMoveSaves", "liveMinimapMoveFailures",
         "liveMinimapLauncherReason", "liveMinimapLauncherCount", "liveMinimapZoneFontReason",
         "liveMinimapIndependentReason", "liveMinimapIndependentLease",
         "liveMinimapFitScale", "liveMinimapViewWidth", "liveMinimapViewHeight",

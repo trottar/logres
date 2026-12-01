@@ -31,7 +31,15 @@ for token in ('result.castGateArmed == result.castGateExpected',
               'result.castGateEscapes == 0', 'castGate=%s/%s',
               'gateEscapes=%s'):
     if token not in a: errors.append('missing truthful diagnostic: '+token)
-for bad in ('SetParent(', 'SetAlpha(0)', 'SetCVar(', 'RegisterStateDriver(',
+# P0532 permits only the exact captured minimap button parking writer.
+# Keep every other reparent operation prohibited, including cast gate code.
+begin='local function writeMapParkParent('
+end='local function captureMapZoomParking('
+if (s.count(begin)!=1 or s.count(end)!=1 or s.index(begin)>=s.index(end)
+        or s.count('SetParent(')!=1
+        or 'token.button:SetParent(to)' not in s.split(begin,1)[1].split(end,1)[0]):
+    errors.append('forbidden parent mutation outside captured minimap button parking')
+for bad in ('SetAlpha(0)', 'SetCVar(', 'RegisterStateDriver(',
             'C_Timer.', 'OnUpdate', 'GetAttribute("state-visibility")',
             'if item.castShowToken', 'if frame.showCastbar',
             'tostring(item.castShowToken)', 'type(item.castShowToken)'):

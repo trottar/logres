@@ -30,7 +30,10 @@ for token in (
     if token not in s: errors.append(f'missing hook safeguard: {token}')
 for token in ('result.pendingRefolds == 0','nativeShows=%s/%s combatDeferred=%s pending=%s'):
     if token not in a: errors.append(f'missing truthful diagnostics: {token}')
-for forbidden in ('SetParent(', 'hooksecurefunc(', 'SetAlpha(0)', 'C_Timer.', 'OnUpdate', 'RegisterStateDriver('):
+# P0532 exact captured-button parking exception; no other parent mutation.
+if s.count('SetParent(')!=1 or 'token.button:SetParent(to)' not in s.split('local function writeMapParkParent(',1)[1].split('local function captureMapZoomParking(',1)[0]:
+    errors.append('forbidden parent mutation outside captured-button parking')
+for forbidden in ('hooksecurefunc(', 'SetAlpha(0)', 'C_Timer.', 'OnUpdate', 'RegisterStateDriver('):
     if forbidden in s: errors.append(f'forbidden native mitigation: {forbidden}')
 print('P0174 R2 native source re-show contract')
 for e in errors: print('ERROR:',e)

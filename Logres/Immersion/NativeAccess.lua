@@ -119,6 +119,10 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
         self.liveMapZoomEvent = pcall(self.events.RegisterEvent, self.events, "MINIMAP_UPDATE_ZOOM")
         self.liveMapTrimEvent = pcall(self.events.RegisterEvent, self.events, "CVAR_UPDATE")
         self.liveMapModifierEvent = pcall(self.events.RegisterEvent, self.events, "MODIFIER_STATE_CHANGED")
+        self.liveMapZoneEvents=true
+        for _,event in ipairs({"ZONE_CHANGED","ZONE_CHANGED_INDOORS","ZONE_CHANGED_NEW_AREA"}) do
+            if not pcall(self.events.RegisterEvent,self.events,event) then self.liveMapZoneEvents=false end
+        end
         self.events:RegisterEvent("ADDON_LOADED")
         for event in pairs(OBJECTIVE_REFRESH_EVENTS) do
             self.events:RegisterEvent(event)
@@ -989,6 +993,127 @@ function NativeAccess:CaptureLiveMapButtonAudit()
     return skipped>0 and "partial" or "captured",#names,unnamed,names
 end
 
+-- P0532: exact native Button identities only. Parking in a hidden parent
+-- prevents native mouseover Show calls from recreating the duplicate hit areas.
+-- Preserve anchors, scripts and button enabled state (native wheel calls Click).
+local function captureMapPark(button,parent)
+    local ok,t=pcall(function()
+        if not mapLeaseParentSafe(button,parent) then return nil end
+        local kind,shown,strata,level=button:GetObjectType(),button:IsShown(),button:GetFrameStrata(),button:GetFrameLevel()
+        local points,scale=captureMapPoints(button,parent),button:GetScale()
+        if not mapOrdinary(kind) or kind~="Button" or not mapOrdinary(shown) or type(shown)~="boolean"
+            or not mapOrdinary(strata) or type(strata)~="string" or not MAP_STRATA[strata] or not mapNumber(level,0,10000,true)
+            or not points or not mapNumber(scale,0.05,10) or type(button.SetParent)~="function" then return nil end
+        return {button=button,parent=parent,shown=shown,strata=strata,level=level,points=points,scale=scale}
+    end)
+    return ok and t or nil
+end
+
+-- Single authorized parent mutation, on a previously captured exact button.
+-- Restoration refuses a foreign owner rather than overwriting another addon.
+local function writeMapParkParent(token,from,to)
+    if not mapUnlocked() or not mapLeaseParentSafe(token.button,from) or not mapFrameSafe(to) then error("park-owner-unavailable") end
+    token.button:SetParent(to)
+end
+
+local function captureMapZoomParking(lease,shell)
+    if not lease.independentLayout or not shell.nativeParking or not shell.minus or not shell.plus then return nil end
+    local ok,a,b=pcall(function()
+        return captureMapPark(lease.map.ZoomIn,lease.map),captureMapPark(lease.map.ZoomOut,lease.map)
+    end)
+    if ok and a and b and a.button~=b.button then return {a,b} end
+end
+
+local function mapLocationModel()
+    local ok,model=pcall(function()
+        if type(GetMinimapZoneText)~="function" or type(ToggleWorldMap)~="function" or not C_PvP or type(C_PvP.GetZonePVPInfo)~="function" then return nil end
+        local name=GetMinimapZoneText()
+        local pvp,_,faction=C_PvP.GetZonePVPInfo()
+        if not mapOrdinary(name) or type(name)~="string" or #name==0 or #name>256
+            or not mapOrdinary(pvp) or (pvp~=nil and type(pvp)~="string")
+            or not mapOrdinary(faction) or (faction~=nil and type(faction)~="string") then return nil end
+        -- Gold/ivory for ordinary names; territory distinctions remain meaningful.
+        local colors={friendly={0.55,0.88,0.55},hostile={1,0.42,0.35},contested={0.94,0.84,0.62},
+            sanctuary={0.55,0.78,1},arena={1,0.42,0.35},combat={1,0.42,0.35}}
+        local c=colors[pvp] or {0.94,0.84,0.62}
+        local zone,subzone
+        if type(GetZoneText)=="function" then zone=GetZoneText() end
+        if type(GetSubZoneText)=="function" then subzone=GetSubZoneText() end
+        if not mapOrdinary(zone) or (zone~=nil and type(zone)~="string") then zone=nil end
+        if not mapOrdinary(subzone) or (subzone~=nil and type(subzone)~="string") then subzone=nil end
+        return {name=name,zone=zone,subzone=subzone,pvp=pvp,faction=faction,r=c[1],g=c[2],b=c[3]}
+    end)
+    return ok and model or nil
+end
+
+local function captureMapLocationParking(lease,shell,zoneEvents)
+    if not zoneEvents or not lease.independentLayout or not shell.locationHeader or not shell.nativeParking then return nil end
+    local model=mapLocationModel()
+    local token=captureMapPark(lease.independentLayout.button,lease.frame)
+    if model and token and token.shown then return token,model end
+end
+
+local function parkMapControl(token,park)
+    token.touched=true
+    writeMapParkParent(token,token.parent,park)
+end
+
+local function restoreMapControl(token,park)
+    if not token.touched then return end
+    -- A failed SetParent can leave either the original or the parked owner.
+    if mapLeaseParentSafe(token.button,park) then writeMapParkParent(token,park,token.parent)
+    elseif not mapLeaseParentSafe(token.button,token.parent) then error("park-foreign-owner") end
+end
+local function finishMapControl(token)
+    if not token.touched then return end
+    if not mapLeaseParentSafe(token.button,token.parent) then error("park-restore-owner-unavailable") end
+    token.button:SetScale(token.scale)
+    restoreMapPoints(token.button,token.points,token.points[1])
+    token.button:SetFrameStrata(token.strata)
+    token.button:SetFrameLevel(token.level)
+    if token.shown then token.button:Show() else token.button:Hide() end
+    token.touched=false
+end
+
+-- Standard de-facto addon geometry interface. Do not change Questie/HBD
+-- pins, saved variables, scripts, or force refresh by resetting its map.
+local function captureMapShapeProvider(lease)
+    if not lease.mask or lease.mask.external then return nil end
+    local prior=_G.GetMinimapShape
+    if not mapOrdinary(prior) or (prior~=nil and type(prior)~="function") then return nil end
+    return {prior=prior}
+end
+local function publishMapShape(lease)
+    local t=lease.shapeProvider
+    if not t or not lease.mask.touched or lease.mask.external or not mapOrdinary(_G.GetMinimapShape) or _G.GetMinimapShape~=t.prior then return end
+    t.provider=function(...)
+        if t.active and not lease.mask.external then return "SQUARE" end
+        if t.prior then return t.prior(...) end
+        return "ROUND"
+    end
+    t.active=true
+    _G.GetMinimapShape=t.provider
+end
+local function releaseMapShape(lease)
+    local t=lease.shapeProvider
+    if not t then return end
+    t.active=false
+    if t.provider and mapOrdinary(_G.GetMinimapShape) and _G.GetMinimapShape==t.provider then _G.GetMinimapShape=t.prior end
+end
+
+function NativeAccess:RefreshLiveMapLocation()
+    local lease=self.liveMapLease
+    if not lease or not lease.locationPark then return end
+    local model=mapLocationModel()
+    if model then
+        lease.locationModel=model
+        self.liveMapShell:RenderLocation(model)
+    else
+        -- Never leave an unavailable owned label as the only location UI.
+        self:RequestLiveMinimap(false,"location-data-unavailable")
+    end
+end
+
 function NativeAccess:BuildLiveMinimap()
     if self.liveMapShell then return self.liveMapShell end
     local shell = Logres.MinimapPreview:NewLiveShell()
@@ -1001,9 +1126,27 @@ function NativeAccess:BuildLiveMinimap()
     shell.StopDrag = function(s)
         local moving = s.dragging
         Logres.MinimapPreview.StopDrag(s)
-        if moving then owner:SaveLiveMinimapPosition() end
+        if moving and owner:SaveLiveMinimapPosition() then s.moveSaves=(s.moveSaves or 0)+1 end
     end
     shell.root:SetFrameStrata("MEDIUM")
+    shell:ConfigureLiveInputLayers()
+    shell.OpenWorldMap=function()
+        local lease=owner.liveMapLease
+        if lease and lease.locationPark and owner.liveMapRequested and mapUnlocked() and type(ToggleWorldMap)=="function" then ToggleWorldMap() end
+    end
+    shell.ShowLocationTooltip=function(_,header)
+        local lease=owner.liveMapLease
+        local m=lease and lease.locationModel
+        if not m or not GameTooltip then return end
+        GameTooltip:SetOwner(header,"ANCHOR_BOTTOMLEFT")
+        GameTooltip:SetText(m.zone or m.name)
+        if m.subzone and m.subzone~="" and m.subzone~=m.zone then GameTooltip:AddLine(m.subzone) end
+        if m.pvp then GameTooltip:AddLine(m.pvp,m.r,m.g,m.b) end
+        if m.faction and m.faction~="" then GameTooltip:AddLine(m.faction) end
+        GameTooltip:AddLine("Click: world map | Drag: move map",0.94,0.84,0.62)
+        GameTooltip:Show()
+    end
+    shell.HideLocationTooltip=function() if GameTooltip then GameTooltip:Hide() end end
     -- Stock map receives mouse, wheel, ping and tooltip input. No invisible
     -- fixture hit region lies above it. The header/footer remain ours.
     shell.viewport:EnableMouse(false)
@@ -1022,6 +1165,7 @@ function NativeAccess:SaveLiveMinimapPosition()
     if ok and mapNumber(w, 1, 100000) and mapNumber(h, 1, 100000)
         and mapNumber(x, 0, w) and mapNumber(y, 0, h) then
         Logres.db.meta.minimapPosition = { x = x / w, y = y / h }
+        return true
     end
 end
 
@@ -1112,6 +1256,14 @@ function NativeAccess:ReleaseLiveMinimap(reason)
                 result = false
             end
         end
+        -- Restore native controls before discarding the replacement shell.
+        if lease.mask and (lease.mask.external or self.liveMapMaskReason=="mask-restored" or self.liveMapMaskReason=="stock-mask-restored" or not lease.mask.touched) then releaseMapShape(lease) end
+        for _,v in ipairs(lease.zoomPark or {}) do
+            restore(function() restoreMapControl(v,self.liveMapShell.nativeParking) end)
+        end
+        if lease.locationPark then
+            restore(function() restoreMapControl(lease.locationPark,self.liveMapShell.nativeParking) end)
+        end
         if lease.footer then
             for _,v in ipairs(lease.footer.tokens) do
                 if v.touched then
@@ -1194,6 +1346,10 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         restore(function() frame:SetAlpha(lease.alpha) end)
         restore(function() frame:SetFrameStrata(lease.strata) end)
         restore(function() frame:SetFrameLevel(lease.level) end)
+        for _,v in ipairs(lease.zoomPark or {}) do restore(function() finishMapControl(v) end) end
+        if lease.locationPark then
+            restore(function() finishMapControl(lease.locationPark); self.liveMapShell:RenderLocation(nil) end)
+        end
         if not result then self.liveMapReason = "restore-failed"; return false end
         -- Native zoom is an intentional user action, not an automatic layout
         -- mutation; preserve it as stock normally would. Tracking is untouched.
@@ -1266,6 +1422,9 @@ function NativeAccess:OpenLiveMinimap()
     lease.independentLayout, self.liveMapIndependentReason = captureMapIndependentLayout(lease)
     lease.mask, self.liveMapMaskReason = self:CaptureLiveMapMask(lease)
     lease.footer, self.liveMapFooterReason = captureMapFooter(lease)
+    lease.zoomPark=captureMapZoomParking(lease,shell)
+    lease.locationPark,lease.locationModel=captureMapLocationParking(lease,shell,self.liveMapZoneEvents)
+    lease.shapeProvider=captureMapShapeProvider(lease)
     local prior = self.liveMapPrior
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
@@ -1306,6 +1465,12 @@ function NativeAccess:OpenLiveMinimap()
             applyMapFooter(lease,shell)
             self.liveMapFooterReason=lease.footer.centerZoom and "footer-integrated-requested" or "footer-diel-requested"
         end
+        for _,v in ipairs(lease.zoomPark or {}) do parkMapControl(v,shell.nativeParking) end
+        if lease.locationPark then
+            shell:RenderLocation(lease.locationModel)
+            parkMapControl(lease.locationPark,shell.nativeParking)
+        end
+        publishMapShape(lease)
         self:UpdateLiveMapMoveMode()
     end)
     if not applied then
@@ -1469,6 +1634,7 @@ function NativeAccess:OnNativeEvent(event, arg)
     end
     if event == "MINIMAP_UPDATE_ZOOM" then self:RefreshLiveMinimapZoom(); return end
     if event == "MODIFIER_STATE_CHANGED" then self:UpdateLiveMapMoveMode(); return end
+    if event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" then self:RefreshLiveMapLocation(); return end
     if event == "PLAYER_REGEN_DISABLED" then
         if self.liveMapShell then pcall(self.liveMapShell.CancelMoveMode, self.liveMapShell) end
         return
@@ -1541,6 +1707,15 @@ function NativeAccess:GetDebugStatus()
         liveMinimapFooterReason = self.liveMapFooterReason or "not-attempted",
         liveMinimapFooterCount = self.liveMapLease and self.liveMapLease.footer and #self.liveMapLease.footer.tokens or 0,
         liveMinimapModifierEvent = self.liveMapModifierEvent == true,
+        liveMinimapZoomParkCount = self.liveMapLease and self.liveMapLease.zoomPark and #self.liveMapLease.zoomPark or 0,
+        liveMinimapLocationOwned = self.liveMapLease ~= nil and self.liveMapLease.locationPark ~= nil and self.liveMapLease.locationPark.touched==true,
+        liveMinimapShapePublished = self.liveMapLease ~= nil and self.liveMapLease.shapeProvider ~= nil and self.liveMapLease.shapeProvider.active==true and not self.liveMapLease.mask.external and mapOrdinary(_G.GetMinimapShape) and _G.GetMinimapShape==self.liveMapLease.shapeProvider.provider,
+        liveMinimapMoveDown = self.liveMapShell and self.liveMapShell.moveDown or 0,
+        liveMinimapMoveUp = self.liveMapShell and self.liveMapShell.moveUp or 0,
+        liveMinimapMoveStarts = self.liveMapShell and self.liveMapShell.moveStarts or 0,
+        liveMinimapMoveStops = self.liveMapShell and self.liveMapShell.moveStops or 0,
+        liveMinimapMoveSaves = self.liveMapShell and self.liveMapShell.moveSaves or 0,
+        liveMinimapMoveFailures = self.liveMapShell and self.liveMapShell.moveFailures or 0,
         liveMinimapMoveMode = self.liveMapLease ~= nil and self.liveMapShell ~= nil and self.liveMapShell.moveOverlay ~= nil and self.liveMapShell.moveOverlay:IsShown(),
         liveMinimapLauncherReason = self.liveMapLauncherReason or "not-attempted",
         liveMinimapLauncherCount = self.liveMapLease and #(self.liveMapLease.launchers or {}) or 0,

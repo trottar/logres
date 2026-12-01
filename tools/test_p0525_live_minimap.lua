@@ -23,6 +23,13 @@ function methods:SetVertexColor(...) self.vertex={...} end
 function methods:GetVertexColor() return table.unpack(self.vertex or {1,1,1,1}) end
 function methods:SetTexCoord(...) self.coords={...} end
 function methods:SetText(t) self.text=t end
+function methods:SetJustifyH(v) self.justify=v end
+function methods:SetFixedFrameStrata(v) self.fixedStrata=v end
+function methods:SetMouseClickEnabled(v) self.clickEnabled=v end
+function methods:SetPropagateMouseClicks(v) self.propagateClicks=v end
+function methods:SetPropagateMouseMotion(v) self.propagateMotion=v end
+function methods:SetParent(parent) self.parent=parent;self.strata=parent:GetFrameStrata();self.level=parent:GetFrameLevel()+1 end
+function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function methods:SetTextColor(...) self.color={...} end
 function methods:SetScript(event,fn) self.scripts[event]=fn end
 function methods:SetEnabled(v) self.enabled=v end
@@ -554,3 +561,78 @@ alt=secret;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(not s.moveOverl
 alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");s.moveOverlay.scripts.OnDragStart()
 immersion=false;native:Reconcile("preference");footerRestored();assert(not s.moveOverlay.shown and not s.dragging)
 print("P0531 exposed shell drag, visible modifier mode, absolute zoom, warm wash and close/combat/OFF PASS")
+
+-- P0532: independently authored header, exact native control parking,
+-- explicit strata and modifier mouse event reception, square provider lease.
+immersion=true;native:Reconcile("preference")
+if native.manualOpen.navigation then native:Toggle("navigation") end
+alt=false;resetUnseen()
+local location,pvp,faction="Thunderbrew Distillery","contested","Alliance"
+function GetMinimapZoneText() return location end
+C_PvP={GetZonePVPInfo=function() return pvp,false,faction end}
+local worldOpens=0
+function ToggleWorldMap() worldOpens=worldOpens+1 end
+local zin=named(Minimap,"ZoomIn","Button")
+local zout=named(Minimap,"ZoomOut","Button")
+Minimap.ZoomIn,Minimap.ZoomOut=zin,zout
+zin:SetFrameStrata("LOW");zin:SetFrameLevel(13);zout:SetFrameStrata("LOW");zout:SetFrameLevel(14)
+zin:SetPoint("CENTER",Minimap,"CENTER",88,-68);zout:SetPoint("CENTER",Minimap,"CENTER",72,-84)
+zin:Hide();zout:Hide()
+function zin:Click() Minimap:SetZoom(math.min(Minimap.z+1,5)) end
+function zout:Click() Minimap:SetZoom(math.max(Minimap.z-1,0)) end
+local priorShape=function() return "ROUND" end
+GetMinimapShape=priorShape
+local function open532()
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown)
+end
+local function restored532()
+    footerRestored()
+    assert(zin.parent==Minimap and zout.parent==Minimap and zoneButton.parent==cluster)
+    assert(zin.level==13 and zout.level==14 and zin.strata=="LOW" and zout.strata=="LOW")
+    assert(zin.point[4]==88 and zout.point[4]==72 and not zin.shown and not zout.shown)
+    assert(not s.locationHeader.shown and not s.moveOverlay.shown)
+end
+open532();assert(GetMinimapShape() == "SQUARE" and GetMinimapShape~=priorShape)
+assert(s.locationHeader.shown and s.locationName.text==location and s.locationName.color[1]==0.94)
+assert(zoneButton.parent==s.nativeParking and not zoneButton:IsVisible())
+assert(zin.parent==s.nativeParking and zout.parent==s.nativeParking and not zin:IsVisible())
+zin:Show();zout:Show();assert(not zin:IsVisible() and not zout:IsVisible())
+-- Mock the native wheel route using its unchanged programmatic button click.
+Minimap.z=0;zin:Click();assert(Minimap.z==1);zout:Click();assert(Minimap.z==0)
+location="Dun Morogh";pvp="hostile";native:OnNativeEvent("ZONE_CHANGED")
+assert(s.locationName.text==location and s.locationName.color[1]==1)
+s.locationHeader.scripts.OnMouseDown();s.locationHeader.scripts.OnClick();assert(worldOpens==1)
+s.locationHeader.scripts.OnMouseDown();s.locationHeader.scripts.OnDragStart();assert(s.dragging)
+s.locationHeader.scripts.OnDragStop();s.locationHeader.scripts.OnClick();assert(worldOpens==1)
+assert(s.locationHeader.strata=="HIGH" and s.moveOverlay.strata=="DIALOG" and s.moveOverlay.fixedStrata)
+alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(s.moveOverlay.shown and s.moveOverlay.clickEnabled and s.moveOverlay.propagateClicks==false)
+local before=native:GetDebugStatus()
+s.moveOverlay.scripts.OnMouseDown(s.moveOverlay,"RightButton");assert(not s.dragging)
+s.moveOverlay.scripts.OnMouseDown(s.moveOverlay,"LeftButton");assert(s.dragging)
+s.root.cx,s.root.cy=610,455;s.moveOverlay.scripts.OnMouseUp(s.moveOverlay,"LeftButton");assert(not s.dragging and Logres.db.meta.minimapPosition.x==0.61)
+local after=native:GetDebugStatus();assert(after.liveMinimapMoveDown==before.liveMinimapMoveDown+1 and after.liveMinimapMoveUp==before.liveMinimapMoveUp+1 and after.liveMinimapMoveSaves==before.liveMinimapMoveSaves+1)
+assert(after.liveMinimapZoomParkCount==2 and after.liveMinimapLocationOwned and after.liveMinimapShapePublished)
+alt=false;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(not s.moveOverlay.shown)
+assert(native:ToggleLiveMinimap("binding"));restored532();assert(GetMinimapShape==priorShape)
+-- Preserve foreign providers, external masks, restricted location/zoom and rollback.
+open532();local foreign=function() return "CORNER-TOPLEFT" end;GetMinimapShape=foreign
+assert(not native:GetDebugStatus().liveMinimapShapePublished)
+assert(native:ToggleLiveMinimap("binding"));restored532();assert(GetMinimapShape==foreign)
+open532();Minimap:SetMaskTexture("external-532");assert(GetMinimapShape()=="CORNER-TOPLEFT")
+assert(native:ToggleLiveMinimap("binding"));restored532();assert(GetMinimapShape==foreign and Minimap.mask=="external-532")
+GetMinimapShape=nil;location=secret;zin.protected=true;open532()
+assert(not native.liveMapLease.zoomPark and not native.liveMapLease.locationPark and zoneButton.parent==cluster and zin.parent==Minimap and zout.parent==Minimap)
+assert(GetMinimapShape()=="SQUARE");assert(native:ToggleLiveMinimap("binding"));restored532();assert(GetMinimapShape==nil)
+location="Dun Morogh";zin.protected=false
+open532();location=secret;native:OnNativeEvent("ZONE_CHANGED_INDOORS");restored532();assert(GetMinimapShape==nil)
+location="Dun Morogh";local parentSetter=zout.SetParent
+zout.SetParent=function(self,parent) parentSetter(self,parent);if parent==s.nativeParking then error("park setup") end end
+assert(not native:ToggleLiveMinimap("binding"));zout.SetParent=parentSetter;restored532();assert(GetMinimapShape==nil)
+assert(cluster.shown and native:ToggleLiveMinimap("binding"))
+open532();parentSetter=zin.SetParent;zin.SetParent=function(self,parent) if parent==Minimap then error("park restore") end;parentSetter(self,parent) end
+assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown and zin.parent==s.nativeParking)
+zin.SetParent=parentSetter;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(GetMinimapShape==nil)
+open532();alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");s.moveOverlay.scripts.OnMouseDown(s.moveOverlay,"LeftButton")
+locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");assert(not s.moveOverlay.shown and not s.dragging)
+assert(not native:ToggleLiveMinimap("binding"));locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(GetMinimapShape==nil)
+print("P0532 captured native parking/restore, owned location, explicit input strata/events, shape provider and rollback PASS")

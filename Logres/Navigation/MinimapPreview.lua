@@ -123,6 +123,29 @@ function Preview:Build()
         -- The shell sits below the native cluster; exposed parchment is draggable.
         root:EnableMouse(true)
         bindDrag(root)
+        -- P0532: own the title input and artwork, not the native zone button.
+        local header=CreateFrame("Button",nil,root)
+        header:SetSize(168,30)
+        header:SetPoint("TOPLEFT",root,"TOPLEFT",60,-8)
+        header:EnableMouse(true)
+        bindDrag(header)
+        local name=header:CreateFontString(nil,"OVERLAY",theme.titleFont)
+        name:SetAllPoints(header)
+        name:SetJustifyH("LEFT")
+        if type(name.SetWordWrap)=="function" then name:SetWordWrap(true) end
+        if type(name.SetMaxLines)=="function" then name:SetMaxLines(2) end
+        name:SetTextColor(0.94,0.84,0.62,1)
+        header:SetScript("OnMouseDown",function() self.headerDragged=false end)
+        header:SetScript("OnDragStart",function() self.headerDragged=true; self:StartDrag() end)
+        header:SetScript("OnClick",function() if not self.headerDragged and self.OpenWorldMap then self:OpenWorldMap() end end)
+        header:SetScript("OnEnter",function() if self.ShowLocationTooltip then self:ShowLocationTooltip(header) end end)
+        header:SetScript("OnLeave",function() if self.HideLocationTooltip then self:HideLocationTooltip() end end)
+        header:Hide()
+        self.locationHeader,self.locationName=header,name
+        local park=CreateFrame("Frame",nil,root)
+        park:EnableMouse(false)
+        park:Hide()
+        self.nativeParking=park
         local function gold(parent, w, h, rotation)
             local t=parent:CreateTexture(nil,"OVERLAY")
             t:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -202,6 +225,16 @@ function Preview:Build()
         prompt:SetTextColor(1,0.88,0.62,1)
         prompt:SetText("Move map  |  Alt + drag")
         bindDrag(move)
+        -- A click on the explicit move surface begins movement immediately;
+        -- no dependency on the client's drag threshold or Questie pin scripts.
+        move:SetScript("OnMouseDown",function(_,button)
+            if button=="LeftButton" and self.moveOverlay:IsShown() then
+                self.moveDown=(self.moveDown or 0)+1; self:StartDrag()
+            end
+        end)
+        move:SetScript("OnMouseUp",function(_,button)
+            if button=="LeftButton" then self.moveUp=(self.moveUp or 0)+1; self:StopDrag() end
+        end)
         move:Hide()
         self.moveOverlay=move
     end
@@ -212,8 +245,10 @@ end
 function Preview:StartDrag()
     if self.dragging or not self.root or not self.root:IsShown() then return end
     if self.CanDrag and not self:CanDrag() then return end
-    self.root:StartMoving()
+    local ok=pcall(self.root.StartMoving,self.root)
+    if not ok then self.moveFailures=(self.moveFailures or 0)+1; return end
     self.dragging = true
+    self.moveStarts=(self.moveStarts or 0)+1
 end
 
 function Preview:SetMoveMode(active)
@@ -231,7 +266,10 @@ function Preview:CancelMoveMode()
 end
 
 function Preview:StopDrag()
-    if self.dragging and self.root then self.root:StopMovingOrSizing() end
+    if self.dragging and self.root then
+        self.root:StopMovingOrSizing()
+        self.moveStops=(self.moveStops or 0)+1
+    end
     self.dragging = false
 end
 
@@ -276,6 +314,29 @@ function Preview:NewLiveShell()
         local method = Preview[key]
         if type(method) == "function" then return method end
     end})
+end
+
+-- Set final strata after the live shell has been lowered to MEDIUM.
+-- Questie pins use fixed high frame levels within the minimap's strata.
+function Preview:ConfigureLiveInputLayers()
+    for _,entry in ipairs({{self.locationHeader,"HIGH"},{self.moveOverlay,"DIALOG"}}) do
+        local f,strata=entry[1],entry[2]
+        if f then
+            f:SetFrameStrata(strata)
+            if type(f.SetFixedFrameStrata)=="function" then f:SetFixedFrameStrata(true) end
+            if type(f.SetMouseClickEnabled)=="function" then f:SetMouseClickEnabled(true) end
+            if type(f.SetPropagateMouseClicks)=="function" then f:SetPropagateMouseClicks(false) end
+            if type(f.SetPropagateMouseMotion)=="function" then f:SetPropagateMouseMotion(false) end
+        end
+    end
+end
+
+function Preview:RenderLocation(model)
+    if not self.locationHeader then return end
+    if not model then self.locationHeader:Hide(); return end
+    self.locationName:SetText(model.name)
+    self.locationName:SetTextColor(model.r,model.g,model.b,1)
+    self.locationHeader:Show()
 end
 
 function Preview:RenderNative(model)

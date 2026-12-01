@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0532 — Minimap interaction and reversible control isolation (2026-11-30)
+
+P0531 `15557db` verified. Forever #30338/session258 0.0.394-dev: square/fit/ring scoped visual PASS, user confirms footer zoom PASS; native +/- visible, native header style/drag FAIL, Alt-left FAIL despite prompt. P0532 adds explicit higher-strata mouse handling, owned header/territory tooltip, exact button parking and square shape provider. L-066–069 OPEN; full renderer deferred. Forever UNVERIFIED. Evidence `docs/memory/evidence/P0532_MINIMAP_INTERACTION.md`.
+
 ## P0531 — Minimap drag coverage and parchment treatment (2026-11-30)
 
 P0530 `cafcd4c` verified. Forever #30256 square first-open policy, fill, full header and footer scoped visual PASS; user reports limited drag FAIL and incomplete Logres style. P0531 exposed parchment drag plus visible Alt-drag mode, six native zoom stops, gold close, existing panel artwork and mouse-disabled warm wash. L-067/068 OPEN; full illustrated terrain/marker renderer not established. Client UNVERIFIED. Evidence `docs/memory/evidence/P0531_MINIMAP_DRAG_AND_STYLE.md`.

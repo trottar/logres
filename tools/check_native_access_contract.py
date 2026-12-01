@@ -43,7 +43,10 @@ if module.is_file():
         errors.append('forbidden hook outside exact P0528 mask observer')
     for token in ('WriteLiveMapMask', 'SetAlpha(', ':Hide()', ':Show()', ':SetPoint(', 'RequestLiveMinimap'):
         if token in observer: errors.append('mask observer must not mutate presentation: ' + token)
-    for bad in ('OnUpdate', 'C_Timer.', 'SetParent(',
+    # P0532 exact captured-button parking exception; no other parent mutation.
+    if code.count('SetParent(')!=1 or 'token.button:SetParent(to)' not in code.split('local function writeMapParkParent(',1)[1].split('local function captureMapZoomParking(',1)[0]:
+        errors.append('forbidden parent mutation outside captured-button parking')
+    for bad in ('OnUpdate', 'C_Timer.',
                 'SetAlpha(0)', 'SetCVar(', 'RegisterStateDriver(',
                 'SetOverrideBinding', 'SetBinding('):
         if bad in code: errors.append('forbidden module token: '+bad)

@@ -6,6 +6,8 @@ R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text()
 n=read('Logres/Immersion/NativeAccess.lua')
 observer=n.split('function NativeAccess:InstallLiveMapMaskObserver()',1)[1].split('function NativeAccess:CaptureLiveMapMask',1)[0]
+# P0532 permits only the captured-button parking writer, not map/cluster reparenting.
+assert n.count('SetParent(')==1 and 'token.button:SetParent(to)' in n.split('local function writeMapParkParent(',1)[1].split('local function captureMapZoomParking(',1)[0]
 for t in ('mapUnlocked()', 'mapFrameSafe(map)', 'self.liveMapMaskObserverFrame == map', 'pcall(hooksecurefunc, map, "SetMaskTexture"', 'mapOrdinary(frame)', 'mapAsset(asset)', 'owner.liveMapMaskWriting ~= nil', 'owner.liveMapMaskObserved = ordinary and asset or nil', 'lease.mask.external = true'):
     assert t in observer,t
 for t in ('WriteLiveMapMask','SetAlpha(',':Hide()',':Show()',':SetPoint(', 'RequestLiveMinimap'):
@@ -19,7 +21,7 @@ for t in ('mapUnlocked()', 'mapFrameSafe(lease.map)', 'mapAsset(asset)', 'lease.
 assert n.count('hooksecurefunc')==2 and observer.count('hooksecurefunc')==2
 assert n.count('SetMaskTexture')==3 and n.count('pcall(lease.map.SetMaskTexture, lease.map, asset)')==1
 assert n.count('self:WriteLiveMapMask(')==2
-for t in ('SetMaskTexture(', 'GetRegions(', 'SetParent(', 'Minimap:SetSize(', 'Minimap:SetScale(', 'SetCVar(', 'OnUpdate', 'C_Timer', 'MinimapBackdrop:Hide()', 'Minimap:Hide()'):
+for t in ('SetMaskTexture(', 'GetRegions(', 'Minimap:SetSize(', 'Minimap:SetScale(', 'SetCVar(', 'OnUpdate', 'C_Timer', 'MinimapBackdrop:Hide()', 'Minimap:Hide()'):
     assert t not in n,t
 launcher=n.split('local function captureMapLauncher',1)[1].split('local function mapFont',1)[0]
 for t in ('mapFrameSafe(button)', 'button:GetParent()', 'button:GetName()', 'button:GetObjectType()', 'button:IsShown()', 'owner ~= parent', 'name ~= expectedName', 'mapOrdinary(shown)', 'if not shown then', 'AddonCompartmentFrame', 'LibStub:GetLibrary("LibDBIcon-1.0", true)', 'lib:GetButtonList()', 'library.GetMinimapButton', 'mapNumber(#names, 0, 128, true)', 'mapOrdinary(name)', '"LibDBIcon10_" .. name'):
@@ -46,7 +48,7 @@ for key in ('MaskReason','MaskObserved','MaskObserver','MaskLease','LauncherReas
 for lid in ('064','065','066'):
     assert '| L-'+lid+' |' in read('docs/memory/investigations/ISSUE_LEDGER.md')
 # P0529 permits only one explicit, bounded incident-only button inventory.
-audit=n.split('function NativeAccess:CaptureLiveMapButtonAudit()',1)[1].split('function NativeAccess:BuildLiveMinimap()',1)[0]
+audit=n.split('function NativeAccess:CaptureLiveMapButtonAudit()',1)[1].split('-- P0532: exact native Button identities only.',1)[0]
 assert n.count('GetChildren(')==1 and audit.count('GetChildren(')==1
 for token in ('SetPoint(', 'SetSize(', ':Hide()', ':Show()', 'SetScale(', 'SetAlpha(', 'SetVertexColor(', 'SetScript('):
     assert token not in audit,token

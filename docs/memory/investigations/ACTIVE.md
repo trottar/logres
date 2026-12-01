@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0532 — Minimap interaction and reversible control isolation (2026-11-30)
+
+P0531 `15557db` verified. Forever #30338/session258 0.0.394-dev: square/fit/ring scoped visual PASS, user confirms footer zoom PASS; native +/- visible, native header style/drag FAIL, Alt-left FAIL despite prompt. P0532 adds explicit higher-strata mouse handling, owned header/territory tooltip, exact button parking and square shape provider. L-066–069 OPEN; full renderer deferred. Forever UNVERIFIED. Evidence `docs/memory/evidence/P0532_MINIMAP_INTERACTION.md`.
+
 ## P0527 — Larger live minimap viewport (2026-11-30)
 
 P0526 `b14317be` ring absence scoped user PASS (#29670); L-063 restoration still OPEN. L-064 small terrain: P0527 live-only square 328x328 viewport, 360x417 shell; complete native cluster uniformly fitted with guarded screen bounds. Accepted fixture and art unchanged; preserve ring lease, native controls, mask, zoom, input and restoration. No native child edits. Client UNVERIFIED; evidence `docs/memory/evidence/P0527_LIVE_MINIMAP_FIT.md`.

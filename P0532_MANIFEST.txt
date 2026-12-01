@@ -1,0 +1,36 @@
+P0532 Minimap interaction and reversible control isolation
+Verified baseline: 15557db38700151cdcc01f9c3af4bf01ac9605c2
+Candidate runtime version: 0.0.395-dev
+PREWRITE: 390/390 STATIC PASS
+POSTWRITE: 390/390 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0532_MINIMAP_INTERACTION.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0532_MINIMAP_INTERACTION.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_native_access_contract.py
+tools/check_native_cast_gate_contract.py
+tools/check_native_reshow_contract.py
+tools/check_p0525_live_minimap_contract.py
+tools/check_p0526_minimap_ring_contract.py
+tools/check_p0527_minimap_fit_contract.py
+tools/check_p0528_minimap_shape_contract.py
+tools/check_p0529_minimap_terrain_header_contract.py
+tools/check_p0531_minimap_drag_style_contract.py
+tools/check_p0532_minimap_interaction_contract.py
+tools/test_p0525_live_minimap.lua
+P0532_MANIFEST.txt

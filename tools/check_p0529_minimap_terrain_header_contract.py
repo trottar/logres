@@ -31,7 +31,7 @@ for t in ('Minimap:SetSize(', 'Minimap:SetScale(', 'Minimap:Hide()', 'SetParent(
     assert t not in apply and t not in cap,t
 for t in ('parent == lease.map','parent == lease.frame','parent == container','parent == MinimapBackdrop','mapFrameSafe(button)','"LibDBIcon10_" .. name'):
     assert t in n,t
-audit=n.split('function NativeAccess:CaptureLiveMapButtonAudit()',1)[1].split('function NativeAccess:BuildLiveMinimap()',1)[0]
+audit=n.split('function NativeAccess:CaptureLiveMapButtonAudit()',1)[1].split('-- P0532: exact native Button identities only.',1)[0]
 for t in ('if not lease or not mapUnlocked()','mapFrameSafe(parent)','mapNumber(n,0,128,true)','mapLeaseParentSafe(button,parent)','mapOrdinary(kind)','mapOrdinary(shown)','mapOrdinary(n)','if #names<32','GetChildren()'):
     assert t in audit,t
 assert n.count('GetChildren(')==1 and n.count('CaptureLiveMapButtonAudit()')==1
