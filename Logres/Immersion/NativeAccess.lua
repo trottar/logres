@@ -118,6 +118,7 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
         self.events:RegisterEvent("PLAYER_REGEN_DISABLED")
         self.liveMapZoomEvent = pcall(self.events.RegisterEvent, self.events, "MINIMAP_UPDATE_ZOOM")
         self.liveMapTrimEvent = pcall(self.events.RegisterEvent, self.events, "CVAR_UPDATE")
+        self.liveMapModifierEvent = pcall(self.events.RegisterEvent, self.events, "MODIFIER_STATE_CHANGED")
         self.events:RegisterEvent("ADDON_LOADED")
         for event in pairs(OBJECTIVE_REFRESH_EVENTS) do
             self.events:RegisterEvent(event)
@@ -996,6 +997,7 @@ function NativeAccess:BuildLiveMinimap()
     shell.CanDrag = function() return owner.liveMapLease ~= nil and owner.liveMapRequested == true and mapUnlocked() end
     shell.Hide = function() owner:RequestLiveMinimap(false, "close-button") end
     shell.StepZoom = function(_, delta) owner:StepLiveMinimapZoom(delta) end
+    shell.SetZoomLevel = function(_, level) owner:SetLiveMinimapZoom(level) end
     shell.StopDrag = function(s)
         local moving = s.dragging
         Logres.MinimapPreview.StopDrag(s)
@@ -1042,10 +1044,22 @@ function NativeAccess:PlaceLiveMinimapShell(shell)
     return true
 end
 
+function NativeAccess:UpdateLiveMapMoveMode()
+    local shell=self.liveMapShell
+    if not shell then return end
+    local active=false
+    if self.liveMapModifierEvent and self.liveMapLease and self.liveMapRequested and mapUnlocked()
+        and type(IsAltKeyDown)=="function" then
+        local ok,held=pcall(IsAltKeyDown)
+        active=ok and mapOrdinary(held) and held==true
+    end
+    shell:SetMoveMode(active)
+end
+
 function NativeAccess:RefreshLiveMinimapZoom()
     if not self.liveMapLease then return end
     local z, n = mapZoom()
-    self.liveMapShell:RenderNative({kind="native", zoom=z, levels=n, terrainFit=self.liveMapLease.independentLayout ~= nil, footerFit=self.liveMapLease.footer and self.liveMapLease.footer.centerZoom})
+    self.liveMapShell:RenderNative({kind="native", zoom=z, levels=n, terrainFit=self.liveMapLease.independentLayout ~= nil, squareFit=self.liveMapLease.mask ~= nil and not self.liveMapLease.mask.external, footerFit=self.liveMapLease.footer and self.liveMapLease.footer.centerZoom})
 end
 
 function NativeAccess:StepLiveMinimapZoom(delta)
@@ -1055,14 +1069,24 @@ function NativeAccess:StepLiveMinimapZoom(delta)
     local z, n = mapZoom()
     if z == nil then self:RefreshLiveMinimapZoom(); return end
     local nextZoom = math.max(0, math.min(n - 1, z + (delta > 0 and 1 or -1)))
-    if nextZoom ~= z then
-        local ok = pcall(lease.map.SetZoom, lease.map, nextZoom)
+    self:SetLiveMinimapZoom(nextZoom)
+end
+
+function NativeAccess:SetLiveMinimapZoom(level)
+    local lease=self.liveMapLease
+    if not lease or not self.liveMapRequested or not mapUnlocked()
+        or not mapFrameSafe(lease.map) or lease.map ~= Minimap or not mapNumber(level,0,64,true) then return end
+    local z,n=mapZoom()
+    if z==nil or level>=n then return end
+    if level ~= z then
+        local ok = pcall(lease.map.SetZoom, lease.map, level)
         if not ok then self.liveMapReason = "native-zoom-failed" end
     end
     self:RefreshLiveMinimapZoom()
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
+    if self.liveMapShell then self.liveMapShell:CancelMoveMode() end
     local lease = self.liveMapLease
     if lease then
         if not mapUnlocked() or not mapFrameSafe(lease.frame) then
@@ -1247,7 +1271,7 @@ function NativeAccess:OpenLiveMinimap()
     Logres.MinimapLiveActive = true
     local applied = pcall(function()
         Logres.MinimapPreview:Hide()
-        assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels, terrainFit=lease.independentLayout ~= nil, footerFit=lease.footer and lease.footer.centerZoom}))
+        assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels, terrainFit=lease.independentLayout ~= nil, squareFit=lease.mask ~= nil and not lease.mask.external, footerFit=lease.footer and lease.footer.centerZoom}))
         shell.root:Show()
         frame:SetScale(scale)
         frame:SetAlpha(0.75)
@@ -1282,6 +1306,7 @@ function NativeAccess:OpenLiveMinimap()
             applyMapFooter(lease,shell)
             self.liveMapFooterReason=lease.footer.centerZoom and "footer-integrated-requested" or "footer-diel-requested"
         end
+        self:UpdateLiveMapMoveMode()
     end)
     if not applied then
         self.liveMapRequested = false
@@ -1308,6 +1333,7 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
         self.liveMapClosePending = false
         self:OpenLiveMinimap()
     elseif self.liveMapLease or self.liveMapPrior ~= nil then
+        if self.liveMapShell then self.liveMapShell:CancelMoveMode() end
         if not mapUnlocked() then
             self.liveMapClosePending = true
             self.liveMapReason = "restore-deferred"
@@ -1392,6 +1418,7 @@ function NativeAccess:Toggle(key)
     if key == "minimap" then return self:ToggleLiveMinimap("command") end
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
+        if self.liveMapShell then self.liveMapShell:CancelMoveMode() end
         if not mapUnlocked() then
             self.liveMapClosePending = true
             self.liveMapStockPending = key == "navigation"
@@ -1441,8 +1468,9 @@ function NativeAccess:OnNativeEvent(event, arg)
         return
     end
     if event == "MINIMAP_UPDATE_ZOOM" then self:RefreshLiveMinimapZoom(); return end
+    if event == "MODIFIER_STATE_CHANGED" then self:UpdateLiveMapMoveMode(); return end
     if event == "PLAYER_REGEN_DISABLED" then
-        if self.liveMapShell then pcall(self.liveMapShell.StopDrag, self.liveMapShell) end
+        if self.liveMapShell then pcall(self.liveMapShell.CancelMoveMode, self.liveMapShell) end
         return
     end
     if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and self.liveMapLease then
@@ -1512,6 +1540,8 @@ function NativeAccess:GetDebugStatus()
         liveMinimapStockPolicyReason = self.liveMapStockPolicyReason or "not-attempted",
         liveMinimapFooterReason = self.liveMapFooterReason or "not-attempted",
         liveMinimapFooterCount = self.liveMapLease and self.liveMapLease.footer and #self.liveMapLease.footer.tokens or 0,
+        liveMinimapModifierEvent = self.liveMapModifierEvent == true,
+        liveMinimapMoveMode = self.liveMapLease ~= nil and self.liveMapShell ~= nil and self.liveMapShell.moveOverlay ~= nil and self.liveMapShell.moveOverlay:IsShown(),
         liveMinimapLauncherReason = self.liveMapLauncherReason or "not-attempted",
         liveMinimapLauncherCount = self.liveMapLease and #(self.liveMapLease.launchers or {}) or 0,
         liveMinimapZoneFontReason = self.liveMapZoneFontReason or "not-attempted",

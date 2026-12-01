@@ -34,7 +34,7 @@ local function addControl(parent, text, width, anchor, relative, relativePoint, 
     button:SetScript("OnEnter", function() label:SetTextColor(1, 0.92, 0.72, 1) end)
     button:SetScript("OnLeave", function() label:SetTextColor(0.94, 0.84, 0.62, 1) end)
     button:SetScript("OnClick", click)
-    return button
+    return button, label
 end
 
 -- The shared shell is separate from the fixture texture and input controller.
@@ -86,15 +86,14 @@ function Preview:Build()
             end
         end
     end
-    grip:RegisterForDrag("LeftButton")
-    grip:SetScript("OnDragStart", function()
-        if self.CanDrag and not self:CanDrag() then return end
-        root:StartMoving()
-        self.dragging = true
-    end)
-    grip:SetScript("OnDragStop", function() self:StopDrag() end)
-    root:SetScript("OnHide", function() self:StopDrag() end)
-    self.close = addControl(root, "X", 26, "TOPRIGHT", root, "TOPRIGHT", -12, -8,
+    local function bindDrag(frame)
+        frame:RegisterForDrag("LeftButton")
+        frame:SetScript("OnDragStart", function() self:StartDrag() end)
+        frame:SetScript("OnDragStop", function() self:StopDrag() end)
+    end
+    bindDrag(grip)
+    root:SetScript("OnHide", function() self:CancelMoveMode() end)
+    self.close, self.closeLabel = addControl(root, "X", 26, "TOPRIGHT", root, "TOPRIGHT", -12, -8,
         function() self:Hide() end)
     local viewport = CreateFrame("Frame", nil, root)
     viewport:SetSize(VIEW_WIDTH, viewHeight)
@@ -119,9 +118,116 @@ function Preview:Build()
         line:SetPoint("BOTTOM",root,"BOTTOM",0,8)
         line:Hide()
         self.zoomOrnament=line
+
+        -- Live-only styling: no fixture geography or native control is replaced.
+        -- The shell sits below the native cluster; exposed parchment is draggable.
+        root:EnableMouse(true)
+        bindDrag(root)
+        local function gold(parent, w, h, rotation)
+            local t=parent:CreateTexture(nil,"OVERLAY")
+            t:SetTexture("Interface\\Buttons\\WHITE8X8")
+            t:SetSize(w,h)
+            t:SetVertexColor(0.87,0.68,0.36,1)
+            if rotation then t:SetRotation(rotation) end
+            return t
+        end
+        self.closeLabel:Hide()
+        for _,rotation in ipairs({math.pi/4,-math.pi/4}) do
+            local stroke=gold(self.close,17,2.5,rotation)
+            stroke:SetPoint("CENTER",self.close,"CENTER",0,0)
+        end
+
+        -- A discrete six-stop control, not a decorative fake slider. The
+        -- current zoom indicator follows actual ordinary native zoom values.
+        local footerArt=root:CreateTexture(nil,"BACKGROUND",nil,1)
+        footerArt:SetSize(142,36)
+        footerArt:SetPoint("BOTTOM",root,"BOTTOM",0,7)
+        footerArt:SetTexture(theme.assets.panel)
+        footerArt:Hide()
+        self.footerArt=footerArt
+        local slider=CreateFrame("Frame",nil,root)
+        slider:SetSize(80,16)
+        slider:SetPoint("BOTTOM",root,"BOTTOM",0,12)
+        slider:EnableMouse(false)
+        local track=gold(slider,70,2)
+        track:SetPoint("CENTER",slider,"CENTER",0,0)
+        self.zoomStops={}
+        for i=1,6 do
+            local stop=CreateFrame("Button",nil,slider)
+            stop:SetSize(14,16)
+            stop:SetPoint("CENTER",slider,"CENTER",(i-3.5)*13,0)
+            local tick=gold(stop,1,5)
+            tick:SetPoint("CENTER",stop,"CENTER",0,0)
+            local index=i-1
+            stop:SetScript("OnClick",function() if self.SetZoomLevel then self:SetZoomLevel(index) end end)
+            self.zoomStops[i]=stop
+        end
+        self.zoomDiamond=gold(slider,9,9,math.pi/4)
+        slider:Hide()
+        self.zoomSlider=slider
+
+        -- A mouse-disabled warm wash and thin cartographic inset over real
+        -- terrain; this is not a shader and also tints any underlying blips.
+        local wash=CreateFrame("Frame",nil,root)
+        wash:SetAllPoints(viewport)
+        wash:SetFrameLevel(root:GetFrameLevel()+40)
+        wash:EnableMouse(false)
+        wash:EnableMouseWheel(false)
+        local paper=wash:CreateTexture(nil,"ARTWORK")
+        paper:SetAllPoints(wash)
+        paper:SetTexture("Interface\\Buttons\\WHITE8X8")
+        paper:SetVertexColor(0.82,0.58,0.28,0.20)
+        for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+            local horizontal=edge=="TOP" or edge=="BOTTOM"
+            local border=gold(wash,horizontal and VIEW_WIDTH or 1,horizontal and 1 or viewHeight)
+            border:SetPoint(edge,wash,edge,0,0)
+            border:SetVertexColor(0.64,0.43,0.19,0.85)
+        end
+        wash:Hide()
+        self.paperWash=wash
+
+        -- Explicit modifier mode, visible while it owns input. Never install
+        -- a script on the native map or cover it with an invisible hit region.
+        local move=CreateFrame("Button",nil,root)
+        move:SetAllPoints(root)
+        move:SetFrameLevel(root:GetFrameLevel()+80)
+        move:EnableMouse(true)
+        move:EnableMouseWheel(false)
+        local shade=move:CreateTexture(nil,"ARTWORK")
+        shade:SetAllPoints(move)
+        shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+        shade:SetVertexColor(0.16,0.10,0.04,0.32)
+        local prompt=move:CreateFontString(nil,"OVERLAY",theme.titleFont)
+        prompt:SetPoint("CENTER",move,"CENTER",0,0)
+        prompt:SetTextColor(1,0.88,0.62,1)
+        prompt:SetText("Move map  |  Alt + drag")
+        bindDrag(move)
+        move:Hide()
+        self.moveOverlay=move
     end
     self.root = root
     return root
+end
+
+function Preview:StartDrag()
+    if self.dragging or not self.root or not self.root:IsShown() then return end
+    if self.CanDrag and not self:CanDrag() then return end
+    self.root:StartMoving()
+    self.dragging = true
+end
+
+function Preview:SetMoveMode(active)
+    if not self.moveOverlay then return end
+    if active == true and self.root:IsShown() and self.CanDrag and self:CanDrag() then
+        self.moveOverlay:Show()
+    elseif self.moveOverlay:IsShown() then
+        self:CancelMoveMode()
+    end
+end
+
+function Preview:CancelMoveMode()
+    if self.moveOverlay then self.moveOverlay:Hide() end
+    self:StopDrag()
 end
 
 function Preview:StopDrag()
@@ -203,6 +309,19 @@ function Preview:RenderNative(model)
     self.zoomLabel:SetText(ready and ((z + 1) .. "/" .. n) or "?")
     self.minus:SetEnabled(ready and z > 0)
     self.plus:SetEnabled(ready and z < n - 1)
+    if self.paperWash then
+        if model.terrainFit and model.squareFit then self.paperWash:Show() else self.paperWash:Hide() end
+    end
+    if self.zoomSlider then
+        if ready and n == 6 and model.footerFit == true then
+            self.zoomLabel:ClearAllPoints()
+            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,29)
+            self.zoomDiamond:ClearAllPoints()
+            self.zoomDiamond:SetPoint("CENTER",self.zoomStops[z+1],"CENTER",0,0)
+            self.zoomSlider:Show()
+            self.footerArt:Show()
+        else self.zoomSlider:Hide(); self.footerArt:Hide() end
+    end
     return true
 end
 

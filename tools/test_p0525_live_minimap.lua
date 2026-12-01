@@ -18,6 +18,7 @@ function methods:SetAlpha(v) self.alpha=v end
 function methods:SetMovable(v) self.movable=v end
 function methods:SetClampedToScreen(v) self.clamped=v end
 function methods:SetTexture(t) self.texture=t end
+function methods:SetRotation(v) self.rotation=v end
 function methods:SetVertexColor(...) self.vertex={...} end
 function methods:GetVertexColor() return table.unpack(self.vertex or {1,1,1,1}) end
 function methods:SetTexCoord(...) self.coords={...} end
@@ -117,8 +118,7 @@ assert(not preview:Toggle())
 for i=1,10 do s.plus.scripts.OnClick() end
 assert(Minimap.z==5 and s.zoomLabel.text=="6/6" and not s.plus.enabled)
 Minimap.z=2;native:OnNativeEvent("MINIMAP_UPDATE_ZOOM");assert(s.zoomLabel.text=="3/6")
-local grip
-for _,f in ipairs(frames) do if f.parent==s.root and f.dragButton then grip=f end end
+local grip=s.grip
 assert(grip);grip.scripts.OnDragStart();assert(s.dragging and s.root.moving)
 s.root.cx,s.root.cy=650,480;grip.scripts.OnDragStop()
 assert(Logres.db.meta.minimapPosition.x==0.65 and Logres.db.meta.minimapPosition.y==0.6)
@@ -523,3 +523,34 @@ assert(not native:ToggleLiveMinimap("binding"));coords.SetPoint=oldCoordsPoint;f
 assert(cluster.shown and native:ToggleLiveMinimap("binding"))
 open529();immersion=false;native:Reconcile("preference");footerRestored();assert(cluster.shown and Minimap.mask==stockMask)
 print("P0530 first-open stock policy, exact/foreign precedence, restricted/build/rotation fallback, Diel/coords footer and restoration PASS")
+
+-- P0531: explicit visible modifier mode; native viewport stays mouse-free.
+immersion=true;native:Reconcile("preference")
+if native.manualOpen.navigation then native:Toggle("navigation") end
+local alt=false
+function IsAltKeyDown() return alt end
+resetUnseen();open529()
+assert(s.root.mouse and s.root.dragButton=="LeftButton" and not s.viewport.mouse and not s.viewport.wheel)
+assert(s.paperWash.shown and not s.paperWash.mouse and not s.paperWash.wheel and not s.moveOverlay.shown)
+assert(s.zoomSlider.shown and not s.closeLabel.shown)
+s.zoomStops[6].scripts.OnClick();assert(Minimap.z==5 and s.zoomDiamond.point[2]==s.zoomStops[6] and s.zoomLabel.text=="6/6")
+s.zoomStops[1].scripts.OnClick();assert(Minimap.z==0 and s.zoomDiamond.point[2]==s.zoomStops[1])
+native:SetLiveMinimapZoom(6);native:SetLiveMinimapZoom(secret);assert(Minimap.z==0)
+s.root.scripts.OnDragStart();assert(s.dragging and s.root.moving)
+native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(s.dragging) -- unrelated modifier must not stop ordinary drag
+s.root.scripts.OnDragStop();assert(not s.dragging)
+alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(s.moveOverlay.shown)
+s.moveOverlay.scripts.OnDragStart();assert(s.dragging)
+s.root.cx,s.root.cy=600,450;alt=false;native:OnNativeEvent("MODIFIER_STATE_CHANGED")
+assert(not s.moveOverlay.shown and not s.dragging and Logres.db.meta.minimapPosition.x==0.6)
+alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");s.moveOverlay.scripts.OnDragStart()
+locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");assert(not s.moveOverlay.shown and not s.dragging)
+s.zoomStops[6].scripts.OnClick();assert(Minimap.z==0)
+native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(not s.moveOverlay.shown)
+assert(not native:ToggleLiveMinimap("binding"));locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");footerRestored()
+assert(not s.root.shown and not s.moveOverlay.shown)
+alt=true;open529();assert(s.moveOverlay.shown)
+alt=secret;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(not s.moveOverlay.shown)
+alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");s.moveOverlay.scripts.OnDragStart()
+immersion=false;native:Reconcile("preference");footerRestored();assert(not s.moveOverlay.shown and not s.dragging)
+print("P0531 exposed shell drag, visible modifier mode, absolute zoom, warm wash and close/combat/OFF PASS")

@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0531 — Minimap drag coverage and parchment treatment (2026-11-30)
+
+P0530 `cafcd4c` verified. Forever #30256 square first-open policy, fill, full header and footer scoped visual PASS; user reports limited drag FAIL and incomplete Logres style. P0531 exposed parchment drag plus visible Alt-drag mode, six native zoom stops, gold close, existing panel artwork and mouse-disabled warm wash. L-067/068 OPEN; full illustrated terrain/marker renderer not established. Client UNVERIFIED. Evidence `docs/memory/evidence/P0531_MINIMAP_DRAG_AND_STYLE.md`.
+
 ## P0530 — Automatic stock square mask and native minimap footer (2026-11-30)
 
 P0529 `378d5b6` verified. #29991 first-open circle FAIL again; #29995/#30009 square/fit/header PASS scoped, zoom/drag visual PASS; user confirms manual rotation needed. P0530 bounded canonical stock mask policy on Forever 1.60.1/71139/16001 fixed recognized layout only, observed/getter tokens preferred; unobserved custom original NOT guaranteed. Relocate native Diel/coords, centered owned zoom if coords captured. #29905 map closed confirms fixed square icons independent of map; owner OPEN. L-063–066 OPEN; client UNVERIFIED. Evidence `docs/memory/evidence/P0530_MINIMAP_FIRST_OPEN_FOOTER.md`.
