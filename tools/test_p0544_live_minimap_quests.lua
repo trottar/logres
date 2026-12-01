@@ -13,6 +13,8 @@ function L:GetPreference(name) return prefs[name] end
 local locked,outdoors,inInstance,modifier,chat=false,true,false,false,nil
 local refusedClicks,refusedTiles,refusedEvent=false,false,nil
 local questieLoaded=false
+local refuseLayer=false
+local unknownQuestie=false
 local secret=setmetatable({}, {__index=function() error("secret read") end,__tostring=function() error("secret formatted") end})
 local failedClass=false
 local function ordinary(v) if failedClass and v==202 then error("classification refused") end;return rawequal(v,secret) end
@@ -35,6 +37,11 @@ function frameMethods:GetWidth() return self.anchor and self.anchor.width or sel
 function frameMethods:GetHeight() return self.anchor and self.anchor.height or self.height end
 function frameMethods:ClearAllPoints() self.point=nil end
 function frameMethods:SetPoint(...) self.point={...} end
+function frameMethods:SetFrameStrata(strata) if refuseLayer then error("layer refused") end;self.strata=strata end
+function frameMethods:SetFixedFrameStrata(fixed) self.fixedStrata=fixed end
+function frameMethods:SetFrameLevel(level) self.level=level end
+function frameMethods:GetFrameStrata() return self.strata end
+function frameMethods:GetFrameLevel() return self.level end
 function frameMethods:SetAlpha(alpha) assert(alpha>=0 and alpha<=0.28);self.alpha=alpha end
 function frameMethods:RegisterForClicks() if refusedClicks then error("click capability denied") end end
 function frameMethods:SetScript(event,fn) self.scripts[event]=fn end
@@ -46,7 +53,7 @@ local ids={0,101,202,303};local focused=101;local writes=0
 local env={Logres=L,issecretvalue=ordinary,InCombatLockdown=function()return locked end,IsOutdoors=function()return outdoors end,
     IsInInstance=function()return inInstance end,IsModifierKeyDown=function()return modifier end,ChatEdit_GetActiveWindow=function()return chat end,
     Minimap=native,UIParent=frame(),CreateFrame=function(_,_,parent)return frame(parent) end,
-    C_AddOns={IsAddOnLoaded=function(name)assert(name=="Questie");return questieLoaded,questieLoaded end},
+    C_AddOns={IsAddOnLoaded=function(name)assert(name=="Questie");if unknownQuestie then return secret,secret end;return questieLoaded,questieLoaded end},
     C_QuestLog={GetNumQuestLogEntries=function()return #ids end,GetQuestIDForLogIndex=function(i)return ids[i] end,GetSelectedQuest=function()return 0 end},
     C_SuperTrack={GetSuperTrackedQuestID=function()return focused end,SetSuperTrackedQuestID=function(id)writes=writes+1;focused=id end}}
 env._G=env;setmetatable(env,{__index=_G})
@@ -86,7 +93,9 @@ end
 O:Start(shell);local d=O:GetDebugStatus()
 assert(O.running and O.root.shown and d.tiles>0 and d.peakAlpha>0 and d.peakAlpha<=0.28,d.reason)
 assert(d.markers==1 and d.overlapGroups==1 and d.acceptedRows==3 and queried==1)
-assert(O.root.parent==native and O.root.anchor==native and O.root.mouse==false and O.root.wheel==false)
+assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==false and O.root.wheel==false)
+assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
+assert(d.markerStrata=="HIGH" and d.markerLevel==21 and O.root.fixedStrata)
 local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2)
 for i,tile in ipairs(O.field) do if tile.shown then
     local p=tile.point;assert(p[1]=="TOPLEFT" and p[2]==O.root and p[4]>=0 and p[4]+tile.width<=280.00001)
@@ -144,7 +153,11 @@ end
 sourceStatus="home-zone-index"
 refusedClicks=true;O=fresh();O:Start(shell);assert(O.running and O.tiles>0 and O.markers==0 and not O.markerReady);O:Stop();refusedClicks=false
 refusedTiles=true;O=fresh();O:Start(shell);assert(O.running and O.tiles==0 and O.markers>0 and not O.fieldReady);O:Stop();refusedTiles=false
-questieLoaded=true;O=fresh();O:Start(shell);assert(O.running and O.tiles>0 and O.markers==0 and O.questieState=="loaded-or-loading");O:Stop();questieLoaded=false
-O=fresh();O:Start(shell);assert(O.markers>0);O.driver.scripts.OnEvent(O.driver,"ADDON_LOADED","Questie");O:Tick();assert(O.tiles>0 and O.markers==0);O:Stop()
+questieLoaded=true;O=fresh();O:Start(shell);assert(O.running and O.tiles>0 and O.markers>0 and O.questieState=="loaded-or-loading")
+local beforeForeign=writes;O.buttons[1].scripts.OnClick(O.buttons[1]);assert(writes==beforeForeign+1,"owned focus should not depend on foreign addon load state")
+O:Stop();questieLoaded=false
+unknownQuestie=true;O=fresh();O:Start(shell);assert(O.running and O.tiles>0 and O.markers>0 and O.questieState=="unknown");O:Stop();unknownQuestie=false
+O=fresh();O:Start(shell);assert(O.markers>0);O.driver.scripts.OnEvent(O.driver,"ADDON_LOADED","Questie");O:Tick();assert(O.tiles>0 and O.markers>0);O:Stop()
+refuseLayer=true;O=fresh();O:Start(shell);assert(not O.running and not O.root.shown);refuseLayer=false
 refusedEvent="QUEST_LOG_UPDATE";O=fresh();O:Start(shell);assert(not O.running and not O.root.shown);refusedEvent=nil
 print("P0544 actual-source clipped Gaussian, cache/zoom/movement/eligibility, independent capabilities, accepted focus/overlap, modifiers, combat/OFF/close and stale-context PASS; live appearance UNVERIFIED")

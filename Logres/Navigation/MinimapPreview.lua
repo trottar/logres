@@ -1077,6 +1077,9 @@ do
     local Overlay={}
     Logres.LiveMinimapQuests=Overlay
     local GRID, PIN_CAP, PIN_SIZE, MARGIN = 40,32,16,64
+    -- P0545: native terrain is in MEDIUM. Use an independent UIParent
+    -- child, anchored to the terrain, above that strata. No native setters.
+    local OVERLAY_STRATA, FIELD_LEVEL, MARKER_LEVEL = "HIGH",20,21
     local function number(v,lo,hi)
         return ordinary(v) and type(v)=="number" and v==v and v>=lo and v<=hi
     end
@@ -1216,7 +1219,7 @@ do
         return "unknown"
     end
     function Overlay:CanClick()
-        if self.questieState~="not-loaded" or not modifierFree() or not unlocked() or Logres:GetPreference("activeQuestEnabled")~=true then return false end
+        if not modifierFree() or not unlocked() or Logres:GetPreference("activeQuestEnabled")~=true then return false end
         if type(ChatEdit_GetActiveWindow)=="function" then
             local ok,window=pcall(ChatEdit_GetActiveWindow)
             if not ok or not ordinary(window) or window~=nil then return false end
@@ -1249,10 +1252,14 @@ do
     function Overlay:Build()
         if self.built then return end
         assert(not self.root,"prior partial setup")
-        local root=CreateFrame("Frame",nil,Minimap)
+        local root=CreateFrame("Frame",nil,UIParent)
         self.nativeMap=Minimap
         self.root=root;root:Hide();root:SetAllPoints(Minimap)
         root:EnableMouse(false);root:EnableMouseWheel(false)
+        root:SetFrameStrata(OVERLAY_STRATA)
+        if type(root.SetFixedFrameStrata)=="function" then root:SetFixedFrameStrata(true) end
+        root:SetFrameLevel(FIELD_LEVEL)
+        self.layerPolicy="independent-high-terrain-anchor"
         self.field={};self.buttons={}
         self.fieldReady=pcall(function()
             for i=1,GRID*GRID do
@@ -1265,6 +1272,9 @@ do
         for i=1,PIN_CAP do
             local button=CreateFrame("Button",nil,root)
             self.buttons[i]=button;button:Hide();button:EnableMouse(false);button:EnableMouseWheel(false)
+            button:SetFrameStrata(OVERLAY_STRATA)
+            if type(button.SetFixedFrameStrata)=="function" then button:SetFixedFrameStrata(true) end
+            button:SetFrameLevel(MARKER_LEVEL)
             button:SetSize(PIN_SIZE,PIN_SIZE);button:RegisterForClicks("LeftButtonUp")
             local art=button:CreateTexture(nil,"ARTWORK")
             art:SetAllPoints(button);art:SetTexture(Logres.Theme.mediaRoot.."Compass\\compass_quest_destination.tga")
@@ -1298,7 +1308,9 @@ do
             local ok=pcall(function()
             if event=="ADDON_LOADED" then
                 if ordinary(addonName) and addonName=="Questie" then
-                    self.questieState="loaded-or-loading";self:Clear("foreign-pins-present")
+                    -- Foreign pins remain owned by their addon. Our accepted
+                    -- marker membership and guarded focus do not depend on it.
+                    self.questieState="loaded-or-loading";self.markerDirty=true
                 end
             elseif event=="SUPER_TRACKING_CHANGED" or event=="MODIFIER_STATE_CHANGED" then
                 self.markerDirty=true
@@ -1378,7 +1390,7 @@ do
             self.tiles,self.peakAlpha=count,peak
             self.lastDraw=view
         else view=previous end
-        local groups=self.markerReady and self.questieState=="not-loaded" and self:GroupMarkers(cache.accepted,view) or {}
+        local groups=self.markerReady and self:GroupMarkers(cache.accepted,view) or {}
         local overlaps=0
         for i,b in ipairs(self.buttons) do
             local g=groups[i]
@@ -1440,7 +1452,13 @@ do
             densityReason=self.fieldReady==false and "field-capability-unavailable" or c.densityReason or d.densityStatus,
             densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
-                or self.questieState~="not-loaded" and "foreign-pins-or-unknown" or "native-accepted-source",
+                or "native-accepted-source",
+            layerPolicy=self.layerPolicy,
+            overlayStrata=self.root and read(self.root.GetFrameStrata,self.root),
+            overlayLevel=self.root and read(self.root.GetFrameLevel,self.root),
+            overlayShown=self.root and read(self.root.IsShown,self.root),
+            markerStrata=self.buttons and self.buttons[1] and read(self.buttons[1].GetFrameStrata,self.buttons[1]),
+            markerLevel=self.buttons and self.buttons[1] and read(self.buttons[1].GetFrameLevel,self.buttons[1]),
             cells=c.model and #c.model.cells or 0,tiles=self.tiles or 0,peakAlpha=self.peakAlpha or 0,
             acceptedRows=#(c.accepted or {}),markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
             queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
