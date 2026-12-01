@@ -132,6 +132,15 @@ function Preview:Build()
         local name=header:CreateFontString(nil,"OVERLAY",theme.titleFont)
         name:SetAllPoints(header)
         name:SetJustifyH("LEFT")
+        -- Compact the established title face so common subzone names fit
+        -- without consuming the native clock/calendar lane.
+        if type(name.GetFont)=="function" and type(name.SetFont)=="function" then
+            pcall(function()
+                local path,size,flags=name:GetFont()
+                if type(issecretvalue)=="function" and not issecretvalue(path) and not issecretvalue(size) and not issecretvalue(flags)
+                    and type(path)=="string" and type(size)=="number" and size>13 then name:SetFont(path,13,flags) end
+            end)
+        end
         if type(name.SetWordWrap)=="function" then name:SetWordWrap(true) end
         if type(name.SetMaxLines)=="function" then name:SetMaxLines(2) end
         name:SetTextColor(0.94,0.84,0.62,1)
@@ -199,7 +208,7 @@ function Preview:Build()
         local paper=wash:CreateTexture(nil,"ARTWORK")
         paper:SetAllPoints(wash)
         paper:SetTexture("Interface\\Buttons\\WHITE8X8")
-        paper:SetVertexColor(0.82,0.58,0.28,0.20)
+        paper:SetVertexColor(0.80,0.70,0.42,0.20)
         for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
             local horizontal=edge=="TOP" or edge=="BOTTOM"
             local border=gold(wash,horizontal and VIEW_WIDTH or 1,horizontal and 1 or viewHeight)
@@ -208,6 +217,15 @@ function Preview:Build()
         end
         wash:Hide()
         self.paperWash=wash
+        local footerAccents={}
+        for _,x in ipairs({58,246}) do
+            local accent=gold(root,1,21)
+            accent:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",x,13)
+            accent:SetVertexColor(0.70,0.51,0.28,0.72)
+            accent:Hide()
+            footerAccents[#footerAccents+1]=accent
+        end
+        self.footerAccents=footerAccents
 
         -- Explicit modifier mode, visible while it owns input. Never install
         -- a script on the native map or cover it with an invisible hit region.
@@ -372,6 +390,9 @@ function Preview:RenderNative(model)
     self.plus:SetEnabled(ready and z < n - 1)
     if self.paperWash then
         if model.terrainFit and model.squareFit then self.paperWash:Show() else self.paperWash:Hide() end
+    end
+    for _,accent in ipairs(self.footerAccents or {}) do
+        if model.footerFit then accent:Show() else accent:Hide() end
     end
     if self.zoomSlider then
         if ready and n == 6 and model.footerFit == true then

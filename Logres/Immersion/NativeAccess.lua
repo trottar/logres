@@ -1101,6 +1101,208 @@ local function releaseMapShape(lease)
     if t.provider and mapOrdinary(_G.GetMinimapShape) and _G.GetMinimapShape==t.provider then _G.GetMinimapShape=t.prior end
 end
 
+-- P0533: a deliberately bounded decorative palette lease. The named
+-- tracking textures and Diel background retain native atlases, visibility,
+-- hover/press updates and scripts. The coordinate string remains native.
+local function captureMapPalette(lease)
+    if not lease.independentLayout then return {} end
+    local tokens={}
+    local function tint(region,parent,atlases,r,g,b)
+        if not mapLeaseParentSafe(region,parent) then return end
+        local kind,atlas=region:GetObjectType(),region:GetAtlas()
+        if not mapOrdinary(kind) or kind~="Texture" or not mapOrdinary(atlas)
+            or type(atlas)~="string" or not atlases[atlas:lower()] then return end
+        local a1,a2,a3,a4=region:GetVertexColor()
+        if not mapNumber(a1,0,1) or not mapNumber(a2,0,1) or not mapNumber(a3,0,1) or not mapNumber(a4,0,1) then return end
+        tokens[#tokens+1]={region=region,parent=parent,r=a1,g=a2,b=a3,a=a4,targetR=r,targetG=g,targetB=b,kind="texture"}
+    end
+    pcall(function()
+        local tracking=lease.frame.Tracking
+        if not mapLeaseParentSafe(tracking,lease.frame) or not mapLeaseParentSafe(tracking.Button,tracking) then return end
+        local button=tracking.Button
+        local atlases={["ui-hud-minimap-tracking-button"]=true}
+        tint(button.StateTexture,button,atlases,1,0.85,0.61)
+        tint(button.AddTexture,button,atlases,1,0.85,0.61)
+    end)
+    for _,v in ipairs(lease.footer and lease.footer.tokens or {}) do
+        pcall(function()
+            if v.frame==lease.frame.DielFrame then
+                tint(v.frame.Background,v.frame,{["ui-hud-minimap-daycycle"]=true,["ui-hud-minimap-nightcycle"]=true},1,0.89,0.68)
+            elseif v.frame==lease.independentLayout.container.PlayerCoords then
+                local region=v.frame.CoordText
+                if not mapLeaseParentSafe(region,v.frame) then return end
+                local kind=region:GetObjectType()
+                if not mapOrdinary(kind) or kind~="FontString" then return end
+                local r,g,b,a=region:GetTextColor()
+                if not mapNumber(r,0,1) or not mapNumber(g,0,1) or not mapNumber(b,0,1) or not mapNumber(a,0,1) then return end
+                tokens[#tokens+1]={region=region,parent=v.frame,r=r,g=g,b=b,a=a,targetR=0.94,targetG=0.84,targetB=0.62,kind="text"}
+            end
+        end)
+    end
+    return tokens
+end
+local function writeMapPalette(t,restoring)
+    if not mapUnlocked() or not mapLeaseParentSafe(t.region,t.parent) then error("palette-owner-unavailable") end
+    local r,g,b=t.targetR,t.targetG,t.targetB
+    if restoring then r,g,b=t.r,t.g,t.b end
+    if t.kind=="texture" then t.region:SetVertexColor(r,g,b,t.a)
+    else t.region:SetTextColor(r,g,b,t.a) end
+end
+
+-- P0533: ordinary left drag on the actual terrain, without a covering
+-- click plane, drag registration changes, or mutation of Questie pin frames.
+-- Only the recognized stock minimap with three readable script slots is eligible.
+local MAP_DRAG_EVENTS={"OnMouseDown","OnMouseUp","OnClick"}
+local function mapDragCursor()
+    local ok,x,y=pcall(GetCursorPosition)
+    if ok and mapNumber(x,-100000,100000) and mapNumber(y,-100000,100000) then return x,y end
+end
+local function captureMapDirectDrag(lease)
+    if not lease.independentLayout or not mapUnlocked() then return nil,"direct-layout-unavailable" end
+    local ok,t=pcall(function()
+        local map=lease.map
+        if map~=Minimap or not mapLeaseParentSafe(map,lease.independentLayout.container)
+            or type(map.HasScript)~="function" or type(map.GetScript)~="function" or type(map.SetScript)~="function"
+            or type(GetCursorPosition)~="function" then return nil end
+        local prior={}
+        for _,event in ipairs(MAP_DRAG_EVENTS) do
+            local supported=map:HasScript(event)
+            if not mapOrdinary(supported) or supported~=true then return nil end
+            local fn=map:GetScript(event)
+            if not mapOrdinary(fn) or (fn~=nil and type(fn)~="function") then return nil end
+            prior[event]=fn
+        end
+        -- Do not take over another addon's down/up gesture or a foreign
+        -- click implementation. XML method bindings may wrap the stock
+        -- function, so require both an ordinary binding and stock mixin method.
+        local clickMethod=map.OnClick
+        local stock=MinimapMixin and MinimapMixin.OnClick
+        if prior.OnMouseDown~=nil or prior.OnMouseUp~=nil or type(prior.OnClick)~="function"
+            or not mapOrdinary(clickMethod) or not mapOrdinary(stock) or type(stock)~="function"
+            or clickMethod~=stock then return nil end
+        return {map=map,parent=lease.independentLayout.container,prior=prior,handlers={},touched={},stockClick=prior.OnClick==stock}
+    end)
+    if ok and t then return t,"direct-captured" end
+    return nil,"direct-scripts-unavailable"
+end
+-- Only this writer can change native minimap script bindings. Check ownership,
+-- availability and the current binding before every apply/restore write.
+local function writeMapDragScript(t,event,expected,replacement)
+    if not mapUnlocked() or t.map~=Minimap or not mapLeaseParentSafe(t.map,t.parent) then error("direct-owner-unavailable") end
+    local current=t.map:GetScript(event)
+    if not mapOrdinary(current) or current~=expected then error("direct-binding-changed") end
+    t.map:SetScript(event,replacement)
+end
+local function cancelMapDirectDrag(t,shell)
+    if not t then return end
+    local g=t.gesture
+    if g and not g.finished then
+        g.finished=true;g.moved=true;g.clickArgs=nil
+        if shell.dragging then shell:StopDrag() end
+    end
+end
+local function restoreMapDirectDrag(t,shell)
+    if not t then return end
+    cancelMapDirectDrag(t,shell)
+    t.active=false
+    if not next(t.touched) then return end
+    if not mapUnlocked() or t.map~=Minimap or not mapLeaseParentSafe(t.map,t.parent) then error("direct-restore-owner-unavailable") end
+    for _,event in ipairs(MAP_DRAG_EVENTS) do
+        if t.touched[event] then
+            local current=t.map:GetScript(event)
+            if not mapOrdinary(current) then error("direct-binding-restricted") end
+            if current==t.handlers[event] then
+                writeMapDragScript(t,event,current,t.prior[event])
+            end
+            -- A newer foreign binding is never overwritten.
+            t.touched[event]=nil
+        end
+    end
+end
+local function applyMapDirectDrag(owner,lease,shell)
+    local t=lease.directDrag
+    if not t then return end
+    local function active()
+        return t.active and owner.liveMapLease==lease and owner.liveMapRequested and shell.root:IsShown() and mapUnlocked()
+    end
+    local function dispatch(g,frame)
+        if g.dispatched or g.moved then return end
+        g.dispatched=true
+        -- Preserve exact click arguments for observed bindings. Only the
+        -- source-identified stock callback may be called without an observed
+        -- click event (StartMoving can suppress a stationary native click).
+        local ok
+        if g.clickArgs then
+            local args=g.clickArgs
+            g.clickArgs=nil
+            ok=pcall(t.prior.OnClick,frame,(unpack or table.unpack)(args,1,args.n))
+        else
+            ok=pcall(t.prior.OnClick,frame)
+        end
+        if ok then shell.directClicks=(shell.directClicks or 0)+1
+        else
+            shell.directFailures=(shell.directFailures or 0)+1
+            owner.liveMapDirectReason="direct-click-dispatch-failed"
+            -- Disable our movement handler immediately; retry any failed
+            -- binding restoration at the existing native lease release.
+            pcall(restoreMapDirectDrag,t,shell)
+        end
+    end
+    t.handlers.OnMouseDown=function(_,button)
+        if not mapOrdinary(button) then return end
+        cancelMapDirectDrag(t,shell)
+        t.gesture=nil
+        if not active() or button~="LeftButton" or shell.dragging or shell.moveOverlay:IsShown() then return end
+        local x,y=mapDragCursor()
+        if not x then return end
+        shell:StartDrag()
+        if shell.dragging then
+            t.gesture={x=x,y=y}
+            shell.directDown=(shell.directDown or 0)+1
+        end
+    end
+    t.handlers.OnMouseUp=function(frame,button)
+        local g=t.gesture
+        if not g or g.finished or not mapOrdinary(button) or button~="LeftButton" then return end
+        local x,y=mapDragCursor()
+        -- Movement outside the click tolerance or an unavailable sample
+        -- must never produce a ping. Stop/save even if the sample failed.
+        g.moved=not active() or not x or ((x-g.x)^2+(y-g.y)^2>=16)
+        g.finished=true
+        shell:StopDrag()
+        shell.directUp=(shell.directUp or 0)+1
+        if g.moved then
+            g.clickArgs=nil
+            shell.directDrags=(shell.directDrags or 0)+1
+        elseif g.clickArgs or t.stockClick then dispatch(g,frame) end
+    end
+    t.handlers.OnClick=function(frame,button,...)
+        local g=t.gesture
+        if t.active and g and mapOrdinary(button) and (button==nil or button=="LeftButton") then
+            -- Accept either client event ordering: if Click arrives before
+            -- mouse-up, defer until we know whether this was a drag.
+            if not g.dispatched and not g.moved then
+                g.clickArgs={n=select("#",button,...),button,...}
+                if not g.finished and type(IsMouseButtonDown)=="function" then
+                    -- Some clients deliver Click before (or instead of) the
+                    -- frame's up event. Finish only on an ordinary released
+                    -- button sample, never by polling or a global hook.
+                    local ok,held=pcall(IsMouseButtonDown,"LeftButton")
+                    if ok and mapOrdinary(held) and held==false then t.handlers.OnMouseUp(frame,"LeftButton") end
+                end
+                if g.finished and active() then dispatch(g,frame) end
+            end
+            return
+        end
+        return t.prior.OnClick(frame,button,...)
+    end
+    for _,event in ipairs(MAP_DRAG_EVENTS) do
+        t.touched[event]=true
+        writeMapDragScript(t,event,t.prior[event],t.handlers[event])
+    end
+    t.active=true
+end
+
 function NativeAccess:RefreshLiveMapLocation()
     local lease=self.liveMapLease
     if not lease or not lease.locationPark then return end
@@ -1197,6 +1399,9 @@ function NativeAccess:UpdateLiveMapMoveMode()
         local ok,held=pcall(IsAltKeyDown)
         active=ok and mapOrdinary(held) and held==true
     end
+    local direct=self.liveMapLease and self.liveMapLease.directDrag
+    -- Never switch input planes halfway through a native terrain gesture.
+    if direct and direct.gesture and not direct.gesture.finished then active=false end
     shell:SetMoveMode(active)
 end
 
@@ -1230,7 +1435,10 @@ function NativeAccess:SetLiveMinimapZoom(level)
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
-    if self.liveMapShell then self.liveMapShell:CancelMoveMode() end
+    if self.liveMapShell then
+        cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
+        self.liveMapShell:CancelMoveMode()
+    end
     local lease = self.liveMapLease
     if lease then
         if not mapUnlocked() or not mapFrameSafe(lease.frame) then
@@ -1243,6 +1451,10 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         local result = true
         local function restore(fn)
             if not pcall(fn) then result = false end
+        end
+        restore(function() restoreMapDirectDrag(lease.directDrag,self.liveMapShell) end)
+        for _,t in ipairs(lease.palette or {}) do
+            if t.touched then restore(function() writeMapPalette(t,true);t.touched=false end) end
         end
         if lease.mask then
             if lease.mask.external then
@@ -1425,6 +1637,8 @@ function NativeAccess:OpenLiveMinimap()
     lease.zoomPark=captureMapZoomParking(lease,shell)
     lease.locationPark,lease.locationModel=captureMapLocationParking(lease,shell,self.liveMapZoneEvents)
     lease.shapeProvider=captureMapShapeProvider(lease)
+    lease.directDrag,self.liveMapDirectReason=captureMapDirectDrag(lease)
+    lease.palette=captureMapPalette(lease)
     local prior = self.liveMapPrior
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
@@ -1471,6 +1685,9 @@ function NativeAccess:OpenLiveMinimap()
             parkMapControl(lease.locationPark,shell.nativeParking)
         end
         publishMapShape(lease)
+        for _,t in ipairs(lease.palette) do t.touched=true;writeMapPalette(t,false) end
+        applyMapDirectDrag(self,lease,shell)
+        if lease.directDrag then self.liveMapDirectReason="direct-requested" end
         self:UpdateLiveMapMoveMode()
     end)
     if not applied then
@@ -1498,7 +1715,10 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
         self.liveMapClosePending = false
         self:OpenLiveMinimap()
     elseif self.liveMapLease or self.liveMapPrior ~= nil then
-        if self.liveMapShell then self.liveMapShell:CancelMoveMode() end
+        if self.liveMapShell then
+            cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
+            self.liveMapShell:CancelMoveMode()
+        end
         if not mapUnlocked() then
             self.liveMapClosePending = true
             self.liveMapReason = "restore-deferred"
@@ -1583,7 +1803,10 @@ function NativeAccess:Toggle(key)
     if key == "minimap" then return self:ToggleLiveMinimap("command") end
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
-        if self.liveMapShell then self.liveMapShell:CancelMoveMode() end
+        if self.liveMapShell then
+            cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
+            self.liveMapShell:CancelMoveMode()
+        end
         if not mapUnlocked() then
             self.liveMapClosePending = true
             self.liveMapStockPending = key == "navigation"
@@ -1636,7 +1859,10 @@ function NativeAccess:OnNativeEvent(event, arg)
     if event == "MODIFIER_STATE_CHANGED" then self:UpdateLiveMapMoveMode(); return end
     if event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" then self:RefreshLiveMapLocation(); return end
     if event == "PLAYER_REGEN_DISABLED" then
-        if self.liveMapShell then pcall(self.liveMapShell.CancelMoveMode, self.liveMapShell) end
+        if self.liveMapShell then
+            cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
+            pcall(self.liveMapShell.CancelMoveMode, self.liveMapShell)
+        end
         return
     end
     if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and self.liveMapLease then
@@ -1710,6 +1936,14 @@ function NativeAccess:GetDebugStatus()
         liveMinimapZoomParkCount = self.liveMapLease and self.liveMapLease.zoomPark and #self.liveMapLease.zoomPark or 0,
         liveMinimapLocationOwned = self.liveMapLease ~= nil and self.liveMapLease.locationPark ~= nil and self.liveMapLease.locationPark.touched==true,
         liveMinimapShapePublished = self.liveMapLease ~= nil and self.liveMapLease.shapeProvider ~= nil and self.liveMapLease.shapeProvider.active==true and not self.liveMapLease.mask.external and mapOrdinary(_G.GetMinimapShape) and _G.GetMinimapShape==self.liveMapLease.shapeProvider.provider,
+        liveMinimapPaletteCount = self.liveMapLease and #(self.liveMapLease.palette or {}) or 0,
+        liveMinimapDirectReason = self.liveMapDirectReason or "not-attempted",
+        liveMinimapDirectActive = self.liveMapLease ~= nil and self.liveMapLease.directDrag ~= nil and self.liveMapLease.directDrag.active==true,
+        liveMinimapDirectDown = self.liveMapShell and self.liveMapShell.directDown or 0,
+        liveMinimapDirectUp = self.liveMapShell and self.liveMapShell.directUp or 0,
+        liveMinimapDirectDrags = self.liveMapShell and self.liveMapShell.directDrags or 0,
+        liveMinimapDirectClicks = self.liveMapShell and self.liveMapShell.directClicks or 0,
+        liveMinimapDirectFailures = self.liveMapShell and self.liveMapShell.directFailures or 0,
         liveMinimapMoveDown = self.liveMapShell and self.liveMapShell.moveDown or 0,
         liveMinimapMoveUp = self.liveMapShell and self.liveMapShell.moveUp or 0,
         liveMinimapMoveStarts = self.liveMapShell and self.liveMapShell.moveStarts or 0,

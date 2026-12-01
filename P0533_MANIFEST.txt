@@ -1,0 +1,27 @@
+P0533 Direct terrain drag and restrained minimap palette
+Verified baseline: 8f5aa6f7c93c7ec8694dda7db41c3cb5fbd50ab6
+Candidate runtime version: 0.0.396-dev
+PREWRITE: 391/391 STATIC PASS
+POSTWRITE: 391/391 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0533_MINIMAP_DIRECT_DRAG.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0533_MINIMAP_DIRECT_DRAG.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0533_minimap_direct_drag_contract.py
+tools/test_p0525_live_minimap.lua
+P0533_MANIFEST.txt

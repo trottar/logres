@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0533 — Direct terrain drag and restrained minimap palette (2026-11-30)
+
+P0532 `8f5aa6f` verified. Forever #30420/session259 0.0.395-dev: user reports functionality good; 10 starts/stops/saves, 5 Alt down/up, 0 failures; square fit, no duplicate zoom visual PASS scoped, owned header/shape provider active. User prefers ordinary left-drag. P0533 exact three-slot native mouse binding lease (no drag registration writes), stationary native clicks, optional Alt over pins/fallback, known native artwork palette and compact title. L-066–069 OPEN; full renderer deferred. Client UNVERIFIED. Evidence `docs/memory/evidence/P0533_MINIMAP_DIRECT_DRAG.md`.
+
 ## P0532 — Minimap interaction and reversible control isolation (2026-11-30)
 
 P0531 `15557db` verified. Forever #30338/session258 0.0.394-dev: square/fit/ring scoped visual PASS, user confirms footer zoom PASS; native +/- visible, native header style/drag FAIL, Alt-left FAIL despite prompt. P0532 adds explicit higher-strata mouse handling, owned header/territory tooltip, exact button parking and square shape provider. L-066–069 OPEN; full renderer deferred. Forever UNVERIFIED. Evidence `docs/memory/evidence/P0532_MINIMAP_INTERACTION.md`.

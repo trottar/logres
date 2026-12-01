@@ -40,6 +40,8 @@ function methods:EnableMouse(v) self.mouse=v end
 function methods:EnableMouseWheel(v) self.wheel=v end
 function methods:CreateTexture(...) return widget(self) end
 function methods:CreateFontString(...) return widget(self) end
+function methods:GetFont() return table.unpack(self.font or {"logres.ttf",16,""}) end
+function methods:SetFont(path,size,flags) self.font={path,size,flags} end
 UIParent=widget()
 function CreateFrame(_,_,parent) return widget(parent) end
 
@@ -636,3 +638,121 @@ open532();alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");s.moveOverlay.
 locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");assert(not s.moveOverlay.shown and not s.dragging)
 assert(not native:ToggleLiveMinimap("binding"));locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(GetMinimapShape==nil)
 print("P0532 captured native parking/restore, owned location, explicit input strata/events, shape provider and rollback PASS")
+
+-- P0533: direct terrain gesture, without mutation of drag registrations or
+-- Questie marker scripts. A click of the native map may precede or follow up.
+alt=false;locked=false;immersion=true;native:Reconcile("preference")
+if native.manualOpen.navigation then native:Toggle("navigation") end
+local cursorX,cursorY=200,300
+function GetCursorPosition() return cursorX,cursorY end
+local pings=0
+local function nativeClick() pings=pings+1 end
+MinimapMixin={OnClick=nativeClick}
+Minimap.OnClick=nativeClick
+function Minimap:HasScript(event) return event=="OnMouseDown" or event=="OnMouseUp" or event=="OnClick" end
+function Minimap:GetScript(event) return self.scripts[event] end
+Minimap:SetScript("OnClick",nativeClick)
+local dragRegistration=Minimap.dragButton
+local function mouse(event,button,...) return Minimap.scripts[event](Minimap,button,...) end
+local function stockScripts()
+    assert(Minimap.scripts.OnMouseDown==nil and Minimap.scripts.OnMouseUp==nil and Minimap.scripts.OnClick==nativeClick)
+    assert(Minimap.dragButton==dragRegistration)
+end
+open532();assert(native:GetDebugStatus().liveMinimapDirectActive and native.liveMapDirectReason=="direct-requested")
+assert(not s.moveOverlay.shown and s.footerAccents[1].shown and s.footerAccents[2].shown and s.locationName.font[2]==13)
+local b=native:GetDebugStatus()
+mouse("OnMouseDown","LeftButton");assert(s.dragging and not s.moveOverlay.shown)
+cursorX,cursorY=240,330;s.root.cx,s.root.cy=620,460
+mouse("OnClick","LeftButton");assert(pings==0)
+mouse("OnMouseUp","LeftButton");assert(not s.dragging and pings==0 and Logres.db.meta.minimapPosition.x==0.62)
+mouse("OnClick","LeftButton");assert(pings==0)
+local a=native:GetDebugStatus();assert(a.liveMinimapDirectDown==b.liveMinimapDirectDown+1 and a.liveMinimapDirectUp==b.liveMinimapDirectUp+1 and a.liveMinimapDirectDrags==b.liveMinimapDirectDrags+1)
+-- Stationary click once even if engine Click arrives early, late, or is suppressed.
+mouse("OnMouseDown","LeftButton");mouse("OnClick","LeftButton");assert(pings==0)
+mouse("OnMouseUp","LeftButton");assert(pings==1);mouse("OnClick","LeftButton");assert(pings==1)
+mouse("OnMouseDown","LeftButton");mouse("OnMouseUp","LeftButton");assert(pings==2);mouse("OnClick","LeftButton");assert(pings==2)
+mouse("OnMouseDown","LeftButton");mouse("OnMouseUp","LeftButton");assert(pings==3)
+mouse("OnMouseDown","RightButton");assert(not s.dragging);mouse("OnClick","RightButton");assert(pings==4)
+-- A restricted cursor fails open to ordinary click (no motion). A lost
+-- cursor at release stops without pinging. Alt cannot steal an active drag.
+cursorX=secret;mouse("OnMouseDown","LeftButton");assert(not s.dragging);mouse("OnClick","LeftButton");assert(pings==5)
+cursorX=200;mouse("OnMouseDown","LeftButton");alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(s.dragging and not s.moveOverlay.shown)
+cursorX=secret;mouse("OnMouseUp","LeftButton");mouse("OnClick","LeftButton");assert(not s.dragging and pings==5)
+alt=false;cursorX=200;mouse("OnMouseDown","LeftButton");locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");assert(not s.dragging)
+mouse("OnClick","LeftButton");assert(pings==5)
+mouse("OnMouseDown","LeftButton");mouse("OnClick","LeftButton");assert(pings==6) -- new combat click remains native
+assert(not native:ToggleLiveMinimap("binding"));locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();stockScripts()
+-- Foreign binding / unsupported slot / restricted script fail open.
+local foreignDown=function() end
+Minimap:SetScript("OnMouseDown",foreignDown);open532();assert(not native.liveMapLease.directDrag and Minimap.scripts.OnMouseDown==foreignDown)
+alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(s.moveOverlay.shown);alt=false
+assert(native:ToggleLiveMinimap("binding"));restored532();assert(Minimap.scripts.OnMouseDown==foreignDown)
+Minimap:SetScript("OnMouseDown",nil)
+local getter=Minimap.GetScript;Minimap.GetScript=function(self,event) if event=="OnClick" then return secret end;return getter(self,event) end
+open532();assert(not native.liveMapLease.directDrag);assert(native:ToggleLiveMinimap("binding"));restored532();Minimap.GetScript=getter;stockScripts()
+-- Foreign click wrapper delegates exact arguments, never synthesizes click.
+local seenArg,seenDown
+local function wrapper(_,button,down) seenArg,seenDown=button,down;pings=pings+1 end
+Minimap:SetScript("OnClick",wrapper);open532();assert(native.liveMapLease.directDrag and not native.liveMapLease.directDrag.stockClick)
+local priorPings=pings
+mouse("OnMouseDown","LeftButton");mouse("OnMouseUp","LeftButton");assert(pings==priorPings)
+mouse("OnClick","LeftButton",false);assert(pings==priorPings+1 and seenArg=="LeftButton" and seenDown==false)
+mouse("OnMouseDown","LeftButton");mouse("OnClick","LeftButton",false);mouse("OnMouseUp","LeftButton");assert(pings==priorPings+2 and seenDown==false)
+local newer=function() end;Minimap:SetScript("OnClick",newer)
+assert(native:ToggleLiveMinimap("binding"));restored532();assert(Minimap.scripts.OnClick==newer and Minimap.scripts.OnMouseDown==nil and Minimap.scripts.OnMouseUp==nil)
+Minimap:SetScript("OnClick",nativeClick)
+-- Inject partial setup and restore failures. Keep existing P0532 stock fallback.
+local scriptSetter=Minimap.SetScript
+Minimap.SetScript=function(self,event,fn) scriptSetter(self,event,fn);if event=="OnMouseUp" and fn then error("direct setup") end end
+assert(not native:ToggleLiveMinimap("binding"));Minimap.SetScript=scriptSetter;restored532();stockScripts()
+assert(cluster.shown and native:ToggleLiveMinimap("binding"))
+open532();Minimap.SetScript=function(self,event,fn) if event=="OnMouseUp" and fn==nil then error("direct restore") end;scriptSetter(self,event,fn) end
+assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s.root.shown and not native.liveMapLease.directDrag.active)
+Minimap.SetScript=scriptSetter;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();stockScripts()
+open532();mouse("OnMouseDown","LeftButton");immersion=false;native:Reconcile("preference");restored532();stockScripts();assert(not s.dragging)
+print("P0533 direct left drag, click order, stationary native click, combat, foreign/secret fallback, exact script restoration and rollback PASS")
+
+-- Exact known native decorative palette; no visibility, atlas, click or event mutation.
+immersion=true;native:Reconcile("preference");if native.manualOpen.navigation then native:Toggle("navigation") end
+local tracking=named(cluster,"Tracking","Frame");cluster.Tracking=tracking
+tracking.Button=named(tracking,"TrackingButton","DropdownButton")
+tracking.Button.StateTexture=named(tracking.Button,"StateTexture","Texture")
+tracking.Button.AddTexture=named(tracking.Button,"AddTexture","Texture")
+local state,add=tracking.Button.StateTexture,tracking.Button.AddTexture
+local trackingAtlas="ui-hud-minimap-tracking-button"
+function state:GetAtlas() return trackingAtlas end
+function add:GetAtlas() return trackingAtlas end
+state:SetVertexColor(0.7,0.8,0.9,0.95);add:SetVertexColor(0.9,0.8,0.7,0.65)
+diel.Background:SetVertexColor(0.75,0.85,0.95,0.85)
+function coords.CoordText:GetTextColor() return table.unpack(self.color or {1,1,1,1}) end
+coords.CoordText:SetTextColor(0.91,0.92,0.93,0.94)
+open532();assert(native:GetDebugStatus().liveMinimapPaletteCount==4)
+assert(state.vertex[2]==0.85 and state.vertex[4]==0.95 and add.vertex[4]==0.65)
+assert(diel.Background.vertex[2]==0.89 and diel.shown and coords.CoordText.color[2]==0.84 and coords.CoordText.text=="47.0, 52.2")
+assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
+assert(state.vertex[1]==0.7 and state.vertex[2]==0.8 and add.vertex[1]==0.9 and diel.Background.vertex[2]==0.85 and coords.CoordText.color[2]==0.92)
+trackingAtlas="foreign";open532();assert(native:GetDebugStatus().liveMinimapPaletteCount==2 and state.vertex[1]==0.7)
+assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
+trackingAtlas="ui-hud-minimap-tracking-button";local textureSetter=state.SetVertexColor
+state.SetVertexColor=function(self,...) textureSetter(self,...);if self.vertex[2]==0.85 then error("palette apply") end end
+assert(not native:ToggleLiveMinimap("binding"));state.SetVertexColor=textureSetter;restored532();stockScripts();assert(state.vertex[2]==0.8)
+assert(cluster.shown and native:ToggleLiveMinimap("binding"))
+-- A delegated native callback error disables our gesture and restores exact binding.
+local errorClick=function() error("click failure") end
+MinimapMixin.OnClick=errorClick;Minimap.OnClick=errorClick;Minimap:SetScript("OnClick",errorClick)
+open532();mouse("OnMouseDown","LeftButton");mouse("OnMouseUp","LeftButton")
+assert(native.liveMapDirectReason=="direct-click-dispatch-failed" and not native.liveMapLease.directDrag.active and Minimap.scripts.OnClick==errorClick)
+assert(native:GetDebugStatus().liveMinimapDirectFailures>=1 and not s.dragging)
+assert(native:ToggleLiveMinimap("binding"));restored532()
+MinimapMixin.OnClick=nativeClick;Minimap.OnClick=nativeClick;Minimap:SetScript("OnClick",nativeClick);stockScripts()
+print("P0533 native palette, unknown atlas fallback, rollback and native dispatch error fail-open PASS")
+-- Click can finish a released direct gesture if frame mouse-up is missing.
+local held=true
+function IsMouseButtonDown(button) assert(button=="LeftButton");return held end
+open532();local prior=pings
+mouse("OnMouseDown","LeftButton");held=secret;mouse("OnClick","LeftButton");assert(s.dragging and pings==prior)
+held=false;mouse("OnClick","LeftButton");assert(not s.dragging and pings==prior+1)
+mouse("OnMouseUp","LeftButton");assert(pings==prior+1)
+held=true;mouse("OnMouseDown","LeftButton");cursorX=cursorX+20;held=false;mouse("OnClick","LeftButton");assert(not s.dragging and pings==prior+1)
+assert(native:ToggleLiveMinimap("binding"));restored532();stockScripts()
+print("P0533 released-button click fallback PASS")
