@@ -110,6 +110,16 @@ function Preview:Build()
     self.zoomLabel = addLabel(root, "1/5", theme.ambientFont, "BOTTOMRIGHT", -52, 13)
     self.plus = addControl(root, "+", 28, "BOTTOMRIGHT", root, "BOTTOMRIGHT", -12, 9,
         function() self:StepZoom(1) end)
+    if self.liveGeometry then
+        -- Real zoom buttons and readout, with an ornamental footer separator.
+        -- The fixture layout is not affected and no fake slider is exposed.
+        local line=root:CreateTexture(nil,"ARTWORK")
+        line:SetTexture(theme.assets.dividerPlain)
+        line:SetSize(132,2)
+        line:SetPoint("BOTTOM",root,"BOTTOM",0,8)
+        line:Hide()
+        self.zoomOrnament=line
+    end
     self.root = root
     return root
 end
@@ -170,6 +180,23 @@ function Preview:RenderNative(model)
         if model.terrainFit then mark:Show() else mark:Hide() end
     end
     self.note:SetText("")
+    if self.zoomOrnament then
+        local center=model.footerFit==true
+        self.minus:ClearAllPoints()
+        self.zoomLabel:ClearAllPoints()
+        self.plus:ClearAllPoints()
+        if center then
+            self.minus:SetPoint("BOTTOM",self.root,"BOTTOM",-54,12)
+            self.zoomLabel:SetPoint("BOTTOM",self.root,"BOTTOM",0,16)
+            self.plus:SetPoint("BOTTOM",self.root,"BOTTOM",54,12)
+            self.zoomOrnament:Show()
+        else
+            self.minus:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-84,9)
+            self.zoomLabel:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-52,13)
+            self.plus:SetPoint("BOTTOMRIGHT",self.root,"BOTTOMRIGHT",-12,9)
+            self.zoomOrnament:Hide()
+        end
+    end
     self.terrain:Hide()
     local z, n = model.zoom, model.levels
     local ready = type(z) == "number" and type(n) == "number" and z >= 0 and z < n

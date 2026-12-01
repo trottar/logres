@@ -439,3 +439,87 @@ assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and s
 container.SetPoint=oldSetPoint;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored529()
 open529();immersion=false;native:Reconcile("preference");restored529();assert(cluster.shown and Minimap.mask==original)
 print("P0529 actual-source terrain/header layout, known registry parents, read-only audit, independent mask fallback, combat and rollback PASS")
+
+
+-- P0530: first-open canonical stock policy only for exact source layout and
+-- client; not an exact unobserved third-party mask. The observed token wins.
+immersion=true;native:Reconcile("preference")
+if native.manualOpen.navigation then native:Toggle("navigation") end
+local stockMask="ui-hud-minimap-frame-generic-mask"
+local build,version,interface,rotated="71139","1.60.1",16001,false
+function GetBuildInfo() return version,build,"Nov 30 2026",interface end
+C_CVar={GetCVarBool=function(key) assert(key=="rotateMinimap");return rotated end}
+MinimapClusterMixin={UpdateMinimapConfig=function() error("P0530 must not call native reset") end}
+cluster.UpdateMinimapConfig=MinimapClusterMixin.UpdateMinimapConfig
+local diel=named(container,"DielFrame","Frame")
+cluster.DielFrame=diel;diel:SetSize(40,40);diel:SetScale(1)
+diel:SetPoint("CENTER",container,"CENTER",55,86)
+diel.Background=named(diel,"DielBackground","Texture")
+local dielAtlas="UI-HUD-Minimap-DayCycle"
+function diel.Background:GetAtlas() return dielAtlas end
+local coords=named(container,"PlayerCoords","Frame")
+container.PlayerCoords=coords;coords:SetSize(90,10);coords:SetScale(1)
+coords:SetPoint("BOTTOM",Minimap,"BOTTOM",0,-18)
+coords.CoordText=named(coords,"CoordText","FontString")
+coords.CoordText:SetText("47.0, 52.2")
+function diel:GetEffectiveScale() return 0.8*container.scale*diel.scale end
+function coords:GetEffectiveScale() return 0.8*container.scale*coords.scale end
+local function resetUnseen(asset)
+    native.liveMapMaskObserved=nil;native.liveMapMaskExternalSeen=false
+    Minimap.mask=asset or stockMask -- simulate reload before the observer existed
+end
+local function footerRestored()
+    restored529()
+    assert(diel.scale==1 and diel.point[1]=="CENTER" and diel.point[2]==container and diel.point[4]==55 and diel.point[5]==86)
+    assert(coords.scale==1 and coords.point[1]=="BOTTOM" and coords.point[2]==Minimap and coords.point[5]==-18)
+    assert(diel.shown and coords.shown and coords.CoordText.text=="47.0, 52.2")
+end
+resetUnseen();open529()
+assert(Minimap.mask==square and native.liveMapMaskReason=="square-stock-policy-requested")
+assert(native.liveMapLease.mask.stockPolicy and native:GetDebugStatus().liveMinimapStockMaskPolicy and native:GetDebugStatus().liveMinimapStockPolicyReason=="stock-policy-eligible")
+assert(not native:GetDebugStatus().liveMinimapMaskObserved and native:GetDebugStatus().liveMinimapFooterCount==2)
+assert(diel.point[2]==s.root and coords.point[2]==s.root and diel.scale<1 and coords.scale<1)
+assert(s.zoomOrnament.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==54)
+s.plus.scripts.OnClick();assert(s.zoomOrnament.shown and coords.point[2]==s.root)
+assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask and native.liveMapMaskReason=="stock-mask-restored")
+-- Automatic reopen requires no new observation; foreign writes remain stronger.
+open529();assert(Minimap.mask==square);Minimap:SetMaskTexture("foreign-mask-530")
+assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask=="foreign-mask-530")
+open529();assert(Minimap.mask==square and not native.liveMapLease.mask.stockPolicy)
+assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask=="foreign-mask-530")
+-- Restricted external setter/getter must not be treated as pristine startup.
+resetUnseen();Minimap:SetMaskTexture(secret);open529();assert(not native.liveMapLease.mask and Minimap.mask==secret)
+assert(native:ToggleLiveMinimap("binding"));footerRestored()
+resetUnseen();Minimap.GetMaskTexture=function() return secret end
+open529();assert(not native.liveMapLease.mask and Minimap.mask==stockMask)
+assert(native:ToggleLiveMinimap("binding"));Minimap.GetMaskTexture=nil;footerRestored()
+open529();assert(not native.liveMapLease.mask and native:GetDebugStatus().liveMinimapStockPolicyReason=="external-token-unavailable")
+assert(native:ToggleLiveMinimap("binding"));footerRestored()
+-- A genuinely observed getter remains exact even with stock policy available.
+resetUnseen("custom-getter-530");Minimap.GetMaskTexture=function(self) return self.mask end
+open529();assert(Minimap.mask==square and not native.liveMapLease.mask.stockPolicy)
+assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask=="custom-getter-530");Minimap.GetMaskTexture=nil
+for _,case in ipairs({"different-build","secret-build","rotated","secret-rotation","foreign-method"}) do
+    resetUnseen();build="71139";rotated=false;cluster.UpdateMinimapConfig=MinimapClusterMixin.UpdateMinimapConfig
+    if case=="different-build" then build="71140" elseif case=="secret-build" then build=secret
+    elseif case=="rotated" then rotated=true elseif case=="secret-rotation" then rotated=secret
+    else cluster.UpdateMinimapConfig=function() end end
+    open529();assert(not native.liveMapLease.mask and Minimap.mask==stockMask,case)
+    assert(native:ToggleLiveMinimap("binding"));footerRestored()
+end
+build="71139";rotated=false;cluster.UpdateMinimapConfig=MinimapClusterMixin.UpdateMinimapConfig
+-- Diel unknown atlas and protected coords fall back individually, without loss.
+resetUnseen();dielAtlas="unknown";coords.protected=true
+open529();assert(not native.liveMapLease.footer and not s.zoomOrnament.shown and diel.point[2]==container and coords.point[2]==Minimap)
+assert(native:ToggleLiveMinimap("binding"));coords.protected=false;footerRestored()
+dielAtlas="UI-HUD-Minimap-NightCycle";open529();assert(native.liveMapLease.footer and diel.point[2]==s.root)
+-- Exact anchor/scale restoration on combat deferral and OFF.
+locked=true;assert(not native:ToggleLiveMinimap("binding"));assert(native.liveMapLease and diel.point[2]==s.root)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");footerRestored();assert(Minimap.mask==stockMask)
+-- Inject failure after writing a footer anchor; transactional cleanup.
+local oldCoordsPoint=coords.SetPoint
+coords.SetPoint=function(self,a,b,...) oldCoordsPoint(self,a,b,...);if b==s.root then error("footer apply") end end
+assert(not native:ToggleLiveMinimap("binding"));coords.SetPoint=oldCoordsPoint;footerRestored();assert(Minimap.mask==stockMask)
+assert(cluster.shown and native:ToggleLiveMinimap("binding"))
+open529();immersion=false;native:Reconcile("preference");footerRestored();assert(cluster.shown and Minimap.mask==stockMask)
+print("P0530 first-open stock policy, exact/foreign precedence, restricted/build/rotation fallback, Diel/coords footer and restoration PASS")

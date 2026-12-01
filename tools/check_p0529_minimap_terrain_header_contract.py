@@ -21,8 +21,10 @@ for t in ('restoreMapPoints(t.container,t.points','t.container:SetScale(t.scale)
     assert release.index(t)<release.index('self.liveMapLease = nil')
 opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function NativeAccess:RequestLiveMinimap',1)[0]
 assert opening.index('captureMapIndependentLayout(lease)')<opening.index('self.liveMapLease = lease')<opening.index('applyMapIndependentLayout(lease,shell)')
-# Exact mask gate remains unchanged; fitting geometry is independent.
-assert 'mask-restore-token-unobserved' in n and 'if not mapAsset(asset) then return nil' in n
+# P0530 adds a build/layout-gated canonical stock fallback; observed/restricted
+# token paths and independent fit remain unchanged. P0530 owns extra policy tests.
+assert 'mask-restore-token-unobserved' in n and 'if not mapAsset(asset) then' in n
+assert 'if not self.liveMapMaskExternalSeen then' in n and 'local eligible,reason=stockMapMaskPolicy(lease)' in n
 assert n.count('SetMaskTexture')==3 and 'SetCVar(' not in n
 # No direct map sizing/reparenting, blanket hiding or newly invented native controls.
 for t in ('Minimap:SetSize(', 'Minimap:SetScale(', 'Minimap:Hide()', 'SetParent(', 'SetScript("OnUpdate"', 'C_Timer', 'SetTextColor(', 'GetRegions('):

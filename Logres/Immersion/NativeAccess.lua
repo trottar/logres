@@ -555,12 +555,37 @@ local function captureMapTrim()
     return trim, reason
 end
 
--- P0528: the pinned native API documents a setter but no getter. A
--- source-proven stock reset is not proof of the prior asset in a modded UI.
--- Observe precisely this setter, never replace it or reassert a mask. An
--- ordinary observed asset (or an actual ordinary getter, if exposed by the
--- client) is the only restoration token. Nothing is persisted across reload.
+-- P0528 exact observed/getter assets retain priority. P0530 adds a narrowly
+-- build/layout-gated canonical stock restoration policy for first open only
+-- when no external setter was seen. This is not proof of the prior asset.
+-- Never persist mask tokens, reset CVars, or reassert foreign writes.
 local SQUARE_MAP_MASK = "Interface\\Buttons\\WHITE8X8"
+local FOREVER_STOCK_MASK = "ui-hud-minimap-frame-generic-mask"
+local function stockMapMaskPolicy(lease)
+    -- Exact Forever client observed in #29991-30009 and pinned Camelot
+    -- ModeData. Only the recognized fixed native independent layout.
+    -- No inference for rotated, custom/restricted, or other client layouts.
+    if not lease.independentLayout or not lease.trim or not mapUnlocked() then return false,"stock-layout-unavailable" end
+    local ok, eligible, reason = pcall(function()
+        local version, build, _, interface = GetBuildInfo()
+        if not mapOrdinary(version) or not mapOrdinary(build) or not mapOrdinary(interface)
+            or version ~= "1.60.1" or build ~= "71139" or interface ~= 16001 then return false,"stock-build-unverified" end
+        local rotated
+        if C_CVar and type(C_CVar.GetCVarBool)=="function" then
+            rotated=C_CVar.GetCVarBool("rotateMinimap")
+        elseif type(GetCVarBool)=="function" then
+            rotated=GetCVarBool("rotateMinimap")
+        end
+        if not mapOrdinary(rotated) or rotated ~= false then return false,"stock-fixed-mode-unverified" end
+        local method = lease.frame.UpdateMinimapConfig
+        local nativeMethod = MinimapClusterMixin and MinimapClusterMixin.UpdateMinimapConfig
+        if not mapOrdinary(method) or not mapOrdinary(nativeMethod) or type(method)~="function"
+            or method~=nativeMethod then return false,"stock-method-unverified" end
+        return true,"stock-policy-eligible"
+    end)
+    if not ok then return false,"stock-policy-query-failed" end
+    return eligible==true,reason
+end
 local function mapAsset(asset)
     return mapOrdinary(asset) and ((type(asset) == "string" and #asset > 0 and #asset <= 512)
         or mapNumber(asset, 1, 2147483647, true))
@@ -578,6 +603,7 @@ function NativeAccess:InstallLiveMapMaskObserver()
         -- a nested or later foreign write supersedes our mask lease.
         local ordinary = mapAsset(asset)
         if ordinary and owner.liveMapMaskWriting ~= nil and asset == owner.liveMapMaskWriting then return end
+        owner.liveMapMaskExternalSeen = true
         owner.liveMapMaskObserved = ordinary and asset or nil
         local lease = owner.liveMapLease
         if lease and lease.mask and lease.map == frame then
@@ -588,10 +614,12 @@ function NativeAccess:InstallLiveMapMaskObserver()
     if not ok then return false end
     self.liveMapMaskObserverFrame = map
     self.liveMapMaskObserved = nil
+    self.liveMapMaskExternalSeen = false
     return true
 end
 
 function NativeAccess:CaptureLiveMapMask(lease)
+    self.liveMapStockPolicyReason="not-needed"
     if not lease.trim then return nil, "fixed-layout-required" end
     if not self:InstallLiveMapMaskObserver() then return nil, "mask-observer-unavailable" end
     local map = lease.map
@@ -601,12 +629,27 @@ function NativeAccess:CaptureLiveMapMask(lease)
         local ok, observed = pcall(map.GetMaskTexture, map)
         if not ok or not mapAsset(observed) then
             self.liveMapMaskObserved = nil
+            self.liveMapMaskExternalSeen = true
+            self.liveMapStockPolicyReason="restricted-getter"
             return nil, "mask-getter-restricted-or-invalid"
         end
         asset = observed
         self.liveMapMaskObserved = asset
     end
-    if not mapAsset(asset) then return nil, "mask-restore-token-unobserved" end
+    if not mapAsset(asset) then
+        -- Do not replace a restricted/invalid external token. Stock policy
+        -- is deliberately separate from an exact capture and never claims it.
+        if not self.liveMapMaskExternalSeen then
+            local eligible,reason=stockMapMaskPolicy(lease)
+            self.liveMapStockPolicyReason=reason
+            if eligible then
+                return {asset=FOREVER_STOCK_MASK, stockPolicy=true}, "stock-mask-policy-captured"
+            end
+        else
+            self.liveMapStockPolicyReason="external-token-unavailable"
+        end
+        return nil, "mask-restore-token-unobserved"
+    end
     return {asset=asset}, "mask-token-captured"
 end
 
@@ -742,7 +785,7 @@ end
 -- P0529: independent, reversible geometry of the source-identified native
 -- MinimapContainer and native zone header. Only a centered, square-sized
 -- fixed layout with fully captured ordinary geometry is eligible. Shape
--- remains a separate exact-token mask trial; do not guess the original.
+-- remains a separate mask lease; exact token preferred, P0530 stock policy bounded.
 local function captureMapPoints(frame, allowedParent)
     local count = frame:GetNumPoints()
     if not mapNumber(count, 1, 8, true) then return nil end
@@ -812,6 +855,49 @@ local function captureMapIndependentLayout(lease)
     return token,reason
 end
 
+-- P0530: move the known native day/night and coordinate displays into the
+-- footer. Preserve native content and scripts; no invisible click regions.
+local function captureMapFooter(lease)
+    local t=lease.independentLayout
+    if not t then return nil,"footer-layout-required" end
+    local function capture(frame, relative, width, height, x)
+        if not mapLeaseParentSafe(frame,t.container) then return nil end
+        local points=captureMapPoints(frame,relative)
+        local w,h,scale=frame:GetWidth(),frame:GetHeight(),frame:GetScale()
+        local effective,rootEffective=frame:GetEffectiveScale(),lease.frame:GetEffectiveScale()
+        if not points or not mapNumber(w,1,500) or not mapNumber(h,1,500)
+            or not mapNumber(scale,0.1,10) or not mapNumber(effective,0.001,100)
+            or not mapNumber(rootEffective,0.001,100) then return nil end
+        local projected=effective/rootEffective*lease.fitScale*t.targetScale/t.scale
+        local factor=math.min(width/(w*projected),height/(h*projected))
+        local target=scale*factor
+        local targetEffective=projected*factor
+        if not mapNumber(target,0.05,3) or not mapNumber(targetEffective,0.05,5) then return nil end
+        return {frame=frame,parent=t.container,points=points,scale=scale,targetScale=target,
+            targetEffective=targetEffective,x=x}
+    end
+    local tokens={}
+    local ok,diel=pcall(function()
+        local d=lease.frame.DielFrame
+        if not mapLeaseParentSafe(d,t.container) or not mapLeaseParentSafe(d.Background,d) then return nil end
+        local kind,atlas=d:GetObjectType(),d.Background:GetAtlas()
+        if not mapOrdinary(kind) or kind~="Frame" or not mapOrdinary(atlas) or type(atlas)~="string"
+            or (atlas:lower()~="ui-hud-minimap-daycycle" and atlas:lower()~="ui-hud-minimap-nightcycle") then return nil end
+        return capture(d,t.container,22,22,30)
+    end)
+    if ok and diel then tokens[#tokens+1]=diel end
+    local coordOK,coords=pcall(function()
+        local c=t.container.PlayerCoords
+        if not mapLeaseParentSafe(c,t.container) or not mapLeaseParentSafe(c.CoordText,c) then return nil end
+        local kind,textKind=c:GetObjectType(),c.CoordText:GetObjectType()
+        if not mapOrdinary(kind) or kind~="Frame" or not mapOrdinary(textKind) or textKind~="FontString" then return nil end
+        return capture(c,lease.map,96,18,298)
+    end)
+    if coordOK and coords then tokens[#tokens+1]=coords end
+    if #tokens==0 then return nil,"footer-owners-unavailable" end
+    return {tokens=tokens,centerZoom=coordOK and coords~=nil},#tokens==2 and "footer-captured" or "footer-partial"
+end
+
 local function restoreMapPoints(frame, points, fallback)
     local ok=pcall(function()
         frame:ClearAllPoints()
@@ -846,6 +932,15 @@ local function applyMapIndependentLayout(lease, shell)
         v.region:SetVertexColor(v.r,v.g,v.b,0)
     end
     lease.terrainWidth,lease.terrainHeight=t.width,t.height
+end
+
+local function applyMapFooter(lease,shell)
+    for _,v in ipairs(lease.footer.tokens) do
+        v.touched=true
+        v.frame:SetScale(v.targetScale)
+        v.frame:ClearAllPoints()
+        v.frame:SetPoint("CENTER",shell.root,"BOTTOMLEFT",v.x/v.targetEffective,24/v.targetEffective)
+    end
 end
 
 -- P0529 explicit incident-only, bounded named button inventory. Never use
@@ -950,7 +1045,7 @@ end
 function NativeAccess:RefreshLiveMinimapZoom()
     if not self.liveMapLease then return end
     local z, n = mapZoom()
-    self.liveMapShell:RenderNative({kind="native", zoom=z, levels=n, terrainFit=self.liveMapLease.independentLayout ~= nil})
+    self.liveMapShell:RenderNative({kind="native", zoom=z, levels=n, terrainFit=self.liveMapLease.independentLayout ~= nil, footerFit=self.liveMapLease.footer and self.liveMapLease.footer.centerZoom})
 end
 
 function NativeAccess:StepLiveMinimapZoom(delta)
@@ -988,9 +1083,19 @@ function NativeAccess:ReleaseLiveMinimap(reason)
             elseif not lease.mask.touched then
                 -- Setup did not reach the mask setter.
             elseif self:WriteLiveMapMask(lease, lease.mask.asset) then
-                self.liveMapMaskReason = "mask-restored"
+                self.liveMapMaskReason = lease.mask.stockPolicy and "stock-mask-restored" or "mask-restored"
             else
                 result = false
+            end
+        end
+        if lease.footer then
+            for _,v in ipairs(lease.footer.tokens) do
+                if v.touched then
+                    if mapLeaseParentSafe(v.frame,v.parent) then
+                        restore(function() v.frame:SetScale(v.scale) end)
+                        restore(function() restoreMapPoints(v.frame,v.points,{"CENTER",self.liveMapShell.root,"BOTTOMLEFT",v.x/v.targetEffective,24/v.targetEffective}) end)
+                    else result=false end
+                end
             end
         end
         local t=lease.independentLayout
@@ -1132,16 +1237,17 @@ function NativeAccess:OpenLiveMinimap()
     else
         self.liveMapTrimReason = "rotation-event-unavailable"
     end
-    lease.mask, self.liveMapMaskReason = self:CaptureLiveMapMask(lease)
     lease.launchers, self.liveMapLauncherReason = captureMapLaunchers(lease)
     lease.zoneFont, self.liveMapZoneFontReason = captureMapZoneFont(lease)
     lease.independentLayout, self.liveMapIndependentReason = captureMapIndependentLayout(lease)
+    lease.mask, self.liveMapMaskReason = self:CaptureLiveMapMask(lease)
+    lease.footer, self.liveMapFooterReason = captureMapFooter(lease)
     local prior = self.liveMapPrior
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
     local applied = pcall(function()
         Logres.MinimapPreview:Hide()
-        assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels, terrainFit=lease.independentLayout ~= nil}))
+        assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels, terrainFit=lease.independentLayout ~= nil, footerFit=lease.footer and lease.footer.centerZoom}))
         shell.root:Show()
         frame:SetScale(scale)
         frame:SetAlpha(0.75)
@@ -1156,7 +1262,7 @@ function NativeAccess:OpenLiveMinimap()
         if lease.mask and not lease.mask.external then
             lease.mask.touched = true
             assert(self:WriteLiveMapMask(lease, SQUARE_MAP_MASK))
-            if not lease.mask.external then self.liveMapMaskReason = "square-mask-requested" end
+            if not lease.mask.external then self.liveMapMaskReason = lease.mask.stockPolicy and "square-stock-policy-requested" or "square-mask-requested" end
         end
         for _, token in ipairs(lease.launchers) do
             token.touched = true
@@ -1171,6 +1277,10 @@ function NativeAccess:OpenLiveMinimap()
         if lease.independentLayout then
             applyMapIndependentLayout(lease,shell)
             self.liveMapIndependentReason="independent-layout-requested"
+        end
+        if lease.footer then
+            applyMapFooter(lease,shell)
+            self.liveMapFooterReason=lease.footer.centerZoom and "footer-integrated-requested" or "footer-diel-requested"
         end
     end)
     if not applied then
@@ -1398,6 +1508,10 @@ function NativeAccess:GetDebugStatus()
         liveMinimapMaskObserved = self.liveMapMaskObserved ~= nil,
         liveMinimapMaskObserver = self.liveMapMaskObserverFrame ~= nil,
         liveMinimapMaskLease = self.liveMapLease ~= nil and self.liveMapLease.mask ~= nil,
+        liveMinimapStockMaskPolicy = self.liveMapLease ~= nil and self.liveMapLease.mask ~= nil and self.liveMapLease.mask.stockPolicy == true,
+        liveMinimapStockPolicyReason = self.liveMapStockPolicyReason or "not-attempted",
+        liveMinimapFooterReason = self.liveMapFooterReason or "not-attempted",
+        liveMinimapFooterCount = self.liveMapLease and self.liveMapLease.footer and #self.liveMapLease.footer.tokens or 0,
         liveMinimapLauncherReason = self.liveMapLauncherReason or "not-attempted",
         liveMinimapLauncherCount = self.liveMapLease and #(self.liveMapLease.launchers or {}) or 0,
         liveMinimapZoneFontReason = self.liveMapZoneFontReason or "not-attempted",

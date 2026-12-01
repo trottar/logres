@@ -1,0 +1,28 @@
+P0530 Automatic stock square mask and native minimap footer
+Verified baseline: 378d5b6e812aa0b4915296b57e5a251055d5e4ad
+Candidate runtime version: 0.0.393-dev
+PREWRITE: 388/388 STATIC PASS
+POSTWRITE: 388/388 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0530_MINIMAP_FIRST_OPEN_FOOTER.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0530_MINIMAP_FIRST_OPEN_FOOTER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0529_minimap_terrain_header_contract.py
+tools/check_p0530_minimap_first_open_footer_contract.py
+tools/test_p0525_live_minimap.lua
+P0530_MANIFEST.txt
