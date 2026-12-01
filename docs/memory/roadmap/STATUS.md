@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0546 — Questie-informed geographic Gaussian region pins (2026-12-01)
+
+P0545 `524d9b9d`, Forever session284 #34144, 0.0.406-dev: second user visual FAIL. Outdoor Westfall1436, square zoom0/radius233.33, three cells/697 requested tiles/peak .1534536, owned HIGH level20 shown, one accepted marker (7 accepted rows), zero focus attempts and failures. P0544 FAIL retained. Questie source audit: eligible starter spawns -> owner-registered pooled native-relative frames -> explicit fixed levels and OVERLAY textures/glow. P0546 replaces grid with 128 pooled, original textured Gaussian geographic regions, 45yd sigma/135yd cutoff, clipped UVs, stable per-generation optical gain with .68 conservative composite bound; original P0543 analytic model unchanged. Accepted marker right-click passthrough required for input, visual fallback if unavailable. Same shared eligibility/focus, native lease and outdoor square gate. Client UNVERIFIED; no exact giver glyphs, no foreign pin writes. See docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md.
+
 ## P0545 — Explicit minimap overlay layers and coexistence (2026-12-01)
 
 P0544 `9c3c35db`, Forever session282 #33985, 0.0.405-dev: user sees no Gaussian regions and no new markers. Running outdoor Westfall1436, zoom0/radius233.33, three cells/686 requested tiles/peak .1536868, accepted7/markers0, Questie state loaded-or-loading (not independently confirmed), four queries/25 draws/0 failures. L-074 visible FAIL; provider gate directly withholds markers. Missing explicit stacking is a source-supported hypothesis, not pixel proof. P0545 independent UIParent child anchored to native terrain, explicit HIGH strata/field20/marker21; remove foreign-load veto only for independently owned accepted markers, no foreign handlers or native mutations. Keep original Gaussian model/color/opacity, input, clipping and outdoor gate. Client UNVERIFIED; test visible field and owned focus, record duplicate/overlap if any.

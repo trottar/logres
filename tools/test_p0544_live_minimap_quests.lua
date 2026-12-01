@@ -2,7 +2,8 @@
 -- checks ownership and math; no assertion about real native landmark alignment.
 local root=assert(arg[1])
 local modules={}
-local L={Theme={mediaRoot="Interface\\AddOns\\Logres\\Media\\"},MinimapLiveActive=true}
+local L={Theme={mediaRoot="Interface\\AddOns\\Logres\\Media\\",
+    minimapQuestRegion={texture="original-region.tga",tint={0.26,0.075,0.035}}},MinimapLiveActive=true}
 function L:RegisterModule(name,options)
     local m={enabled=true};function m:IsEnabled() return self.enabled end
     modules[name]=m;return m
@@ -12,6 +13,7 @@ local prefs={immersionEnabled=true,activeQuestEnabled=true}
 function L:GetPreference(name) return prefs[name] end
 local locked,outdoors,inInstance,modifier,chat=false,true,false,false,nil
 local refusedClicks,refusedTiles,refusedEvent=false,false,nil
+local refusedPassThrough=false
 local questieLoaded=false
 local refuseLayer=false
 local unknownQuestie=false
@@ -28,9 +30,18 @@ function frameMethods:Show() self.shown=true end
 function frameMethods:SetAllPoints(parent) self.anchor=parent end
 function frameMethods:EnableMouse(on) assert(type(on)=="boolean");self.mouse=on end
 function frameMethods:EnableMouseWheel(on) self.wheel=on end
-function frameMethods:CreateTexture() return frame(self) end
+function frameMethods:CreateTexture(_,layer,_,sublevel) local t=frame(self);t.drawLayer=layer;t.sublevel=sublevel;return t end
 function frameMethods:SetColorTexture(...) if refusedTiles then error("tile denied") end;self.color={...} end
-function frameMethods:SetTexture(texture) self.texture=texture end
+function frameMethods:SetTexture(texture)
+    if refusedTiles and texture=="original-region.tga" then return false end
+    self.texture=texture;return true
+end
+function frameMethods:SetBlendMode(mode) self.blend=mode end
+function frameMethods:SetTexCoord(...) self.coords={...} end
+function frameMethods:SetFixedFrameLevel(on) self.fixedLevel=on end
+function frameMethods:SetTexelSnappingBias(n) self.snapBias=n end
+function frameMethods:SetSnapToPixelGrid(on) self.snap=on end
+function frameMethods:SetPassThroughButtons(name) if refusedPassThrough then error("passthrough refused") end;self.passThrough=name end
 function frameMethods:SetVertexColor(...) self.vertex={...} end
 function frameMethods:SetSize(w,h) self.width,self.height=w,h end
 function frameMethods:GetWidth() return self.anchor and self.anchor.width or self.width end
@@ -91,32 +102,60 @@ function probe:CaptureQuestDensityEvidence(scratch,result)
 end
 -- Both fresh model and native accepted rows are visible; density has no input.
 O:Start(shell);local d=O:GetDebugStatus()
-assert(O.running and O.root.shown and d.tiles>0 and d.peakAlpha>0 and d.peakAlpha<=0.28,d.reason)
+assert(O.running and O.root.shown and d.regions==1 and d.tiles==0 and d.peakPinAlpha>0.6 and d.compositeAlphaBound<=0.68000001,d.reason)
 assert(d.markers==1 and d.overlapGroups==1 and d.acceptedRows==3 and queried==1)
 assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==false and O.root.wheel==false)
 assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
-assert(d.markerStrata=="HIGH" and d.markerLevel==21 and O.root.fixedStrata)
-local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2)
-for i,tile in ipairs(O.field) do if tile.shown then
-    local p=tile.point;assert(p[1]=="TOPLEFT" and p[2]==O.root and p[4]>=0 and p[4]+tile.width<=280.00001)
-    assert(p[5]<=0 and -p[5]+tile.height<=280.00001 and tile.alpha<=0.28)
+assert(d.markerStrata=="HIGH" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
+local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2 and first.passThrough=="RightButton")
+assert(#O.field==128 and d.renderPolicy=="geographic-gaussian-texture-pins")
+local R=L.MinimapQuestRegions
+local function assertPlan(p,view)
+    assert(p.width>0 and p.height>0 and p.x>=-view.width/2-1e-9 and p.x+p.width<=view.width/2+1e-9)
+    assert(p.y<=view.height/2+1e-9 and p.y-p.height>=-view.height/2-1e-9)
+    assert(p.u0>=-1e-9 and p.u1<=1+1e-9 and p.u0<p.u1)
+    assert(p.v0>=-1e-9 and p.v1<=1+1e-9 and p.v0<p.v1)
+end
+for _,pin in ipairs(O.field) do if pin.shown then
+    assert(pin.point[1]=="TOPLEFT" and pin.point[2]==O.root and pin.point[3]=="CENTER")
+    assert(pin.mouse==false and pin.wheel==false and pin.fixedLevel and pin.level==21)
+    assert(pin.art.drawLayer=="OVERLAY" and pin.art.texture=="original-region.tga" and pin.art.blend=="BLEND")
+    assertPlan({x=pin.point[4],y=pin.point[5],width=pin.width,height=pin.height,
+        u0=pin.art.coords[1],u1=pin.art.coords[2],v0=pin.art.coords[3],v1=pin.art.coords[4]},O.lastDraw)
 end end
--- Exact sampled saturated model, not additive overdraw. North-up and rotated.
-local model=O.cache.model
+-- The analytic P0543 model is unchanged; display uses textured Gaussian
+-- footprints with conservative source-over cap rather than a sampled grid.
 local view=O.lastDraw
+local model={cells={{x=view.x+80,y=view.y+40,weight=1.0},{x=view.x+180,y=view.y,weight=1.5},
+    {x=view.x+600,y=view.y+600,weight=1.0}}}
+local gain,bound=R:Gain(model)
+assert(gain<1 and bound<=0.68000001 and bound>0.67)
 for _,theta in ipairs({0,math.pi/2,-0.4}) do
     view.rotating=true;view.facing=theta
-    local field,peak=O:SampleField(model,view)
-    for _,i in ipairs({1,720,801,1600}) do
-        local ux=(((i-1)%40+0.5)/40*2-1)*view.radius
-        local uy=((math.floor((i-1)/40)+0.5)/40*2-1)*view.radius
-        local x=view.x+ux*math.cos(theta)+uy*math.sin(theta)
-        local y=view.y-ux*math.sin(theta)+uy*math.cos(theta)
-        assert(math.abs((field[i] or 0)-L.QuestOpportunityDensity:Opacity(model,x,y))<1e-10)
+    local plans,peak,crops=R:Plan(model,view,gain)
+    assert(#plans>=1 and #plans<=2 and peak>0 and peak<=bound and crops>=1)
+    for _,p in ipairs(plans) do
+        assertPlan(p,view)
+        -- Reconstruct the original center from clipped UV coordinates and
+        -- compare against the same geographic projection used for markers.
+        local cell=model.cells[p.cellIndex]
+        local projected=L.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
+            floorKey=view.floorKey,generation=view.generation,x=cell.x,y=cell.y})
+        local w,h=p.width/(p.u1-p.u0),p.height/(p.v1-p.v0)
+        assert(math.abs(p.x+(0.5-p.u0)*w-projected.x)<1e-8)
+        assert(math.abs(p.y-(0.5-p.v0)*h-projected.y)<1e-8)
     end
-    assert(peak<=0.28)
 end
+-- Two coincident supports: source-over upper bound is not exceeded.
+local crowded={cells={{x=view.x,y=view.y,weight=1.5},{x=view.x,y=view.y,weight=1.5}}}
+local cg,cb=R:Gain(crowded);local plans=R:Plan(crowded,view,cg)
+assert(#plans==2 and 1-(1-plans[1].alpha)*(1-plans[2].alpha)<=cb+1e-9 and cb<=0.68000001)
+assert(R:Gain({cells={{x=secret,y=0,weight=1}}})==nil)
+local many={cells={}};for i=1,129 do many.cells[i]={x=0,y=0,weight=1} end;assert(R:Gain(many)==nil)
 view.rotating=false;view.facing=0
+local edge={cells={{x=view.x+view.radius+50,y=view.y,weight=1}}}
+local ep=R:Plan(edge,view,R:Gain(edge));assert(#ep==1 and ep[1].u1<0.5);assertPlan(ep[1],view)
+view.shape="ROUND";assert(#R:Plan(edge,view,R:Gain(edge))==0);view.shape="SQUARE"
 local before=O.renderCount
 O:Tick();assert(queried==1 and O.renderCount==before,"stationary view mutated or queried")
 px=0.505;O:Tick();assert(queried==1 and O.renderCount>before,"movement must only reproject cached data")
@@ -137,7 +176,7 @@ locked=false;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_ENABLED");O:Tick();
 radius=70;zoom=3;O.driver.scripts.OnEvent(O.driver,"MINIMAP_UPDATE_ZOOM");O:Tick();assert(queried==2)
 radius=233;zoom=0;O.driver.scripts.OnEvent(O.driver,"MINIMAP_UPDATE_ZOOM");O:Tick();assert(queried==3)
 provider.questGeographyRevision=2;O:Tick();assert(queried==4)
-sourceStatus="index-partial";provider.questGeographyRevision=3;O:Tick();assert(queried==5 and O.tiles==0 and O.markers>0)
+sourceStatus="index-partial";provider.questGeographyRevision=3;O:Tick();assert(queried==5 and O.regions==0 and O.markers>0)
 assert(O:GetDebugStatus().densityReason=="withheld-incomplete-source")
 map=1437;local old=O.buttons[1];old.scripts.OnClick(old);assert(writes==1,"stale map click")
 map=1436;outdoors=false;O:Tick();assert(not O.root.shown and O.markers==0)
@@ -151,13 +190,15 @@ local function fresh()
     assert(loadfile(root..'/Logres/Navigation/MinimapPreview.lua','t',env))(nil,L);return L.LiveMinimapQuests
 end
 sourceStatus="home-zone-index"
-refusedClicks=true;O=fresh();O:Start(shell);assert(O.running and O.tiles>0 and O.markers==0 and not O.markerReady);O:Stop();refusedClicks=false
-refusedTiles=true;O=fresh();O:Start(shell);assert(O.running and O.tiles==0 and O.markers>0 and not O.fieldReady);O:Stop();refusedTiles=false
-questieLoaded=true;O=fresh();O:Start(shell);assert(O.running and O.tiles>0 and O.markers>0 and O.questieState=="loaded-or-loading")
+refusedClicks=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers==0 and not O.markerReady);O:Stop();refusedClicks=false
+refusedTiles=true;O=fresh();O:Start(shell);assert(O.running and O.regions==0 and O.markers>0 and not O.fieldReady);O:Stop();refusedTiles=false
+questieLoaded=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and O.questieState=="loaded-or-loading")
 local beforeForeign=writes;O.buttons[1].scripts.OnClick(O.buttons[1]);assert(writes==beforeForeign+1,"owned focus should not depend on foreign addon load state")
 O:Stop();questieLoaded=false
-unknownQuestie=true;O=fresh();O:Start(shell);assert(O.running and O.tiles>0 and O.markers>0 and O.questieState=="unknown");O:Stop();unknownQuestie=false
-O=fresh();O:Start(shell);assert(O.markers>0);O.driver.scripts.OnEvent(O.driver,"ADDON_LOADED","Questie");O:Tick();assert(O.tiles>0 and O.markers>0);O:Stop()
+unknownQuestie=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and O.questieState=="unknown");O:Stop();unknownQuestie=false
+O=fresh();O:Start(shell);assert(O.markers>0);O.driver.scripts.OnEvent(O.driver,"ADDON_LOADED","Questie");O:Tick();assert(O.regions>0 and O.markers>0);O:Stop()
 refuseLayer=true;O=fresh();O:Start(shell);assert(not O.running and not O.root.shown);refuseLayer=false
 refusedEvent="QUEST_LOG_UPDATE";O=fresh();O:Start(shell);assert(not O.running and not O.root.shown);refusedEvent=nil
-print("P0544 actual-source clipped Gaussian, cache/zoom/movement/eligibility, independent capabilities, accepted focus/overlap, modifiers, combat/OFF/close and stale-context PASS; live appearance UNVERIFIED")
+refusedPassThrough=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and not O.markerClickReady)
+assert(not O.buttons[1].mouse and O:GetDebugStatus().markerReason=="right-click-pass-through-unavailable");O:Stop();refusedPassThrough=false
+print("P0546 actual-source clipped textured Gaussian, cache/zoom/movement/eligibility, independent capabilities, accepted focus/overlap, modifiers, combat/OFF/close and stale-context PASS; live appearance UNVERIFIED")

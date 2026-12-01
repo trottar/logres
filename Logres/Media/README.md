@@ -245,3 +245,7 @@ Two additive RGBA TGA assets in `Dock/`: `dock_tab.tga` (96x34) and `dock_fallba
 ## P0219 compass approved secondary role assets
 
 The three new TGA files in `Compass/` are direct small-scale redraws of approved sheet-12 roles: quest pennon (10x18 px runtime art), neutral bronze/bone local POI seal (9x9), and muted-amber tracking facet (4x5). `Theme.compass` defines asset paths and role sizes; production `Compass.lua` creates noninteractable textures that are **hidden except during explicit developer-panel art preview**. They are not sourced from or claiming real quest/POI/tracking detections. Heading/manual waypoint artwork, bearing source, stock minimap and v4 anchors are unchanged.
+
+## P0546 — Original minimap quest region
+
+`Compass/minimap_quest_region.tga` is an original procedural 128x128 straight-alpha BGRA 3-sigma Gaussian footprint, not Questie artwork. Reproducible with `python3 tools/generate_minimap_quest_region.py`; SHA-256 `5afef6a10cc6df7b67becb2b6feba1656bbd4f7616a1ae6cc2d4a5c281e54b86`. Theme supplies warm dark ink tint, geography supplies scale/UV crop and opacity. See docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md.

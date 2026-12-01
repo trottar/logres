@@ -1,0 +1,36 @@
+P0546 Questie-informed geographic Gaussian region pins
+Verified baseline: 524d9b9d8fe244948c0bb778fe646a20bc0ee802
+Candidate runtime version: 0.0.407-dev
+PREWRITE: 401/401 STATIC PASS
+POSTWRITE: 401/401 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Media/Compass/minimap_quest_region.tga
+Logres/Media/README.md
+Logres/Media/Theme.lua
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0545_MINIMAP_OVERLAY_LAYERS.md
+docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0545_MINIMAP_OVERLAY_LAYERS.md
+docs/memory/patches/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0544_live_minimap_quests_contract.py
+tools/check_p0545_minimap_overlay_layers_contract.py
+tools/check_p0546_minimap_geographic_regions_contract.py
+tools/generate_minimap_quest_region.py
+tools/test_p0544_live_minimap_quests.lua
+P0546_MANIFEST.txt
