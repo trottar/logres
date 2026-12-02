@@ -1404,6 +1404,17 @@ function Probe:ReadQuestMapPOIs()
                 end
                 if role then
                     local row = { questID=questID, x=x, y=y, role=role }
+                    -- P0554: optional live presentation fact, never a native pin visibility claim.
+                    if role == "quest" and self.captureTurnInPlacement == true
+                        and type(C_QuestLog.ReadyForTurnIn) == "function" then
+                        local readyOK, ready = pcall(C_QuestLog.ReadyForTurnIn, questID)
+                        if readyOK and hasSecretChecker() then
+                            local classified, restricted = pcall(issecretvalue, ready)
+                            if classified and restricted == false and type(ready) == "boolean" and ready == true then
+                                row.readyForTurnIn = true
+                            end
+                        end
+                    end
                     row.distanceYards = self:DistanceYards(x,y)
                     local maxRadius = role == "quest" and 8 or 1
                     if type(row.distanceYards) == "number"

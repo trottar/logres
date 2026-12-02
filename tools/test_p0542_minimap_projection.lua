@@ -156,6 +156,21 @@ env.C_QuestLog.IsOnQuest=function(id)if id==999 then return secret end;return ol
 env.C_QuestLine={GetAvailableQuestLines=function()return {} end,RequestQuestLinesForMap=function() requests=requests+1 end}
 s=capture();assert(s.densityNativeRows==1 and s.densityAcceptedRows==1 and requests==0)
 assert(s.densityMapStatus=="ordinary-list" and s.densityLineStatus=="ordinary-list")
+-- P0554: optional readiness is positive ordinary true only, live scratch only.
+local probe=modules.NavigationSourceProbe
+local function readiness(value,enabled,fail)
+    local scratch={currentMapID=map,playerX=.4,playerY=.5,mapWidth=1000,mapHeight=2000,
+        viewRadius=100,secretSkipCount=0,failureCount=0,captureTurnInPlacement=enabled}
+    local result={mapID=map,playerX=.4,playerY=.5,mapWidth=1000,mapHeight=2000,radius=100}
+    env.C_QuestLog.ReadyForTurnIn=function(id) assert(id==2);if fail then error("unavailable") end;return value end
+    local _,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
+    assert(#accepted==1 and accepted[1].questID==2)
+    return accepted[1].readyForTurnIn
+end
+assert(readiness(true,true)==true and readiness(true,false)==nil)
+assert(readiness(false,true)==nil and readiness(secret,true)==nil and readiness(1,true)==nil and readiness(nil,true)==nil and readiness(true,true,true)==nil)
+env.C_QuestLog.ReadyForTurnIn=nil
+print("P0554 actual quest map readiness classification PASS")
 local prior=nearby.rows;nearby.rows={}
 for i=1,80 do nearby.rows[i]={npcID=100+i,x=.4,y=.5,questIDs={100+i}} end
 local bounded=nearby:QueryQuestGeography(map,.4,.5,1000,2000,200,{})

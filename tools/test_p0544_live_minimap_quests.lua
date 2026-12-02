@@ -14,6 +14,7 @@ function L:GetPreference(name) return prefs[name] end
 local locked,outdoors,inInstance,modifier,chat=false,true,false,false,nil
 local refusedClicks,refusedTiles,refusedEvent=false,false,nil
 local refusedPassThrough=false
+local refusedConnector,refusedEndpoint=false,false
 local refusedFieldUV=false
 local questieLoaded=false
 local refuseLayer=false
@@ -32,6 +33,14 @@ function frameMethods:SetAllPoints(parent) self.anchor=parent end
 function frameMethods:EnableMouse(on) assert(type(on)=="boolean");self.mouse=on end
 function frameMethods:EnableMouseWheel(on) self.wheel=on end
 function frameMethods:CreateTexture(_,layer,_,sublevel) local t=frame(self);t.drawLayer=layer;t.sublevel=sublevel;return t end
+function frameMethods:CreateLine(_,layer)
+    if refusedConnector then error("connector unavailable") end
+    local line=frame(self);line.drawLayer=layer;return line
+end
+function frameMethods:SetThickness(n) self.thickness=n end
+function frameMethods:SetHitRectThickness(n) self.hitThickness=n end
+function frameMethods:SetStartPoint(...) if refusedEndpoint then error("line denied") end;self.start={...} end
+function frameMethods:SetEndPoint(...) self.finish={...} end
 function frameMethods:SetColorTexture(...) if refusedTiles then error("tile denied") end;self.color={...} end
 function frameMethods:SetTexture(texture)
     if refusedTiles and texture=="original-field.tga" then return false end
@@ -364,3 +373,48 @@ O:Stop();assert(not O.cache and not O.driver.scripts.OnUpdate)
 probe.CaptureQuestDensityEvidence=originalCapture
 print("P0553 actual overlay finite continuation, accepted focus availability, complete field, revision/combat/close cancel PASS")
 print("P0549 actual-source stable geographic mesh, recenter invariance, bounded clipped translation, 30 Hz driver, merged palette, source cache, accepted focus, combat/OFF/close PASS; live motion UNVERIFIED")
+
+-- P0554: actual owned draw/placement with existing focus and lifecycle.
+px,py,radius,zoom=.5,.5,100,2
+rows={{questID=101,x=.5,y=.5,readyForTurnIn=true},{questID=202,x=.5,y=.5,readyForTurnIn=true},
+      {questID=303,x=.5,y=.55}}
+O=fresh();O:Start(shell)
+assert(O.connectorReady and O.offsetMarkers==1 and O.markers==2)
+local b=O.buttons[1];assert(b.point[4]==24 and b.point[5]==0 and b.mouse and b.shown and #b.choices==2)
+assert(b.turnInLine.shown and b.turnInLine.parent.mouse==false and b.turnInLine.parent.wheel==false)
+assert(b.turnInLine.mouse==false and b.turnInLine.wheel==false and b.turnInLine.hitThickness==0)
+assert(b.turnInLine.start[3]==7 and b.turnInLine.finish[3]==15)
+assert(O.buttons[2].point[4]==0 and math.abs(O.buttons[2].point[5]+70)<1e-6 and not O.buttons[2].turnInLine.shown)
+local clickBefore=writes;local previousFocus=focused
+b.scripts.OnClick(b);assert(writes==clickBefore+1 and focused~=previousFocus)
+px=.501;O:Tick();assert(math.abs(b.point[4]-22.6)<1e-6 and b.turnInLine.shown)
+-- Map edges: all candidates fit or fail open, with exact 24-unit displacement.
+local function group(id,x,y,ready)
+    return {x=x,y=y,choices={{questID=id,x=x/1000,y=y/1000,readyForTurnIn=ready}}}
+end
+local v={width=280,height=280}
+for _,xy in ipairs({{132,0},{-132,0},{0,132},{0,-132},{132,132},{-132,132},{132,-132},{-132,-132}}) do
+    local g=group(101,xy[1],xy[2],true);O:PlaceTurnIns({g},v)
+    assert(g.direction and math.abs(g.displayX)<=132 and math.abs(g.displayY)<=132)
+    assert(math.abs((g.displayX-g.x)^2+(g.displayY-g.y)^2-576)<1e-6)
+end
+local g=group(101,0,0,true);local obstacle=group(202,24,0,false)
+O:PlaceTurnIns({g,obstacle},v);assert(g.direction==2 and obstacle.displayX==nil)
+local h=group(101,0,0,true);O:PlaceTurnIns({h},v);assert(h.direction==2,"valid retained direction")
+local left,right=group(401,84,0,true),group(402,132,0,true)
+O:PlaceTurnIns({left,right},v);assert(left.direction==1 and right.direction==3,"reserve already displaced buttons")
+local crowded={group(101,0,0,true)}
+for i,xy in ipairs({{24,0},{-24,0},{0,24},{0,-24},{17,17},{-17,17},{17,-17},{-17,-17}}) do crowded[#crowded+1]=group(300+i,xy[1],xy[2],false) end
+O:PlaceTurnIns(crowded,v);assert(not crowded[1].direction)
+-- Mixed and duplicate ambiguous group: original position, original choices.
+rows[2].readyForTurnIn=nil;O.driver.scripts.OnEvent(O.driver,"QUEST_LOG_UPDATE");O:Tick()
+assert(O.offsetMarkers==0 and #b.choices==2 and not b.turnInLine.shown)
+rows[2].readyForTurnIn=true;rows[#rows+1]={questID=101,x=.5,y=.5};O.driver.scripts.OnEvent(O.driver,"QUEST_LOG_UPDATE");O:Tick()
+assert(O.offsetMarkers==0 and #b.choices==2);rows[#rows]=nil
+O.driver.scripts.OnEvent(O.driver,"QUEST_LOG_UPDATE");O:Tick();assert(O.offsetMarkers==1)
+locked=true;O:Tick();assert(not b.turnInLine.shown and not b.mouse and O.offsetMarkers==0)
+locked=false;O:Tick();assert(O.offsetMarkers==1 and b.turnInLine.shown)
+refusedEndpoint=true;O.markerDirty=true;O:Tick();assert(not O.connectorReady and O.offsetMarkers==0 and O.markers==2 and b.mouse and not b.turnInLine.shown)
+refusedEndpoint=false;O:Stop();assert(not b.turnInLine.shown)
+refusedConnector=true;O=fresh();O:Start(shell);assert(not O.connectorReady and O.markers==2 and O.buttons[1].mouse and O.offsetMarkers==0);O:Stop();refusedConnector=false
+print("P0554 actual owned marker placement, mixed/shared groups, edge/collision, focus, reuse/combat/close and capability fallback PASS; live UNVERIFIED")

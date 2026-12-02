@@ -1290,7 +1290,13 @@ do
                 end
                 if group then
                     local duplicate=false
-                    for _,choice in ipairs(group.choices) do if choice.questID==row.questID then duplicate=true;break end end
+                    for _,choice in ipairs(group.choices) do
+                        if choice.questID==row.questID then
+                            duplicate=true
+                            if row.readyForTurnIn~=true then group.turnInVeto=true end
+                            break
+                        end
+                    end
                     if not duplicate then group.choices[#group.choices+1]=row end
                 end
             end
@@ -1298,10 +1304,68 @@ do
         for _,group in ipairs(groups) do table.sort(group.choices,function(a,b)return a.questID<b.questID end) end
         return groups
     end
+    -- P0554: display-only turn-in coexistence. Reserve every original anchor
+    -- (including eventual fallback buttons), then reserve displaced buttons.
+    local TURN_IN_OFFSET = 24
+    local DIAGONAL = 1/math.sqrt(2)
+    local DIRECTIONS={{1,0},{-1,0},{0,1},{0,-1},{DIAGONAL,DIAGONAL},
+        {-DIAGONAL,DIAGONAL},{DIAGONAL,-DIAGONAL},{-DIAGONAL,-DIAGONAL}}
+    function Overlay:PlaceTurnIns(groups,view)
+        local previous=self.turnInDirections or {}
+        local directions,placed={},{}
+        local function clear(x,y,other)
+            return math.abs(x-other.x)>=PIN_SIZE+2 or math.abs(y-other.y)>=PIN_SIZE+2
+        end
+        for _,g in ipairs(groups) do
+            local ready=#g.choices>0 and not g.turnInVeto
+            local ids={}
+            for _,row in ipairs(g.choices) do
+                if row.readyForTurnIn~=true then ready=false end
+                ids[#ids+1]=row.questID
+            end
+            if ready then
+                local anchor=g.choices[1]
+                local key=table.concat(ids,",")..":"..anchor.x..":"..anchor.y
+                local function try(index)
+                    local d=DIRECTIONS[index]
+                    local x,y=g.x+d[1]*TURN_IN_OFFSET,g.y+d[2]*TURN_IN_OFFSET
+                    if math.abs(x)>view.width/2-PIN_SIZE/2 or math.abs(y)>view.height/2-PIN_SIZE/2 then return false end
+                    for _,other in ipairs(groups) do
+                        if other~=g and not clear(x,y,other) then return false end
+                    end
+                    for _,other in ipairs(placed) do if not clear(x,y,other) then return false end end
+                    g.displayX,g.displayY=x,y
+                    g.direction=index
+                    directions[key]=index
+                    placed[#placed+1]={x=x,y=y}
+                    return true
+                end
+                local kept=previous[key] and try(previous[key])
+                if not kept then for i=1,#DIRECTIONS do if try(i) then break end end end
+            end
+        end
+        self.turnInDirections=directions
+    end
+    function Overlay:DrawTurnInConnector(button,g)
+        local line=button.turnInLine
+        if not line then return false end
+        line:Hide()
+        if not g.direction then return false end
+        local d=DIRECTIONS[g.direction]
+        local finish=TURN_IN_OFFSET-(PIN_SIZE/2+1)/math.max(math.abs(d[1]),math.abs(d[2]))
+        local ok=pcall(function()
+            line:SetStartPoint("CENTER",self.root,g.x+d[1]*7,g.y+d[2]*7)
+            line:SetEndPoint("CENTER",self.root,g.x+d[1]*finish,g.y+d[2]*finish)
+            line:Show()
+        end)
+        if not ok then line:Hide();self.connectorReady=false;return false end
+        return true
+    end
     function Overlay:Clear(reason)
         self.reason=reason or "withdrawn"
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil
+        self.turnInDirections=nil;self.offsetMarkers=0
         if not self.presented then return end
         self.presented=false
         if self.root then self.root:Hide() end
@@ -1309,6 +1373,7 @@ do
         self.fieldActive={};self.fieldFree={}
         for _,art in ipairs(self.field or {}) do self.fieldFree[#self.fieldFree+1]=art end
         for _,button in ipairs(self.buttons or {}) do
+            if button.turnInLine then button.turnInLine:Hide() end
             button.choices=nil;button:EnableMouse(false);button:Hide();hideTooltip(button)
         end
     end
@@ -1452,6 +1517,24 @@ do
             button:SetScript("OnLeave",function(b) pcall(hideTooltip,b) end)
         end
         end)
+        -- Independent optional artwork; no new interactive frame or native pin access.
+        self.connectorReady=self.markerReady and pcall(function()
+            local layer=CreateFrame("Frame",nil,root)
+            layer:Hide();layer:EnableMouse(false);layer:EnableMouseWheel(false);layer:SetAllPoints(root)
+            layer:SetFrameStrata(OVERLAY_STRATA);layer:SetFrameLevel(MARKER_LEVEL)
+            for _,button in ipairs(self.buttons) do
+                local line=layer:CreateLine(nil,"ARTWORK")
+                line:Hide();button.turnInLine=line
+                -- The exact Forever line API also exposes its own hit rect.
+                -- Disable region input where exposed, not only the parent frame.
+                if type(line.EnableMouse)=="function" then line:EnableMouse(false) end
+                if type(line.EnableMouseWheel)=="function" then line:EnableMouseWheel(false) end
+                line:SetHitRectThickness(0)
+                line:SetThickness(1.2);line:SetColorTexture(0.80,0.64,0.38,0.85)
+                assert(type(line.SetStartPoint)=="function" and type(line.SetEndPoint)=="function")
+            end
+            layer:Show()
+        end)
         -- Each optional presentation capability fails independently.
         if not self.fieldReady then for _,art in ipairs(self.field) do art:Hide() end end
         if not self.markerReady then
@@ -1575,7 +1658,7 @@ do
         self.dirty=false;self.generation=(self.generation or 0)+1
         local result={mapID=view.mapID,playerX=px,playerY=py,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=radius}
         local scratch={currentMapID=view.mapID,playerX=px,playerY=py,
-            mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=radius,secretSkipCount=0,failureCount=0,densityBatch=batch}
+            mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=radius,secretSkipCount=0,failureCount=0,densityBatch=batch,captureTurnInPlacement=true}
         self.queryCount=(self.queryCount or 0)+1
         local model,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
         local qualified=result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
@@ -1617,17 +1700,37 @@ do
             self.lastDraw=view
         else view=previous end
         local groups=self.markerReady and self:GroupMarkers(cache.accepted,view) or {}
+        if self.connectorReady then self:PlaceTurnIns(groups,view) end
+        -- Prepare artwork first. Any connector failure rolls back all offsets
+        -- in this draw without withdrawing the original clickable markers.
+        local offsets=0
+        if self.connectorReady then
+            for i,g in ipairs(groups) do
+                if g.direction then
+                    if self:DrawTurnInConnector(self.buttons[i],g) then offsets=offsets+1
+                    else self.connectorReady=false;break end
+                end
+            end
+        end
+        if not self.connectorReady then self.turnInDirections=nil;offsets=0 end
+        self.offsetMarkers=offsets
         local overlaps=0
         for i,b in ipairs(self.buttons) do
             local g=groups[i]
             if g then
-                b.choices=g.choices;b:ClearAllPoints();b:SetPoint("CENTER",self.root,"CENTER",g.x,g.y)
+                local displaced=self.connectorReady and g.direction
+                if not displaced and b.turnInLine then b.turnInLine:Hide() end
+                b.choices=g.choices;b:ClearAllPoints();b:SetPoint("CENTER",self.root,"CENTER",
+                    displaced and g.displayX or g.x,displaced and g.displayY or g.y)
                 local selected=false
                 for _,row in ipairs(g.choices) do if row.questID==focused then selected=true end end
                 b.art:SetVertexColor(1,selected and 0.94 or 0.77,selected and 0.68 or 0.37,selected and 1 or 0.82)
                 b:EnableMouse(click);b:Show()
                 if #g.choices>1 then overlaps=overlaps+1 end
-            else b.choices=nil;b:EnableMouse(false);b:Hide();hideTooltip(b) end
+            else
+                if b.turnInLine then b.turnInLine:Hide() end
+                b.choices=nil;b:EnableMouse(false);b:Hide();hideTooltip(b)
+            end
         end
         self.markerDirty=false;self.lastFocus=focused;self.lastClickable=click
         self.markers,self.overlapGroups=#groups,overlaps
@@ -1702,6 +1805,7 @@ do
             fieldRebuilds=self.fieldRebuilds or 0,fieldTranslations=self.fieldTranslations or 0,fieldTileWrites=self.fieldTileWrites or 0,
             fieldPool=#(self.field or {}),fieldFailures=self.fieldFailures or 0,
             acceptedRows=#(c.accepted or {}),markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
+            connectorReady=self.connectorReady==true,offsetMarkers=self.offsetMarkers or 0,
             queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
             focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult}
     end

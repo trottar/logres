@@ -17,7 +17,18 @@ for token in ('local FIELD_GRID, ATLAS_SIZE = 64,1024','local FIELD_CAP = (FIELD
               'local ok=pcall(self.DrawField,self,view,cache)','if not ok then self.fieldReady=false;',
               'renderPolicy="merged-gaussian-palette-field"'):
     assert token in s,token
-for token in ('SetColorTexture(', 'Minimap:Set', 'GetChildren(', 'GetRegions(', 'SetParent(',
+# P0554 permits only the independently owned connector Line color call.
+# Density remains atlas-only; all other presentation/native guards apply
+# to the entire overlay, including the connector.
+start='        -- Independent optional artwork; no new interactive frame or native pin access.'
+end='        -- Each optional presentation capability fails independently.'
+before, rest=s.split(start,1)
+connector, after=rest.split(end,1)
+assert connector.count('SetColorTexture(')==1
+assert 'line:SetColorTexture(0.80,0.64,0.38,0.85)' in connector
+assert 'layer:CreateLine(nil,"ARTWORK")' in connector
+assert 'SetColorTexture(' not in before+after
+for token in ('Minimap:Set', 'GetChildren(', 'GetRegions(', 'SetParent(',
               'SetMinimapObject', 'QuestieLoader','C_Timer','hooksecurefunc','pin.art:SetVertexColor'):
     assert token not in s,token
 assert s.count('probe:CaptureQuestDensityEvidence(')==1 and s.count('OnUpdate')==2

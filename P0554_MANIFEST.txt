@@ -1,0 +1,30 @@
+P0554 Owned turn-in minimap marker placement
+Verified baseline: a4d45c5618af7b650e69af306bb95b5fb92bbee8
+Candidate runtime version: 0.0.413-dev
+PREWRITE: 406/406 STATIC PASS
+POSTWRITE: 406/406 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/evidence/P0554_MINIMAP_TURN_IN_PLACEMENT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0546_minimap_geographic_regions_contract.py
+tools/check_p0548_minimap_merged_field_contract.py
+tools/check_p0554_minimap_turn_in_placement_contract.py
+tools/test_p0542_minimap_projection.lua
+tools/test_p0544_live_minimap_quests.lua
+P0554_MANIFEST.txt
