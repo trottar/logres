@@ -1,0 +1,31 @@
+P0550 Object-started quest opportunity coverage
+Verified baseline: 99dea93360f64c25848c92b9a1e104f66a71d733
+Candidate runtime version: 0.0.411-dev
+PREWRITE: 404/404 STATIC PASS
+POSTWRITE: 404/404 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0549_MINIMAP_FIELD_MOTION.md
+docs/memory/evidence/P0550_MINIMAP_QUEST_START_OBJECTS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/P0550_MINIMAP_QUEST_START_OBJECTS.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0550_minimap_quest_start_objects_contract.py
+tools/test_p0550_quest_start_objects.lua
+P0550_MANIFEST.txt

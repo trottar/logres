@@ -656,13 +656,25 @@ function Density:Build(map,width,height,px,py,radius,providerRows,nativeRows)
             add(row,"quest:"..row.questID,row.questID)
         end
     end
-    for i=1,math.min(#providerRows,1024) do
+    -- Independent typed identities: an object ID and an NPC ID can coincide.
+    -- Keep each original source cap; the combined field still has cap128.
+    local npcRows, objectRows=0,0
+    for i=1,math.min(#providerRows,2048) do
         local row=providerRows[i]
         if projectionOrdinary(row) and type(row)=="table" and projectionID(row.mapID,1) and row.mapID==map
-            and projectionID(row.npcID,1) and projectionOrdinary(row.questIDs) and type(row.questIDs)=="table" then
-            for j=1,math.min(#row.questIDs,32) do
-                local id=row.questIDs[j]
-                if projectionID(id,1) and not nativeIDs[id] then add(row,"npc:"..row.npcID,id) end
+            and projectionOrdinary(row.npcID) and projectionOrdinary(row.objectID)
+            and projectionOrdinary(row.questIDs) and type(row.questIDs)=="table" then
+            local key
+            if row.objectID==nil and projectionID(row.npcID,1) and npcRows<1024 then
+                npcRows=npcRows+1;key="npc:"..row.npcID
+            elseif row.npcID==nil and projectionID(row.objectID,1) and objectRows<1024 then
+                objectRows=objectRows+1;key="object:"..row.objectID
+            end
+            if key then
+                for j=1,math.min(#row.questIDs,32) do
+                    local id=row.questIDs[j]
+                    if projectionID(id,1) and not nativeIDs[id] then add(row,key,id) end
+                end
             end
         end
     end
@@ -753,8 +765,23 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     result.densityProviderRows=#query.rows;result.densityChecks=query.checked
     result.densityLimited=query.limited;result.densityVetoed=query.vetoed
     result.densityWithheld=query.withheld;result.densityFailures=query.failures
+    result.objectIndexStatus=query.objectIndexStatus;result.objectIndexedRows=query.objectIndexedRows
+    result.objectIndexWithheld=query.objectIndexWithheld;result.objectQualifiedRows=query.objectRows
+    result.objectChecked=query.objectChecked;result.objectLimited=query.objectLimited
+    result.objectWithheld=query.objectWithheld;result.objectFailures=query.objectFailures
+    result.nearestObjectID=query.nearestObjectID;result.nearestObjectQuestID=query.nearestObjectQuestID
+    result.nearestObjectReason=query.nearestObjectReason
     local model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
         result.radius,query.rows,nativeRows)
+    -- A new optional object feed must not erase the previously usable NPC
+    -- field if combined density exceeds the existing geographic cap.
+    if model.status=="model-partial" and (query.objectRows or 0)>0 then
+        local npcOnly={}
+        for _,row in ipairs(query.rows) do if row.npcID then npcOnly[#npcOnly+1]=row end end
+        model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
+            result.radius,npcOnly,nativeRows)
+        result.objectModelStatus="object-model-cap-npc-fallback"
+    end
     result.densityCells=#model.cells
     -- Aggregate only; no exact giver location or model is exported or rendered.
     result.densityCenterAlpha=Density:Opacity(model,result.playerX*result.mapWidth,result.playerY*result.mapHeight)

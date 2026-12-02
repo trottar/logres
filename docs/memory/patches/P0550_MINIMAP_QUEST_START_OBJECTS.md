@@ -1,0 +1,5 @@
+# P0550 — Object-started quest opportunity coverage
+
+Baseline `99dea93360f64c25848c92b9a1e104f66a71d733`, runtime 0.0.411-dev. P0548 runtime #34515, Forever session288, Westfall Alexston Farmstead: three cells, one clipped region, peak .004696, zero tiles and no field/query failures; five accepted markers, five focus attempts, latest cycle-confirmed. Screenshot native yellow offer near likely Burned-Out Remains object415107, quest79008; QuestieDB v1.1.8 Forever corrections corroborate Westfall 37.41,50.7 and object-start relation. Exact live quest identity/eligibility unverified. P0550 optional bounded typed object-starter index via existing driver, actual area spawns, shared quest eligibility and independent object budget, native priority and NPC fallback. No renderer/atlas or NPC compass changes. P0549 main verified; motion still runtime UNVERIFIED. L-074/L-030 PARTIAL. See docs/memory/evidence/P0550_MINIMAP_QUEST_START_OBJECTS.md.
+
+Exact guarded ZIP, full historical suite and actual-source object fixture. No atlas or motion changes. User owns commit/push.

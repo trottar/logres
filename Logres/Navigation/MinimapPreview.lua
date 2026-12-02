@@ -1669,6 +1669,10 @@ do
             densityNativeRows=d.densityNativeRows,densityProviderRows=d.densityProviderRows,
             densityChecks=d.densityChecks,densityLimited=d.densityLimited,densityVetoed=d.densityVetoed,
             densityWithheld=d.densityWithheld,densityFailures=d.densityFailures,densityLineStatus=d.densityLineStatus,
+            objectIndexStatus=d.objectIndexStatus,objectIndexedRows=d.objectIndexedRows,
+            objectIndexWithheld=d.objectIndexWithheld,objectQualifiedRows=d.objectQualifiedRows,objectModelStatus=d.objectModelStatus,
+            objectChecked=d.objectChecked,objectLimited=d.objectLimited,objectWithheld=d.objectWithheld,objectFailures=d.objectFailures,
+            nearestObjectID=d.nearestObjectID,nearestObjectQuestID=d.nearestObjectQuestID,nearestObjectReason=d.nearestObjectReason,
             fieldReady=self.fieldReady==true,playerX=v.playerX,playerY=v.playerY,
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
                 or self.markerClickReady==false and "right-click-pass-through-unavailable" or "native-accepted-source",

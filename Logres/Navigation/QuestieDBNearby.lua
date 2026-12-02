@@ -10,6 +10,8 @@ local MAX_QUEST_IDS_PER_NPC = 32
 local MAX_QUEST_ELIGIBILITY_CHECKS_PER_REFRESH = 16
 local MAX_QUEST_ELIGIBILITY_CACHE = 2048
 local MAX_CACHED_SPAWNS = 1024
+local MAX_OBJECT_CACHED_SPAWNS = 1024
+local MAX_OBJECT_ELIGIBILITY_CHECKS = 32
 local MAX_NEARBY = 8
 local MAX_MAP_PARENT_DEPTH = 12
 -- Service roles are source flags, NOT dependent on any historical quest.
@@ -524,10 +526,19 @@ function Nearby:StopIndex()
     self.scanning = false
     self.ids = nil
     self.npc = nil
+    self.objectReader, self.objectIDs = nil, nil
+end
+
+function Nearby:ResetObjectIndex(reason)
+    self.objectRows = {}
+    self.objectIndexStatus = reason
+    self.objectScanned, self.objectIDCount = 0, 0
+    self.objectTruncated, self.objectWithheld = false, 0
 end
 
 function Nearby:Unavailable(reason)
     self:StopIndex()
+    self:ResetObjectIndex(reason)
     self.complete = false
     self.rows = {}
     self.serviceRows = {}
@@ -744,6 +755,19 @@ function Nearby:StartIndex(reason)
     if not ids then self:Unavailable("npc-id-list-unavailable"); return end
     self.npc = npc
     self.ids = ids -- provider-owned read-only list; never modify.
+    -- P0550: optional static quest-start objects, not NPCs or services.
+    -- A separate finite phase of this same index driver starts after NPCs.
+    self:ResetObjectIndex("object-reader-unavailable")
+    local object = ordinary(_G.ObjectDB, "table")
+    if object and type(object.GetAllIds) == "function"
+        and type(object.questStarts) == "function" and type(object.spawns) == "function"
+        and type(object.factionID) == "function" and type(object.waypoints) == "function" then
+        local objectIDs = ordinary(read(object.GetAllIds), "table")
+        if objectIDs then
+            self.objectReader, self.objectIDs = object, objectIDs
+            self.objectIDCount, self.objectIndexStatus = #objectIDs, "indexing"
+        else self.objectIndexStatus = "object-id-list-unavailable" end
+    end
     self.idCount = #ids
     self.scanIndex = 1
     self.scanned = 0
@@ -772,6 +796,15 @@ end
 
 function Nearby:ScanChunk()
     if not self.scanning or not self.moduleEnabled then return end
+    if self.complete then
+        local ok = pcall(self.ScanObjectChunk, self)
+        if not ok then
+            self:ResetObjectIndex("object-index-failed")
+            self.questGeographyRevision = (self.questGeographyRevision or 0) + 1
+            self:StopIndex()
+        end
+        return
+    end
     local npc = self.npc
     local last = math.min(self.scanIndex + IDS_PER_FRAME - 1, self.idCount)
     for idx = self.scanIndex, last do
@@ -885,7 +918,86 @@ function Nearby:ScanChunk()
     if self.serviceEnabled then
         self.serviceStatus = self.serviceTruncated and "ready-partial" or "ready"
     end
-    self:StopIndex() -- finite build; no extra provider scan or periodic polling.
+    if self.objectIndexStatus == "indexing" then
+        -- Publish existing NPC/service readiness now; objects publish once,
+        -- on completion. No new driver or movement-triggered database scan.
+        self.ids, self.npc = nil, nil
+        return
+    end
+    self:StopIndex() -- finite build; no periodic polling.
+end
+
+function Nearby:ScanObjectChunk()
+    if self.objectIndexStatus ~= "indexing" then self:StopIndex(); return end
+    local object = self.objectReader
+    local last = math.min(self.objectScanned + IDS_PER_FRAME, self.objectIDCount)
+    local function known(fn, id)
+        local ok, value = pcall(fn, id)
+        if not ok or type(issecretvalue) ~= "function" then return nil, false end
+        local classified, secret = pcall(issecretvalue, value)
+        if not classified or secret ~= false then return nil, false end
+        return value, true
+    end
+    for index = self.objectScanned + 1, last do
+        local id = validQuestID(self.objectIDs[index])
+        if id then
+            local starts, startsKnown = known(object.questStarts, id)
+            if not startsKnown or (starts ~= nil and type(starts) ~= "table") then
+                self.objectTruncated = true
+            elseif starts and #starts > 0 then
+                local ids, seen = {}, {}
+                for i = 1, math.min(#starts, MAX_QUEST_IDS_PER_NPC) do
+                    local questID = validQuestID(starts[i])
+                    if questID and not seen[questID] then ids[#ids+1]=questID;seen[questID]=true end
+                end
+                if #starts > MAX_QUEST_IDS_PER_NPC then self.objectTruncated = true end
+                if #ids > 0 then
+                    local spawns, spawnsKnown = known(object.spawns, id)
+                    if not spawnsKnown or (spawns ~= nil and type(spawns) ~= "table") then
+                        self.objectTruncated = true
+                    else
+                        local here = spawns and ordinary(spawns[self.areaID], "table")
+                        if here then
+                            -- Use actual area-keyed spawns, not the primary-zone
+                            -- guess. A nonzero object faction mask, moving object,
+                            -- or explicit unknown phase is not inferred available.
+                            local faction, factionKnown = known(object.factionID, id)
+                            local waypoints, waypointsKnown = known(object.waypoints, id)
+                            local static = factionKnown and number(faction) == 0
+                                and waypointsKnown and (waypoints == nil
+                                    or (type(waypoints)=="table" and next(waypoints)==nil))
+                            if not static then self.objectWithheld = self.objectWithheld + 1
+                            else
+                                if #here > MAX_SPAWNS_PER_NPC then self.objectTruncated = true end
+                                for i=1,math.min(#here,MAX_SPAWNS_PER_NPC) do
+                                    local row=ordinary(here[i], "table")
+                                    local x,y,phase
+                                    if row then x,y=number(row[1]),number(row[2]);phase=row[3] end
+                                    local phaseKnown = row and ordinary(phase) ~= nil
+                                    local absentPhase = false
+                                    if row then
+                                        local ok,secret = pcall(issecretvalue, phase)
+                                        absentPhase = ok and secret == false and phase == nil
+                                    end
+                                    if x and y and x>=0 and x<=100 and y>=0 and y<=100
+                                        and (absentPhase or (phaseKnown and number(phase)==0)) then
+                                        if #self.objectRows < MAX_OBJECT_CACHED_SPAWNS then
+                                            self.objectRows[#self.objectRows+1]={objectID=id,x=x/100,y=y/100,questIDs=ids}
+                                        else self.objectTruncated=true end
+                                    else self.objectWithheld = self.objectWithheld + 1 end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    self.objectScanned = last
+    if last < self.objectIDCount then return end
+    self.objectIndexStatus = self.objectTruncated and "ready-partial" or "ready"
+    self.questGeographyRevision = (self.questGeographyRevision or 0) + 1
+    self:StopIndex()
 end
 
 local function readVector(value)
@@ -921,6 +1033,9 @@ function Nearby:GetQuestGeographySnapshot(map)
     end
     result.status = (self.truncated or self.questIDTruncated) and "index-partial" or "home-zone-index"
     result.mapID = current
+    result.objectIndexStatus = self.objectIndexStatus or "object-reader-unavailable"
+    result.objectIndexedRows = #(self.objectRows or {})
+    result.objectIndexWithheld = self.objectWithheld or 0
     local day = calendarDayKey()
     local cacheCurrent = day ~= nil and day == self.questEligibilityCalendarDay
     for i=1,math.min(#self.rows,MAX_CACHED_SPAWNS) do
@@ -940,6 +1055,24 @@ function Nearby:GetQuestGeographySnapshot(map)
             elseif status=="unknown" then result.unknown=result.unknown+1 end
         end
         result.rows[#result.rows+1]=item
+    end
+    -- Object rows are optional and published only when their finite index is
+    -- complete; an incomplete/absent object capability never erases NPCs.
+    if result.objectIndexStatus=="ready" or result.objectIndexStatus=="ready-partial" then
+        for i=1,math.min(#self.objectRows,MAX_OBJECT_CACHED_SPAWNS) do
+            local row=self.objectRows[i]
+            local item={mapID=current,objectID=row.objectID,x=row.x,y=row.y,questIDs={},
+                source="QuestieDB",evidence="historical-object"}
+            for j=1,math.min(#row.questIDs,MAX_QUEST_IDS_PER_NPC) do
+                local id=row.questIDs[j]
+                local cached=cacheCurrent and self.questEligibilityCache and self.questEligibilityCache[id]
+                local status=cached and (cached[1]==true and "cached-eligible" or "cached-rejected") or "unknown"
+                item.questIDs[#item.questIDs+1]={questID=id,status=status}
+                if status=="cached-eligible" then result.cachedEligible=result.cachedEligible+1
+                elseif status=="unknown" then result.unknown=result.unknown+1 end
+            end
+            result.rows[#result.rows+1]=item
+        end
     end
     return result
 end
@@ -1190,17 +1323,21 @@ end
 -- No-offer observations remain a conservative veto. Native positioned offers
 -- are represented by their native coordinates, not duplicated DB alternatives.
 function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs)
-    local out = {status="query-unavailable",rows={},checked=0,limited=false,vetoed=0,withheld=0,failures=0}
+    local out = {status="query-unavailable",rows={},checked=0,limited=false,vetoed=0,withheld=0,failures=0,
+        objectChecked=0,objectLimited=false,objectWithheld=0,objectFailures=0,objectRows=0}
     map,px,py,width,height,reach = number(map),number(px),number(py),number(width),number(height),number(reach)
     nativeIDs = ordinary(nativeIDs,"table")
     if not map or not px or not py or not width or not height or not reach or not nativeIDs
         or px<0 or px>1 or py<0 or py>1 or width<=0 or height<=0 or reach<=0 then return out end
     local snapshot = self:GetQuestGeographySnapshot(map)
     out.status = snapshot.status
+    out.objectIndexStatus=snapshot.objectIndexStatus
+    out.objectIndexedRows=snapshot.objectIndexedRows
+    out.objectIndexWithheld=snapshot.objectIndexWithheld
     if snapshot.mapID ~= map then return out end
     -- Work nearest first, but retain all indexed alternatives for qualified
     -- NPC/quest pairs (including offscreen alternatives) in the returned model.
-    local hits, memo, pairsByNPC = {}, {}, {}
+    local hits, memo, reasons, pairsByNPC, pairsByObject = {}, {}, {}, {}, {}
     for _,row in ipairs(snapshot.rows) do
         local dx,dy = (row.x-px)*width,(row.y-py)*height
         if math.abs(dx)<=reach and math.abs(dy)<=reach then
@@ -1208,47 +1345,69 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
         end
     end
     table.sort(hits,function(a,b)
+        -- Retain the preexisting NPC budget and priority. Object additions
+        -- cannot starve a previously qualified NPC or erase its whole field.
+        if (a.row.objectID~=nil)~=(b.row.objectID~=nil) then return a.row.objectID==nil end
         if a.distance~=b.distance then return a.distance<b.distance end
-        if a.row.npcID~=b.row.npcID then return a.row.npcID<b.row.npcID end
+        local aid,bid=a.row.npcID or a.row.objectID,b.row.npcID or b.row.objectID
+        if aid~=bid then return aid<bid end
         if a.row.x~=b.row.x then return a.row.x<b.row.x end
         return a.row.y<b.row.y
     end)
     for _,hit in ipairs(hits) do
         local row=hit.row
-        if self.observedNoOfferNPCIDs and self.observedNoOfferNPCIDs[row.npcID] == true then
+        if row.npcID and self.observedNoOfferNPCIDs and self.observedNoOfferNPCIDs[row.npcID] == true then
             out.vetoed=out.vetoed+1
         else
             for _,entry in ipairs(row.questIDs) do
                 local id=validQuestID(entry.questID)
                 if id and ordinary(nativeIDs[id],"boolean")~=true then
                     if memo[id]==nil then
-                        if out.checked>=64 then out.limited=true
+                        if row.objectID then
+                            if out.objectChecked>=MAX_OBJECT_ELIGIBILITY_CHECKS then out.objectLimited=true
+                            else
+                                out.objectChecked=out.objectChecked+1
+                                local ok,allowed,reason=pcall(independentlyEligible,id)
+                                memo[id]=ok and allowed==true
+                                reasons[id]=ok and reason or "eligibility-call-failed"
+                                if not memo[id] then out.objectWithheld=out.objectWithheld+1 end
+                                if not ok then out.objectFailures=out.objectFailures+1 end
+                            end
+                        elseif out.checked>=64 then out.limited=true
                         else
                             out.checked=out.checked+1
-                            local ok,allowed=pcall(independentlyEligible,id)
+                            local ok,allowed,reason=pcall(independentlyEligible,id)
                             memo[id]=ok and allowed==true
+                            reasons[id]=ok and reason or "eligibility-call-failed"
                             if not memo[id] then out.withheld=out.withheld+1 end
                             if not ok then out.failures=out.failures+1 end
                         end
                     end
+                    if row.objectID and not out.nearestObjectID then
+                        out.nearestObjectID,out.nearestObjectQuestID=row.objectID,id
+                        out.nearestObjectReason=reasons[id] or "object-budget-limited"
+                    end
                     if memo[id]==true then
-                        local qualified=pairsByNPC[row.npcID] or {}
+                        local byEntity,key=pairsByNPC,row.npcID
+                        if row.objectID then byEntity,key=pairsByObject,row.objectID end
+                        local qualified=byEntity[key] or {}
                         qualified[id]=true
-                        pairsByNPC[row.npcID]=qualified
+                        byEntity[key]=qualified
                     end
                 end
             end
         end
     end
     for _,row in ipairs(snapshot.rows) do
-        local allowed=pairsByNPC[row.npcID]
+        local allowed=row.objectID and pairsByObject[row.objectID] or (row.npcID and pairsByNPC[row.npcID])
         if allowed then
             local ids={}
             for _,entry in ipairs(row.questIDs) do
                 if allowed[entry.questID] then ids[#ids+1]=entry.questID end
             end
             if #ids>0 then
-                out.rows[#out.rows+1]={mapID=map,npcID=row.npcID,x=row.x,y=row.y,questIDs=ids}
+                out.rows[#out.rows+1]={mapID=map,npcID=row.npcID,objectID=row.objectID,x=row.x,y=row.y,questIDs=ids}
+                if row.objectID then out.objectRows=out.objectRows+1 end
             end
         end
     end
@@ -1321,6 +1480,11 @@ function Nearby:GetDebugStatus()
         serviceInnCached = self.serviceCategoryCached and self.serviceCategoryCached.inn or 0,
         serviceRepairCached = self.serviceCategoryCached and self.serviceCategoryCached.repair or 0,
         serviceTruncated = self.serviceTruncated == true,
+        objectIndexStatus = self.objectIndexStatus or "not-started",
+        objectIndexedRows = #(self.objectRows or {}),
+        objectScanned = self.objectScanned or 0,
+        objectIDCount = self.objectIDCount or 0,
+        objectIndexWithheld = self.objectWithheld or 0,
         coverage = "provider-canonical-zone-quests-and-service-spawns",
     }
 end
@@ -1329,6 +1493,7 @@ function Nearby:OnInitialize()
     self.moduleEnabled = false
     self.rows = {}
     self.state = "not-started"
+    self:ResetObjectIndex("not-started")
     self:InvalidateEligibility("initialize")
     self.serviceRows = {}
     self.serviceStatus = "not-started"
@@ -1381,6 +1546,7 @@ function Nearby:OnDisable()
     self:InvalidateEligibility("disabled")
     self.moduleEnabled = false
     self:StopIndex()
+    self:ResetObjectIndex("disabled")
     self.complete = false
     self.rows = {}
     self.serviceRows = {}
