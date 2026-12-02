@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0553 — Bounded minimap density continuation (2026-12-02)
+
+P0552 main `d492cedf` verified. Forever 71139 #35845/#35847/#35855 overlay never stopped; failed private-namespace diagnostic. #35933 stock-map (navigation), lease/mask off, overlay hidden, markers0, yellow question mark persists; ownership isolation PASS scoped, no per-quest native visibility capability, duplicate remains OPEN. Cathedral map1453 repeated density query-partial at 64 NPC checks, 63 withheld/1 qualified/0 tiles. P0553 bounded live-only continuation: max four passes of 64 NPC checks, independent 32 object cap on final pass, complete-only field, generation guard, no new driver; accepted glyphs/focus/atlas/native untouched. 0.0.412-dev client UNVERIFIED; L-074/L-030 PARTIAL. See docs/memory/evidence/P0553_MINIMAP_DENSITY_BATCHES.md.
+
 ## P0552 — Minimap marker ownership isolation (2026-12-02)
 
 P0551 main `aaa95f0c` verified. User reports QuestPOIs helper no visible change; IsFilteredOut false afterward; index22 active true before direct setter, duplicate persists, post-set active/restoration unconfirmed. Questie and QuestieDB initially loaded; after disabling Questie duplicate persists, load results false/false and true/true. Standalone Questie not necessary. Native QuestPOIs always-on; no documented per-blip suppression. Next isolate only Logres overlay via existing Stop and restore by close/reopen; no native mutation. L-074 PARTIAL, L-030 unchanged. See docs/memory/evidence/P0552_MINIMAP_MARKER_OWNERSHIP.md.

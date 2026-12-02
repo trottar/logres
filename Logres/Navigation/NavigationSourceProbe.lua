@@ -758,21 +758,28 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     if provider and provider.QueryQuestGeography then
         local reach=result.radius*math.sqrt(2)+3*DENSITY_SIGMA+DENSITY_CELL
         local ok,value=pcall(provider.QueryQuestGeography,provider,result.mapID,result.playerX,result.playerY,
-            result.mapWidth,result.mapHeight,reach,nativeIDs)
+            result.mapWidth,result.mapHeight,reach,nativeIDs,scratch.densityBatch)
         if ok then query=value else query.status="provider-query-failed" end
     end
     result.densityStatus=query.status
     result.densityProviderRows=#query.rows;result.densityChecks=query.checked
     result.densityLimited=query.limited;result.densityVetoed=query.vetoed
+    result.densityTotalChecks=query.totalChecked or query.checked
+    result.densityPasses=query.passes or 1
+    result.densityPending=query.pending==true and result.densityMapStatus=="ordinary-list" and result.densityLineStatus=="ordinary-list"
+    result.densityBatchReason=query.batchReason
     result.densityWithheld=query.withheld;result.densityFailures=query.failures
     result.objectIndexStatus=query.objectIndexStatus;result.objectIndexedRows=query.objectIndexedRows
     result.objectIndexWithheld=query.objectIndexWithheld;result.objectQualifiedRows=query.objectRows
     result.objectChecked=query.objectChecked;result.objectLimited=query.objectLimited
+    result.objectDeferred=query.objectDeferred==true
     result.objectWithheld=query.objectWithheld;result.objectFailures=query.objectFailures
     result.nearestObjectID=query.nearestObjectID;result.nearestObjectQuestID=query.nearestObjectQuestID
     result.nearestObjectReason=query.nearestObjectReason
-    local model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
-        result.radius,query.rows,nativeRows)
+    local model
+    if result.densityPending then model={status="pending",cells={}}
+    else model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
+        result.radius,query.rows,nativeRows) end
     -- A new optional object feed must not erase the previously usable NPC
     -- field if combined density exceeds the existing geographic cap.
     if model.status=="model-partial" and (query.objectRows or 0)>0 then

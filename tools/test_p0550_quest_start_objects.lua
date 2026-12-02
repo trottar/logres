@@ -97,6 +97,16 @@ q=query();model=D:Build(map,3500,2333.333,.414,.533,233.333,q.rows,{{questID=790
 -- Optional object budget does not consume the historical 64-NPC budget.
 for i=1,40 do local id=90000+i;questRows[id]={};N.objectRows[#N.objectRows+1]={objectID=id,x=.414,y=.533,questIDs={id}}end
 q=query();assert(q.objectLimited and q.objectChecked==32 and q.checked==1 and q.status=='home-zone-index')
+-- P0553: optional objects are deferred during NPC continuation; they get
+-- precisely the historical independent 32-check cap on the final NPC pass.
+local oldRows=N.rows;N.rows={};env.C_DateAndTime={GetCurrentCalendarTime=function()return {year=2026,month=12,monthDay=2}end}
+for i=1,80 do local id=92000+i;questRows[id]={};N.rows[#N.rows+1]={npcID=id,x=.414,y=.533,questIDs={id}}end
+local batch={};local first=N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{},batch)
+assert(first.pending and first.checked==64 and first.objectChecked==0 and first.objectDeferred and not first.objectLimited)
+local last=N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{},batch)
+assert(not last.pending and last.checked==16 and last.totalChecked==80 and last.objectChecked==32 and last.objectLimited and last.status=='home-zone-index')
+N.rows=oldRows;env.C_DateAndTime=nil
+print('P0553 NPC batches preserve independent final object budget PASS')
 -- Old object rows are not visible after a map change; cancel cleanly.
 map=1433;N:StartIndex('map-change');assert(#N.objectRows==0 and N.scanning and objectsRead==2)
 N:OnDisable();assert(not N.scanning and N.frame.OnUpdate==nil and #N.objectRows==0)

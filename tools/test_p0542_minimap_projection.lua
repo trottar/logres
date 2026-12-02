@@ -160,7 +160,48 @@ local prior=nearby.rows;nearby.rows={}
 for i=1,80 do nearby.rows[i]={npcID=100+i,x=.4,y=.5,questIDs={100+i}} end
 local bounded=nearby:QueryQuestGeography(map,.4,.5,1000,2000,200,{})
 assert(bounded.checked==64 and bounded.limited and bounded.status=="query-partial" and #bounded.rows==64)
-nearby.rows=prior
+-- P0553: actual provider continuation, no repeated checks across a generation.
+local function batchQuery(job, native)
+    return nearby:QueryQuestGeography(map,.4,.5,1000,2000,200,native or {},job)
+end
+local priorTruncated=nearby.questIDTruncated;nearby.questIDTruncated=false
+local calls={};local priorGet=env.QuestDB.Get
+function env.QuestDB.Get(id,key) if key=="name" then calls[id]=(calls[id] or 0)+1 end;return priorGet(id,key) end
+local job={};local first=batchQuery(job)
+assert(first.checked==64 and first.totalChecked==64 and first.pending and first.passes==1 and first.status=="query-partial")
+local second=batchQuery(job)
+assert(second.checked==16 and second.totalChecked==80 and second.passes==2 and not second.pending and not second.limited and second.status=="home-zone-index" and #second.rows==80)
+for _,n in pairs(calls) do assert(n==1,"eligibility repeated in same generation") end
+assert(nearby.questEligibilityChecksThisRefresh==11,"compass cache budget changed")
+-- An ordinary rejected quest stays rejected; no memo-based stale promotion.
+complete[101]=true;job={};first=batchQuery(job);second=batchQuery(job)
+assert(second.totalChecked==80 and second.withheld==1 and #second.rows==79)
+complete[101]=nil
+-- Strict day/revision/row identity/native-offer generation guards.
+for _,kind in ipairs({"day","revision","rows","nativeIDs","origin","state"}) do
+    job={};assert(batchQuery(job).pending)
+    local oldRows,oldDay,oldRev,oldState=nearby.rows,day,nearby.questGeographyRevision,nearby.state
+    if kind=="day" then day=day+1 elseif kind=="revision" then nearby.questGeographyRevision=(oldRev or 0)+1
+    elseif kind=="rows" then nearby.rows={table.unpack(oldRows)} elseif kind=="state" then nearby.state="fixture-state-changed" end
+    local refused=kind=="origin" and nearby:QueryQuestGeography(map,.401,.5,1000,2000,200,{},job)
+        or batchQuery(job,kind=="nativeIDs" and {[999]=true} or {})
+    assert(refused.batchReason=="generation-invalidated" and refused.limited and not refused.pending and #refused.rows==0,kind)
+    nearby.rows,day,nearby.questGeographyRevision,nearby.state=oldRows,oldDay,oldRev,oldState
+end
+-- No unbounded retries after four passes; >256 unique NPC quests remains partial.
+nearby.rows={};for i=1,270 do nearby.rows[i]={npcID=100+i,x=.4,y=.5,questIDs={100+i}} end
+job={};for pass=1,4 do
+    local b=batchQuery(job);assert(b.checked==64 and b.totalChecked==64*pass and b.passes==pass and b.limited and b.pending==(pass<4))
+end
+assert(batchQuery(job).batchReason=="generation-invalidated")
+-- Failed eligibility or unavailable calendar never authorizes continuation.
+nearby.rows={};for i=1,80 do nearby.rows[i]={npcID=100+i,x=.4,y=.5,questIDs={100+i}} end
+local calendar=env.C_DateAndTime;env.C_DateAndTime=nil
+local noClock=batchQuery({});assert(noClock.checked==64 and noClock.limited and not noClock.pending);env.C_DateAndTime=calendar
+local oldCheck=env.C_QuestLog.IsOnQuest;env.C_QuestLog.IsOnQuest=function(id)if id==101 then return true end;return oldCheck(id) end
+job={};local b=batchQuery(job);assert(b.pending);b=batchQuery(job);assert(#b.rows==79 and b.withheld==1);env.C_QuestLog.IsOnQuest=oldCheck
+nearby.rows=prior;nearby.questIDTruncated=priorTruncated
+print("P0553 provider finite batches, no repeated eligibility, total cap, negative memo, generation cancellation, unavailable calendar PASS")
 -- Same map ID/instance is insufficient if actual player coordinates disagree.
 miniMap=nil
 local oldUnitPosition=env.UnitPosition

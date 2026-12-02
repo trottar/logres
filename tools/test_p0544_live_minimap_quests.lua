@@ -335,4 +335,32 @@ refuseLayer=true;O=fresh();O:Start(shell);assert(not O.running and not O.root.sh
 refusedEvent="QUEST_LOG_UPDATE";O=fresh();O:Start(shell);assert(not O.running and not O.root.shown);refusedEvent=nil
 refusedPassThrough=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and not O.markerClickReady)
 assert(not O.buttons[1].mouse and O:GetDebugStatus().markerReason=="right-click-pass-through-unavailable");O:Stop();refusedPassThrough=false
+-- P0553: pending generations use the existing driver, preserve markers,
+-- commit only a complete field, and cancel on source/context transitions.
+local originalCapture=probe.CaptureQuestDensityEvidence
+local batchCalls=0
+local batchGoal=2
+function probe:CaptureQuestDensityEvidence(scratch,result)
+    local model,accepted=originalCapture(self,scratch,result)
+    local job=assert(scratch.densityBatch);job.calls=(job.calls or 0)+1;batchCalls=batchCalls+1
+    if job.calls<batchGoal then
+        result.densityStatus="query-partial";result.densityLimited=true;result.densityPending=true
+        result.densityPasses=job.calls;result.densityTotalChecks=job.calls*64
+        model={status="pending",cells={}}
+    else result.densityPending=false;result.densityPasses=job.calls;result.densityTotalChecks=(job.calls-1)*64+1 end
+    return model,accepted
+end
+O=fresh();O:Start(shell);assert(O.cache.pending and O.tiles==0 and O.markers>0 and O.buttons[1].mouse and batchCalls==1)
+local firstJob=O.cache.batch;local firstX=O.cache.playerX
+px=px+0.001;O:Tick();assert(firstJob.calls==2 and O.cache.playerX==firstX and not O.cache.pending and O.cache.batch==nil and O.tiles>0 and O.markers>0 and batchCalls==2)
+O:Tick();assert(batchCalls==2,"stationary completed generation queried again")
+O:Stop();assert(not O.cache)
+-- A revision invalidates the prior pending job before any further work.
+batchGoal=4;O=fresh();O:Start(shell);firstJob=O.cache.batch
+provider.questGeographyRevision=provider.questGeographyRevision+1;O:Tick();assert(O.cache.batch~=firstJob and firstJob.calls==1 and O.cache.pending and O.tiles==0)
+local oldJob=O.cache.batch;locked=true;O:Tick();assert(not O.cache and not O.root.shown and oldJob.calls==1)
+locked=false;O:Tick();assert(O.cache.batch~=oldJob and O.cache.pending and O.markers>0)
+O:Stop();assert(not O.cache and not O.driver.scripts.OnUpdate)
+probe.CaptureQuestDensityEvidence=originalCapture
+print("P0553 actual overlay finite continuation, accepted focus availability, complete field, revision/combat/close cancel PASS")
 print("P0549 actual-source stable geographic mesh, recenter invariance, bounded clipped translation, 30 Hz driver, merged palette, source cache, accepted focus, combat/OFF/close PASS; live motion UNVERIFIED")

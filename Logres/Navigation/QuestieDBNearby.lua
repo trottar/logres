@@ -1322,7 +1322,11 @@ end
 -- compass presentation quota and cache. Reuse the same current-player rules.
 -- No-offer observations remain a conservative veto. Native positioned offers
 -- are represented by their native coordinates, not duplicated DB alternatives.
-function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs)
+-- P0553: optional, caller-owned continuation for one live chart generation.
+-- Preserve the 64 NPC / 32 object fresh-check limits per pass; finish at most
+-- four passes. No persistent eligibility cache, new driver or partial field.
+local MAX_GEOGRAPHY_PASSES = 4
+function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs, batch)
     local out = {status="query-unavailable",rows={},checked=0,limited=false,vetoed=0,withheld=0,failures=0,
         objectChecked=0,objectLimited=false,objectWithheld=0,objectFailures=0,objectRows=0}
     map,px,py,width,height,reach = number(map),number(px),number(py),number(width),number(height),number(reach)
@@ -1335,9 +1339,36 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
     out.objectIndexedRows=snapshot.objectIndexedRows
     out.objectIndexWithheld=snapshot.objectIndexWithheld
     if snapshot.mapID ~= map then return out end
+    -- Only our private live chart passes this empty/owned table. Validate the
+    -- entire generation before reusing any ordinary eligibility results.
+    local day = batch and calendarDayKey()
+    if batch then
+        if batch.passes then
+            local same = batch.day~=nil and batch.day==day and batch.revision==(self.questGeographyRevision or 0)
+                and batch.rows==self.rows and batch.objectRows==self.objectRows and batch.state==self.state
+                and batch.map==map and batch.px==px and batch.py==py and batch.width==width
+                and batch.height==height and batch.reach==reach and snapshot.status=="home-zone-index"
+                and batch.passes<MAX_GEOGRAPHY_PASSES
+            for id in pairs(batch.nativeIDs) do if nativeIDs[id]~=true then same=false end end
+            for id in pairs(nativeIDs) do if batch.nativeIDs[id]~=true then same=false end end
+            if not same then
+                out.status="query-partial";out.limited=true;out.batchReason="generation-invalidated"
+                out.passes,out.totalChecked=batch.passes,batch.totalChecked
+                return out
+            end
+        elseif day and snapshot.status=="home-zone-index" then
+            batch.day,batch.revision,batch.rows,batch.objectRows,batch.state=day,self.questGeographyRevision or 0,self.rows,self.objectRows,self.state
+            batch.map,batch.px,batch.py,batch.width,batch.height,batch.reach=map,px,py,width,height,reach
+            batch.nativeIDs={};for id in pairs(nativeIDs) do batch.nativeIDs[id]=true end
+            batch.passes,batch.totalChecked,batch.totalWithheld=0,0,0
+            batch.memo,batch.reasons={},{}
+        else batch=nil end
+    end
+    if batch then batch.passes=batch.passes+1 end
     -- Work nearest first, but retain all indexed alternatives for qualified
     -- NPC/quest pairs (including offscreen alternatives) in the returned model.
     local hits, memo, reasons, pairsByNPC, pairsByObject = {}, {}, {}, {}, {}
+    if batch then memo,reasons=batch.memo,batch.reasons end
     for _,row in ipairs(snapshot.rows) do
         local dx,dy = (row.x-px)*width,(row.y-py)*height
         if math.abs(dx)<=reach and math.abs(dy)<=reach then
@@ -1364,7 +1395,12 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
                 if id and ordinary(nativeIDs[id],"boolean")~=true then
                     if memo[id]==nil then
                         if row.objectID then
-                            if out.objectChecked>=MAX_OBJECT_ELIGIBILITY_CHECKS then out.objectLimited=true
+                            -- Do not spend the independent object budget until
+                            -- the NPC pass is complete. Native and shared IDs
+                            -- still use the same memo, as in the one-shot path.
+                            if batch and out.limited then
+                                out.objectDeferred=true
+                            elseif out.objectChecked>=MAX_OBJECT_ELIGIBILITY_CHECKS then out.objectLimited=true
                             else
                                 out.objectChecked=out.objectChecked+1
                                 local ok,allowed,reason=pcall(independentlyEligible,id)
@@ -1385,7 +1421,7 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
                     end
                     if row.objectID and not out.nearestObjectID then
                         out.nearestObjectID,out.nearestObjectQuestID=row.objectID,id
-                        out.nearestObjectReason=reasons[id] or "object-budget-limited"
+                        out.nearestObjectReason=reasons[id] or (out.objectDeferred and "npc-continuation-pending" or "object-budget-limited")
                     end
                     if memo[id]==true then
                         local byEntity,key=pairsByNPC,row.npcID
@@ -1412,6 +1448,14 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
         end
     end
     if out.limited or out.failures>0 then out.status="query-partial" end
+    if batch then
+        batch.totalChecked=batch.totalChecked+out.checked
+        batch.totalWithheld=batch.totalWithheld+out.withheld
+        out.totalChecked,out.withheld,out.passes=batch.totalChecked,batch.totalWithheld,batch.passes
+        out.pending=out.limited and out.failures==0 and batch.passes<MAX_GEOGRAPHY_PASSES
+        out.batchReason=out.failures>0 and "eligibility-failed" or out.pending and "bounded-continuation"
+            or (out.limited and "bounded-limit" or "complete")
+    end
     return out
 end
 

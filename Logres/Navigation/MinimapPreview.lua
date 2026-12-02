@@ -1557,23 +1557,34 @@ do
         local revision=provider and provider.questGeographyRevision or 0
         local rows=provider and provider.rows
         local state=provider and provider.state
-        if not self.dirty and cache and cache.mapID==view.mapID and cache.instanceID==view.instanceID
+        local reusable=not self.dirty and cache and cache.mapID==view.mapID and cache.instanceID==view.instanceID
             and cache.mapWidth==view.mapWidth and cache.mapHeight==view.mapHeight
             and cache.revision==revision and cache.rows==rows and cache.state==state
-            and view.radius+math.sqrt((view.x-cache.x)^2+(view.y-cache.y)^2)<=cache.radius then return cache end
-        self:Clear("source-refresh")
+            and view.radius+math.sqrt((view.x-cache.x)^2+(view.y-cache.y)^2)<=cache.radius
+        if reusable and not cache.pending then return cache end
+        -- A finite pending generation advances on the existing leased driver.
+        -- Keep the original query footprint and ordinary memo; a context,
+        -- revision or coverage change drops the entire continuation.
+        local batch,px,py,radius,x,y
+        if reusable then
+            batch,px,py,radius,x,y=cache.batch,cache.playerX,cache.playerY,cache.radius,cache.x,cache.y
+        else
+            self:Clear("source-refresh")
+            batch,px,py,radius,x,y={},view.playerX,view.playerY,view.radius+MARGIN,view.x,view.y
+        end
         self.dirty=false;self.generation=(self.generation or 0)+1
-        local result={mapID=view.mapID,playerX=view.playerX,playerY=view.playerY,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=view.radius+MARGIN}
-        local scratch={currentMapID=view.mapID,playerX=view.playerX,playerY=view.playerY,
-            mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=view.radius+MARGIN,secretSkipCount=0,failureCount=0}
+        local result={mapID=view.mapID,playerX=px,playerY=py,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=radius}
+        local scratch={currentMapID=view.mapID,playerX=px,playerY=py,
+            mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=radius,secretSkipCount=0,failureCount=0,densityBatch=batch}
         self.queryCount=(self.queryCount or 0)+1
         local model,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
         local qualified=result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
             and result.densityLineStatus=="ordinary-list" and result.densityLimited==false and result.densityFailures==0
         cache={mapID=view.mapID,instanceID=view.instanceID,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
-            revision=revision,rows=rows,state=state,x=view.x,y=view.y,radius=result.radius,generation=self.generation,
+            revision=revision,rows=rows,state=state,x=x,y=y,playerX=px,playerY=py,radius=result.radius,generation=self.generation,
+            pending=result.densityPending==true,batch=result.densityPending==true and batch or nil,
             model=qualified and model or nil,accepted=accepted or {},result=result,
-            densityReason=qualified and "qualified-home-zone" or "withheld-incomplete-source"}
+            densityReason=qualified and "qualified-home-zone" or (result.densityPending==true and "withheld-bounded-continuation" or "withheld-incomplete-source")}
         if cache.model and not Regions:Validate(cache.model) then
             cache.model=nil;cache.densityReason="region-model-invalid"
         end
@@ -1668,10 +1679,11 @@ do
             densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
             densityNativeRows=d.densityNativeRows,densityProviderRows=d.densityProviderRows,
             densityChecks=d.densityChecks,densityLimited=d.densityLimited,densityVetoed=d.densityVetoed,
+            densityTotalChecks=d.densityTotalChecks,densityPasses=d.densityPasses,densityPending=d.densityPending,densityBatchReason=d.densityBatchReason,
             densityWithheld=d.densityWithheld,densityFailures=d.densityFailures,densityLineStatus=d.densityLineStatus,
             objectIndexStatus=d.objectIndexStatus,objectIndexedRows=d.objectIndexedRows,
             objectIndexWithheld=d.objectIndexWithheld,objectQualifiedRows=d.objectQualifiedRows,objectModelStatus=d.objectModelStatus,
-            objectChecked=d.objectChecked,objectLimited=d.objectLimited,objectWithheld=d.objectWithheld,objectFailures=d.objectFailures,
+            objectChecked=d.objectChecked,objectLimited=d.objectLimited,objectDeferred=d.objectDeferred,objectWithheld=d.objectWithheld,objectFailures=d.objectFailures,
             nearestObjectID=d.nearestObjectID,nearestObjectQuestID=d.nearestObjectQuestID,nearestObjectReason=d.nearestObjectReason,
             fieldReady=self.fieldReady==true,playerX=v.playerX,playerY=v.playerY,
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
