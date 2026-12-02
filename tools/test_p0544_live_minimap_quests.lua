@@ -103,13 +103,13 @@ function probe:CaptureQuestDensityEvidence(scratch,result)
 end
 -- Both fresh model and native accepted rows are visible; density has no input.
 O:Start(shell);local d=O:GetDebugStatus()
-assert(O.running and O.root.shown and d.regions==1 and d.tiles>0 and d.peakDensity>0.99 and d.peakDensity<=1 and d.fieldGrid==64 and d.fieldPool<=4096,d.reason)
+assert(O.running and O.root.shown and d.regions==1 and d.tiles>0 and d.peakDensity>0.99 and d.peakDensity<=1 and d.fieldGrid==64 and d.fieldPool<=4356,d.reason)
 assert(d.markers==1 and d.overlapGroups==1 and d.acceptedRows==3 and queried==1)
 assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==false and O.root.wheel==false)
 assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
 assert(d.markerStrata=="HIGH" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
 local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2 and first.passThrough=="RightButton")
-assert(#O.field<=4096 and d.renderPolicy=="merged-gaussian-palette-field")
+assert(#O.field<=4356 and d.renderPolicy=="merged-gaussian-palette-field")
 assert(O.fieldRoot.parent==O.root and O.fieldRoot.mouse==false and O.fieldRoot.wheel==false and O.fieldRoot.level==21)
 local R=L.MinimapQuestRegions
 local function assertPlan(p,view)
@@ -123,18 +123,28 @@ local function quantize(s) return math.max(0,math.min(15,math.floor((s-.12)*32+.
 local function corners(code)
     return {code%16,math.floor(code/16)%16,math.floor(code/256)%16,math.floor(code/4096)%16}
 end
-local count=0
-for i,art in pairs(O.fieldActive) do
-    assert(art.shown and art.parent==O.fieldRoot and art.point[1]=="TOPLEFT" and art.point[2]==O.root and art.point[3]=="CENTER")
-    assert(art.drawLayer=="OVERLAY" and art.texture=="original-field.tga" and art.blend=="BLEND")
-    assert(art.width>0 and art.height>0 and art.point[4]>=-O.lastDraw.width/2-1e-9 and art.point[4]+art.width<=O.lastDraw.width/2+1e-9)
-    assert(art.point[5]<=O.lastDraw.height/2+1e-9 and art.point[5]-art.height>=-O.lastDraw.height/2-1e-9)
-    local u0,u1,v0,v1=R:UV(art.fieldCode)
-    assert(art.coords[1]==u0 and art.coords[2]==u1 and art.coords[3]==v0 and art.coords[4]==v1)
-    assert(u1-u0==1/1024 and v1-v0==1/1024)
-    count=count+1
+local function verifyVisible(O)
+    local count=0
+    local dx,dy=O.fieldRoot.point[4],O.fieldRoot.point[5]
+    for i,art in pairs(O.fieldActive) do
+        assert(art.shown and art.parent==O.fieldRoot and art.point[1]=="TOPLEFT" and art.point[2]==O.fieldRoot and art.point[3]=="CENTER")
+        assert(art.drawLayer=="OVERLAY" and art.texture=="original-field.tga" and art.blend=="BLEND")
+        local l,t=art.point[4]+dx,art.point[5]+dy
+        assert(art.width>0 and art.height>0 and l>=-O.lastDraw.width/2-1e-9 and l+art.width<=O.lastDraw.width/2+1e-9)
+        assert(t<=O.lastDraw.height/2+1e-9 and t-art.height>=-O.lastDraw.height/2-1e-9)
+        local u0,u1,v0,v1=R:UV(art.fieldCode)
+        assert(art.coords[1]>=u0-1e-12 and art.coords[2]<=u1+1e-12 and art.coords[1]<art.coords[2])
+        assert(art.coords[3]>=v0-1e-12 and art.coords[4]<=v1+1e-12 and art.coords[3]<art.coords[4])
+        local tile=assert(O.fieldMesh.tiles[i]);local w,h=tile.right-tile.left,tile.top-tile.bottom
+        assert(math.abs(art.coords[1]-(u0+(u1-u0)*(art.point[4]-tile.left)/w))<1e-12)
+        assert(math.abs(art.coords[2]-(u0+(u1-u0)*(art.point[4]+art.width-tile.left)/w))<1e-12)
+        assert(math.abs(art.coords[3]-(v0+(v1-v0)*(tile.top-art.point[5])/h))<1e-12)
+        assert(math.abs(art.coords[4]-(v0+(v1-v0)*(tile.top-art.point[5]+art.height)/h))<1e-12)
+        count=count+1
+    end
+    assert(count==O.tiles)
 end
-assert(count==d.tiles and #O.field==count)
+verifyVisible(O);assert(#O.field==O.tiles)
 -- Validate unchanged projection/crop and the new display's summed density.
 local view=O.lastDraw
 local model={cells={{x=view.x+80,y=view.y+40,weight=1.0},{x=view.x+180,y=view.y,weight=1.5},
@@ -214,13 +224,69 @@ local edge={cells={{x=view.x+view.radius+50,y=view.y,weight=1}}}
 local ep,ec,epeak,ee=verifyField(edge,view);assert(#ep==1 and ep[1].u1<0.5 and ec==1);assertPlan(ep[1],view)
 assert(epeak>0 and next(ee))
 view.shape="ROUND";assert(#R:Plan(edge,view)==0);view.shape="SQUARE"
+-- Stable lattice: shared world sample points retain the same palette
+-- indices after a padded-window recenter, including a fixed rotated basis.
+local function copy(v) local out={};for k,x in pairs(v) do out[k]=x end;return out end
+local function sampleCorners(mesh)
+    local out={};local v=mesh.view;local step=2*v.radius/v.grid
+    local c,s=1,0;if v.rotating then c,s=math.cos(v.facing),math.sin(v.facing) end
+    local ex,sy=v.x*c-v.y*s,v.x*s+v.y*c
+    local x0,y0=math.floor(ex/step+0.5)-v.grid/2,math.floor(sy/step+0.5)-v.grid/2
+    local function put(x,y,q)
+        local key=x..":"..y
+        assert(out[key]==nil or out[key]==q,"inconsistent shared corner")
+        out[key]=q
+    end
+    for i,tile in pairs(mesh.tiles) do
+        local j,row=(i-1)%v.grid,math.floor((i-1)/v.grid)
+        local q=corners(tile.code)
+        for k=0,tile.span-1 do
+            put(x0+j+k,y0+row,q[1]);put(x0+j+k+1,y0+row,q[2])
+            put(x0+j+k,y0+row+1,q[3]);put(x0+j+k+1,y0+row+1,q[4])
+        end
+    end
+    return out
+end
+for _,theta in ipairs({0,0.73}) do
+    local v=copy(view);v.rotating=theta~=0;v.facing=theta
+    local m1=R:PrepareMesh(merged,v)
+    assert(m1.view.grid==72 and math.abs(m1.view.radius*64/72-v.radius)<1e-10)
+    assert(R:MeshOffset(m1.view,v))
+    local u=copy(v);u.x=u.x+0.5;u.y=u.y+0.25
+    local off=assert(R:MeshOffset(m1.view,u));local prior=assert(R:MeshOffset(m1.view,v))
+    local dx=0.5*math.cos(theta)-0.25*math.sin(theta)
+    local dy=0.5*math.sin(theta)+0.25*math.cos(theta)
+    assert(math.abs(off.x-prior.x+dx*v.width/(2*v.radius))<1e-8)
+    assert(math.abs(off.y-prior.y-dy*v.height/(2*v.radius))<1e-8)
+    u.x=u.x+50;assert(not R:MeshOffset(m1.view,u))
+    local m2=R:PrepareMesh(merged,u);assert(R:MeshOffset(m2.view,u))
+    local a,b=sampleCorners(m1),sampleCorners(m2);local matched=0
+    for k,q in pairs(a) do if b[k]~=nil then assert(q==b[k],"world sample changed on recenter");matched=matched+1 end end
+    assert(matched>100)
+    u.facing=u.facing+0.1;if v.rotating then assert(not R:MeshOffset(m2.view,u)) end
+end
+-- Original driver now samples at 30 Hz while leased. No catch-up loop.
+local originalTick=O.Tick;local ticks=0;O.Tick=function() ticks=ticks+1 end
+O.elapsed=0;local driver=O.driver.scripts.OnUpdate
+for _=1,60 do driver(O.driver,1/60) end
+assert(ticks==30,"motion driver cadence")
+driver(O.driver,1);assert(ticks==31,"no catch-up redraw")
+O.Tick=originalTick;O.elapsed=0
 local before=O.renderCount
-O:Tick();assert(queried==1 and O.renderCount==before,"stationary view mutated or queried")
-px=0.505;O:Tick();assert(queried==1 and O.renderCount>before,"movement must only reproject cached data")
+local mesh=O.fieldMesh;local rebuilds=O.fieldRebuilds;local tileWrites=O.fieldTileWrites;local translations=O.fieldTranslations
+O:Tick();assert(queried==1 and O.renderCount==before and O.fieldTileWrites==tileWrites,"stationary view mutated or queried")
+px=0.501;O:Tick();assert(queried==1 and O.renderCount>before and O.fieldMesh==mesh and O.fieldRebuilds==rebuilds)
+assert(O.fieldTranslations==translations+1 and O.fieldTileWrites-tileWrites<O.tiles/2,"pan should not rewrite interior tiles")
+verifyVisible(O)
+px=0.505;O:Tick();assert(queried==1 and O.fieldRebuilds==rebuilds,"small pan resampled density")
+verifyVisible(O)
+px=0.530;O:Tick();assert(queried==1 and O.fieldRebuilds==rebuilds+1,"padded window recenter must not query")
+verifyVisible(O)
+px=0.505;O:Tick();assert(queried==1);verifyVisible(O)
 local active,free=0,0
 for _,art in pairs(O.fieldActive) do assert(art.shown);active=active+1 end
 for _,art in ipairs(O.fieldFree) do assert(not art.shown);free=free+1 end
-assert(active+free==#O.field and active==O.tiles and #O.field<=4096)
+assert(active+free==#O.field and active==O.tiles and #O.field<=4356)
 -- Native focus click and reverse sync; overlap cycles rather than guessing.
 first=O.buttons[1];first.scripts.OnClick(first);assert(writes==1 and focused==202 and trackerRefresh==1)
 assert(O.focusResult=="cycle-confirmed" and O.focusQuestID==202)
@@ -256,10 +322,10 @@ refusedClicks=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and
 refusedTiles=true;O=fresh();O:Start(shell);assert(O.running and O.regions==0 and O.markers>0 and not O.fieldReady);O:Stop();refusedTiles=false
 -- A runtime UV refusal after acquisition withdraws only the density layer.
 O=fresh();O:Start(shell);assert(O.tiles>0 and O.markers>0)
-refusedFieldUV=true;px=px+.015;O:Tick()
+refusedFieldUV=true;local savedRadius,savedZoom=radius,zoom;radius,zoom=70,3;O.driver.scripts.OnEvent(O.driver,"MINIMAP_UPDATE_ZOOM");O:Tick()
 assert(O.running and O.tiles==0 and O.markers>0 and not O.fieldReady and O.fieldFailures==1)
 for _,art in ipairs(O.field) do assert(not art.shown) end
-refusedFieldUV=false;O:Stop();px=px-.015
+refusedFieldUV=false;O:Stop();radius,zoom=savedRadius,savedZoom
 questieLoaded=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and O.questieState=="loaded-or-loading")
 local beforeForeign=writes;O.buttons[1].scripts.OnClick(O.buttons[1]);assert(writes==beforeForeign+1,"owned focus should not depend on foreign addon load state")
 O:Stop();questieLoaded=false
@@ -269,4 +335,4 @@ refuseLayer=true;O=fresh();O:Start(shell);assert(not O.running and not O.root.sh
 refusedEvent="QUEST_LOG_UPDATE";O=fresh();O:Start(shell);assert(not O.running and not O.root.shown);refusedEvent=nil
 refusedPassThrough=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and not O.markerClickReady)
 assert(not O.buttons[1].mouse and O:GetDebugStatus().markerReason=="right-click-pass-through-unavailable");O:Stop();refusedPassThrough=false
-print("P0548 actual-source clipped merged Gaussian palette field, cache/zoom/movement/eligibility, independent capabilities, accepted focus/overlap, modifiers, combat/OFF/close and stale-context PASS; live appearance UNVERIFIED")
+print("P0549 actual-source stable geographic mesh, recenter invariance, bounded clipped translation, 30 Hz driver, merged palette, source cache, accepted focus, combat/OFF/close PASS; live motion UNVERIFIED")

@@ -7,12 +7,12 @@ import struct
 R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text(encoding='utf-8')
 s=read('Logres/Navigation/MinimapPreview.lua').split('-- P0544: independent native-minimap quest presentation trial.',1)[1]
-for token in ('local FIELD_GRID, ATLAS_SIZE = 64,1024','local FIELD_CAP = FIELD_GRID*FIELD_GRID',
+for token in ('local FIELD_GRID, ATLAS_SIZE = 64,1024','local FIELD_CAP = (FIELD_GRID+2)^2',
               'function Regions:Field(plans,view)','sums[k]=(sums[k] or 0)+xs[j]*ey',
               'math.max(0,math.min(15,math.floor((value-.12)*32+0.5)))',
               'local code=a+16*b+256*c+4096*d','tiles[i*n+j+1]={code=code,span=span}',
               'function Regions:UV(code)','(x+1.5)/ATLAS_SIZE','(x+2.5)/ATLAS_SIZE',
-              'art:SetTexCoord(Regions:UV(tile.code))','assert(#self.field<FIELD_CAP)',
+              'art:SetTexCoord(tile.u0,tile.u1,tile.v0,tile.v1)','assert(#self.field<FIELD_CAP)',
               'self.fieldFree[#self.fieldFree+1]=art','table.remove(self.fieldFree) or self:NewFieldArt()',
               'local ok=pcall(self.DrawField,self,view,cache)','if not ok then self.fieldReady=false;',
               'renderPolicy="merged-gaussian-palette-field"'):

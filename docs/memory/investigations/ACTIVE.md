@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0549 — Geographic minimap field motion (2026-12-01)
+
+P0548 `03271612`, Forever session287 #34389–#34401, 0.0.409-dev: user accepts improved gold/bronze appearance, minor jitter while moving with map open. Seven captures, cells3, tiles768–1325, pool795–1356, render176–295, queries4–6, zero field/query failures, accepted markers0; scoped visual PASS, motion PARTIAL, focus/alignment unverified. P0549 preserves palette/model/eligibility and replaces moving screen lattice with cached 72x72 world-aligned padded mesh (64 visible cells per axis), exact parent translation, explicit clipped edge UVs; existing leased driver 30Hz, no added driver or extra source query triggers. Rebuild on coverage/heading/zoom/context changes. Client motion/performance UNVERIFIED; L-074 PARTIAL. Objective visuals subsequently accepted; missing giver aura OPEN, not yet matched to a capture. Cached admission diagnostics added. See docs/memory/evidence/P0549_MINIMAP_FIELD_MOTION.md.
+
 ## P0548 — Approved merged gold/bronze minimap field (2026-12-01)
 
 P0547 `df8ea065`, Forever session286 #34307: gold improved but weak on yellow terrain, user PARTIAL. Three supports, two clipped, peak requested alpha .70527748, zero query failures, accepted7/markers0/focus0. User approved gold interior with soft bronze outer falloff and merged field, including pale-terrain concept. P0548 sums unchanged 32yd/45yd/135yd geographic kernels before one palette; 64x64 bounded interpolated atlas mesh with pooled noninteractive textures and uniform spans, no independent rims. Native terrain/lease, accepted focus, cache and outdoor square gate unchanged. Client UNVERIFIED; L-074 PARTIAL. See docs/memory/evidence/P0548_MINIMAP_MERGED_FIELD.md.

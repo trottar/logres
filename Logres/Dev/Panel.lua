@@ -558,7 +558,8 @@ function Logres:CaptureBugIncident()
         "densityMapStatus","densityLineStatus","densityCells","densityCenterAlpha"})
     incident.snapshot.liveMinimapQuests = pickTraceStatus(ownedTraceStatus(function()
         return Logres.LiveMinimapQuests:GetDebugStatus()
-    end), {"running","reason","mapID","instanceID","surfaceScope","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldPool","fieldFailures",
+    end), {"running","reason","mapID","instanceID","surfaceScope","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldMeshGrid","fieldMotionInterval","fieldRebuilds","fieldTranslations","fieldTileWrites","fieldPool","fieldFailures",
+        "densityNativeRows","densityProviderRows","densityChecks","densityLimited","densityVetoed","densityWithheld","densityFailures","densityLineStatus","fieldReady","playerX","playerY",
         "acceptedRows","markers","overlapGroups","queryCount","renderCount","queryFailures","focusAttempts","focusQuestID","focusResult"})
     incident.snapshot.questCompassDB = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("QuestieDBNearby"):GetDebugStatus()

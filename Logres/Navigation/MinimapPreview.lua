@@ -1080,7 +1080,11 @@ do
     local REGION_SIGMA = 45
     local REGION_CUTOFF = 3*REGION_SIGMA
     local FIELD_GRID, ATLAS_SIZE = 64,1024
-    local FIELD_CAP = FIELD_GRID*FIELD_GRID
+    -- P0549: retain the 64-cell visible resolution; sample four extra
+    -- cells per side and explicitly crop to the native square on each move.
+    local FIELD_PAD, MOTION_INTERVAL = 4,1/30
+    local FIELD_MESH = FIELD_GRID+2*FIELD_PAD
+    local FIELD_CAP = (FIELD_GRID+2)^2
     -- P0545: native terrain is in MEDIUM. Use an independent UIParent
     -- child, anchored to the terrain, above that strata. No native setters.
     local OVERLAY_STRATA, FIELD_LEVEL, REGION_LEVEL, MARKER_LEVEL = "HIGH",20,21,22
@@ -1154,7 +1158,8 @@ do
     -- Sample corners are shared by neighboring tiles, so the bronze band
     -- follows the combined field contour rather than individual pin edges.
     function Regions:Field(plans,view)
-        local n,stride=FIELD_GRID,FIELD_GRID+1
+        local n=view.grid or FIELD_GRID
+        local stride=n+1
         local hw,hh=view.width/2,view.height/2
         local sx,sy=view.width/n,view.height/n
         local sums={}
@@ -1211,6 +1216,62 @@ do
         local x,y=(code%256)*4,math.floor(code/256)*4
         return (x+1.5)/ATLAS_SIZE,(x+2.5)/ATLAS_SIZE,(y+1.5)/ATLAS_SIZE,(y+2.5)/ATLAS_SIZE
     end
+    -- A stable geographic lattice at the current zoom and orientation.
+    -- Snapping the mesh origin, not the rendered position, makes shared
+    -- samples identical across successive padded windows. No position lag.
+    function Regions:MeshView(view)
+        local step=2*view.radius/FIELD_GRID
+        local c,s=1,0
+        if view.rotating then c,s=math.cos(view.facing),math.sin(view.facing) end
+        local east,south=view.x*c-view.y*s,view.x*s+view.y*c
+        east=math.floor(east/step+0.5)*step
+        south=math.floor(south/step+0.5)*step
+        local mesh={}
+        for k,v in pairs(view) do mesh[k]=v end
+        local factor=FIELD_MESH/FIELD_GRID
+        mesh.x,mesh.y=east*c+south*s,-east*s+south*c
+        mesh.width,mesh.height,mesh.radius=view.width*factor,view.height*factor,view.radius*factor
+        mesh.grid=FIELD_MESH
+        return mesh
+    end
+    function Regions:MeshOffset(mesh,view)
+        if not mesh or mesh.generation~=view.generation or mesh.mapID~=view.mapID
+            or mesh.instanceID~=view.instanceID or mesh.floorKey~=view.floorKey
+            or mesh.rotating~=view.rotating or (view.rotating and mesh.facing~=view.facing)
+            or mesh.radius~=view.radius*(FIELD_MESH/FIELD_GRID)
+            or mesh.width~=view.width*(FIELD_MESH/FIELD_GRID) or mesh.height~=view.height*(FIELD_MESH/FIELD_GRID) then return end
+        local p=Logres.MinimapProjection:Project(view,mesh)
+        if p and math.abs(p.x)<=view.width*FIELD_PAD/FIELD_GRID
+            and math.abs(p.y)<=view.height*FIELD_PAD/FIELD_GRID then return p end
+    end
+    function Regions:PrepareMesh(model,view)
+        local mesh=self:MeshView(view)
+        local plans=self:Plan(model,mesh)
+        local tiles,peak=self:Field(plans,mesh)
+        local n=mesh.grid
+        local sx,sy=mesh.width/n,mesh.height/n
+        for i,tile in pairs(tiles) do
+            local j,row=(i-1)%n,math.floor((i-1)/n)
+            tile.left,tile.top=-mesh.width/2+j*sx,mesh.height/2-row*sy
+            tile.right,tile.bottom=tile.left+sx*tile.span,tile.top-sy
+            tile.u0,tile.u1,tile.v0,tile.v1=self:UV(tile.code)
+        end
+        return {view=mesh,tiles=tiles,peak=peak}
+    end
+    -- Crop in translated mesh coordinates, including UV fractions. Interior
+    -- spans keep their original texture rectangle and UVs while the parent
+    -- moves. No native clipping capability or mask manipulation is assumed.
+    function Regions:ClipTile(tile,l,r,b,t)
+        local left,right=math.max(l,tile.left),math.min(r,tile.right)
+        local bottom,top=math.max(b,tile.bottom),math.min(t,tile.top)
+        if right<=left or top<=bottom then return end
+        if left==tile.left and right==tile.right and bottom==tile.bottom and top==tile.top then return tile end
+        local w,h=tile.right-tile.left,tile.top-tile.bottom
+        local du,dv=tile.u1-tile.u0,tile.v1-tile.v0
+        return {code=tile.code,left=left,right=right,bottom=bottom,top=top,
+            u0=tile.u0+du*(left-tile.left)/w,u1=tile.u0+du*(right-tile.left)/w,
+            v0=tile.v0+dv*(tile.top-top)/h,v1=tile.v0+dv*(tile.top-bottom)/h}
+    end
     function Overlay:GroupMarkers(rows,view)
         local groups={}
         for _,row in ipairs(rows) do
@@ -1240,7 +1301,7 @@ do
     function Overlay:Clear(reason)
         self.reason=reason or "withdrawn"
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
-        self.lastDraw=nil
+        self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil
         if not self.presented then return end
         self.presented=false
         if self.root then self.root:Hide() end
@@ -1344,7 +1405,7 @@ do
             local artPolicy=Logres.Theme.minimapQuestField
             assert(type(artPolicy)=="table" and type(artPolicy.texture)=="string")
             local pin=CreateFrame("Frame",nil,root)
-            self.fieldRoot=pin;pin:SetAllPoints(root)
+            self.fieldRoot=pin;pin:SetSize(1,1);pin:SetPoint("CENTER",root,"CENTER",0,0)
             pin:EnableMouse(false);pin:EnableMouseWheel(false)
             pin:SetFrameStrata(OVERLAY_STRATA)
             if type(pin.SetFixedFrameStrata)=="function" then pin:SetFixedFrameStrata(true) end
@@ -1437,13 +1498,28 @@ do
         return art
     end
     function Overlay:DrawField(view,cache)
-        local plans,cropped=Regions:Plan(cache.model,view)
-        local tiles,peak=Regions:Field(plans,view)
-        local n=FIELD_GRID
-        local sx,sy=view.width/n,view.height/n
-        local count=0
-        -- Release before acquiring: pool capacity is bounded by peak visible
-        -- tile/span demand, not the set of screen positions ever visited.
+        local mesh=self.fieldMesh
+        local offset=mesh and Regions:MeshOffset(mesh.view,view)
+        if not offset then
+            mesh=Regions:PrepareMesh(cache.model,view)
+            offset=assert(Regions:MeshOffset(mesh.view,view))
+            self.fieldMesh=mesh
+            self.fieldRoot:SetSize(mesh.view.width,mesh.view.height)
+            self.fieldRebuilds=(self.fieldRebuilds or 0)+1
+        end
+        if self.fieldOffsetX~=offset.x or self.fieldOffsetY~=offset.y then
+            self.fieldRoot:ClearAllPoints()
+            self.fieldRoot:SetPoint("CENTER",self.root,"CENTER",offset.x,offset.y)
+            self.fieldOffsetX,self.fieldOffsetY=offset.x,offset.y
+            self.fieldTranslations=(self.fieldTranslations or 0)+1
+        end
+        local l,r=-view.width/2-offset.x,view.width/2-offset.x
+        local b,t=-view.height/2-offset.y,view.height/2-offset.y
+        local tiles={}
+        for i,tile in pairs(mesh.tiles) do tiles[i]=Regions:ClipTile(tile,l,r,b,t) end
+        local count,writes=0,0
+        -- Release before acquire. The padded samples do not allocate art
+        -- outside the visible square; only the clipped spans own textures.
         for i,art in pairs(self.fieldActive) do
             if not tiles[i] then
                 art.fieldCode=nil;art:Hide();self.fieldActive[i]=nil
@@ -1456,18 +1532,23 @@ do
                 art=table.remove(self.fieldFree) or self:NewFieldArt()
                 self.fieldActive[i]=art
             end
-            if art.fieldIndex~=i or art.fieldSpan~=tile.span or art.fieldWidth~=view.width or art.fieldHeight~=view.height then
-                local j,row=(i-1)%n,math.floor((i-1)/n)
-                art:ClearAllPoints();art:SetSize(sx*tile.span,sy)
-                art:SetPoint("TOPLEFT",self.root,"CENTER",-view.width/2+j*sx,view.height/2-row*sy)
-                art.fieldIndex,art.fieldSpan,art.fieldWidth,art.fieldHeight=i,tile.span,view.width,view.height
+            if art.fieldLeft~=tile.left or art.fieldRight~=tile.right or art.fieldTop~=tile.top or art.fieldBottom~=tile.bottom then
+                art:ClearAllPoints();art:SetSize(tile.right-tile.left,tile.top-tile.bottom)
+                art:SetPoint("TOPLEFT",self.fieldRoot,"CENTER",tile.left,tile.top)
+                art.fieldLeft,art.fieldRight,art.fieldTop,art.fieldBottom=tile.left,tile.right,tile.top,tile.bottom
+                writes=writes+1
             end
-            if art.fieldCode~=tile.code then
-                art:SetTexCoord(Regions:UV(tile.code));art.fieldCode=tile.code;art:Show()
+            if art.fieldCode~=tile.code or art.fieldU0~=tile.u0 or art.fieldU1~=tile.u1
+                or art.fieldV0~=tile.v0 or art.fieldV1~=tile.v1 then
+                art:SetTexCoord(tile.u0,tile.u1,tile.v0,tile.v1)
+                art.fieldCode=tile.code;art.fieldU0,art.fieldU1,art.fieldV0,art.fieldV1=tile.u0,tile.u1,tile.v0,tile.v1
+                art:Show();writes=writes+1
             end
             count=count+1
         end
-        self.regions,self.peakDensity,self.croppedRegions,self.tiles=#plans,peak,cropped,count
+        local plans,cropped=Regions:Plan(cache.model,view)
+        self.regions,self.peakDensity,self.croppedRegions,self.tiles=#plans,mesh.peak,cropped,count
+        self.fieldTileWrites=(self.fieldTileWrites or 0)+writes
     end
     function Overlay:RefreshCache(view)
         local probe=Logres:GetModule("NavigationSourceProbe")
@@ -1519,6 +1600,7 @@ do
                 for _,art in ipairs(self.field) do art.fieldCode=nil;art:Hide() end
                 self.fieldActive={};self.fieldFree={}
                 for _,art in ipairs(self.field) do self.fieldFree[#self.fieldFree+1]=art end
+                self.fieldMesh=nil
                 self.regions,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0
             end
             self.lastDraw=view
@@ -1571,7 +1653,7 @@ do
             self.running=true;self.dirty=true;self.elapsed=0
             self.driver:SetScript("OnUpdate",function(_,elapsed)
                 self.elapsed=self.elapsed+elapsed
-                if self.elapsed>=0.15 then self.elapsed=self.elapsed%0.15;self:Tick() end
+                if self.elapsed>=MOTION_INTERVAL then self.elapsed=self.elapsed%MOTION_INTERVAL;self:Tick() end
             end)
             self.driver:Show();self:Tick()
         end)
@@ -1584,6 +1666,10 @@ do
             surfaceScope=v.surfaceScope,zoom=v.zoom,radius=v.radius,
             densityReason=self.fieldReady==false and "field-capability-unavailable" or c.densityReason or d.densityStatus,
             densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
+            densityNativeRows=d.densityNativeRows,densityProviderRows=d.densityProviderRows,
+            densityChecks=d.densityChecks,densityLimited=d.densityLimited,densityVetoed=d.densityVetoed,
+            densityWithheld=d.densityWithheld,densityFailures=d.densityFailures,densityLineStatus=d.densityLineStatus,
+            fieldReady=self.fieldReady==true,playerX=v.playerX,playerY=v.playerY,
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
                 or self.markerClickReady==false and "right-click-pass-through-unavailable" or "native-accepted-source",
             markerClickReady=self.markerClickReady==true,
@@ -1596,7 +1682,9 @@ do
             markerLevel=self.buttons and self.buttons[1] and read(self.buttons[1].GetFrameLevel,self.buttons[1]),
             cells=c.model and #c.model.cells or 0,tiles=self.tiles or 0,regions=self.regions or 0,
             peakDensity=self.peakDensity or 0,croppedRegions=self.croppedRegions or 0,
-            fieldGrid=FIELD_GRID,fieldPool=#(self.field or {}),fieldFailures=self.fieldFailures or 0,
+            fieldGrid=FIELD_GRID,fieldMeshGrid=FIELD_MESH,fieldMotionInterval=MOTION_INTERVAL,
+            fieldRebuilds=self.fieldRebuilds or 0,fieldTranslations=self.fieldTranslations or 0,fieldTileWrites=self.fieldTileWrites or 0,
+            fieldPool=#(self.field or {}),fieldFailures=self.fieldFailures or 0,
             acceptedRows=#(c.accepted or {}),markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
             queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
             focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult}

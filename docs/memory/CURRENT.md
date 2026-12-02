@@ -23,7 +23,7 @@ P0517/18 L-030 PASS scoped; P0519 style PASS; P0520 L-001/005. L-056 BLOCKED.
 **P0484** FAIL; **P0483** turn PARTIAL; **P0482** est2/3/native3/4.
 P0476–P0478 FAIL,
 P0479 FAIL retained.
-L-002 P0501 dynamic-child bridge OPEN.
+L-002 P0501 bridge OPEN.
 P0473 FAIL; P0474 scoped PASS; L-037 PARTIAL.
 Preserve HP/aura/50-50, chat SHOW, stock fallback.
 P0460 HP PASS; P0461 aura FAIL; P0457 PASS;
@@ -59,7 +59,7 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 - PATCH_INDEX/ISSUE_LEDGER: P0368, P0369, P0426, P0427, L-004, L-021, L-025, L-029, L-033, L-034, L-035, L-037, L-038, L-039, L-040, P0241, P0373, P0374, P0376, P0380, P0382, P0387, P0388, P0389, P0390, P0391–P0397, P0402, P0405–P0408, P0410, P0411, P0413–P0415.
 
 ## Next Action
-P0548; P0547 PARTIAL; P0546 FAIL; L-074 PARTIAL. P0545/P0544 FAIL; P0543 PASS; P0542/L-072 PARTIAL; L-066/073 PASS; L-067 OPEN; L-071 REJECT.
+P0549 motion; P0548 visual PASS; P0547 PARTIAL; P0546 FAIL; L-074 PARTIAL. P0545/P0544 FAIL; P0543 PASS; P0542/L-072 PARTIAL; L-066/073 PASS; L-067 OPEN; L-071 REJECT.
 P0520 L-001/005; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
@@ -72,7 +72,7 @@ P0409 R1 PASS; P0404 PASS; P0403 unverified.
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
-- docs/memory/evidence/P0548_MINIMAP_MERGED_FIELD.md
+- docs/memory/evidence/P0549_MINIMAP_FIELD_MOTION.md
 - docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
 - docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md
@@ -131,7 +131,7 @@ Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret re
 - `docs/memory/evidence/P0380_INTEGRATED_GAMEPLAY_REPAIR.md`
 - `docs/memory/evidence/P0379_COMPLETION_INPUT_PROVENANCE.md`
 - `docs/memory/evidence/P0375_QUEST_PRESENTATION_PROVENANCE.md`
-- `docs/memory/investigations/ISSUE_LEDGER.md` (first bug lookup)
+- `docs/memory/investigations/ISSUE_LEDGER.md`
 - `docs/memory/evidence/P0377_LIVE_REWARD_SELECTION.md`
 - `docs/memory/evidence/P0372_PASSIVE_JOURNAL_BUG_MARKER.md`
 - `docs/memory/evidence/P0371_NPC_DIAGNOSTIC_BATCH.md` and `docs/memory/patches/P0371_NPC_DIAGNOSTIC_BATCH.md`

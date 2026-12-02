@@ -11,7 +11,7 @@ for t in ('Minimap:Set','Minimap:Hide','Minimap:Show','GetChildren(','GetRegions
     assert t not in s,t
 assert s.count('probe:CaptureQuestDensityEvidence(')==1
 assert s.count('OnUpdate')==2 and 'self.driver:SetScript("OnUpdate",function' in s
-assert 'self.elapsed>=0.15' in s and 'self.driver:UnregisterAllEvents()' in s
+assert 'self.elapsed>=MOTION_INTERVAL' in s and 'self.driver:UnregisterAllEvents()' in s
 p=read('Logres/Quest/Progress.lua')
 assert p.count('pcall(C_SuperTrack.SetSuperTrackedQuestID, nextQuestID)')==1
 assert 'function Progress:RequestFocus(questID)' in p
