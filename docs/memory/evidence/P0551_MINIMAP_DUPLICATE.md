@@ -23,3 +23,7 @@ One explicit user-driven native settings A/B, outside combat, at the next natura
 P0551 original ZIP (SHA-256 `97260cb4f92131a63c194cb8ec53cd7903bd69eca9288ba9275eff1ff074aa09`) refused in PREWRITE on user WSL. P0381/P0408/P0443/P0448/P0449 require the four active roadmap files to start with the checkpoint designated by the first bold P-ID in CURRENT.md (P0486). Original payload incorrectly prepended P0551 ahead of that retained marker. User interrupted remaining checks; no full PASS or additional failure count inferred. PREWRITE runs only in a shadow tree, before tracked writes; local tracked status and baseline bytes must be verified before retry. R1 retains P0486 as the historical contract anchor and inserts the P0551 section immediately after it in all four files. No checker or runtime changes; original evidence and next action retained. Exact candidate full suite, Lua syntax and ZIP integrity checked before handoff.
 
 R1 first assistant-side full audit additionally caught P0481/P0482 historical handoff-marker failures: the original payload removed the colon from `# P0481:` when compacting memory. Restored the exact marker and compacted two spaces in the new checkpoint line; preserved byte budget and every prior historical marker. Rebuild exact archive and rerun complete suite; no source/checker edits.
+
+## Superseding next action
+
+P0552 records the attempted native filter comparison and standalone Questie isolation; do not repeat the P0551 toggle absent new capability evidence. See `docs/memory/evidence/P0552_MINIMAP_MARKER_OWNERSHIP.md`.

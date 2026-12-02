@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0552 — Minimap marker ownership isolation (2026-12-02)
+
+P0551 main `aaa95f0c` verified. User reports QuestPOIs helper no visible change; IsFilteredOut false afterward; index22 active true before direct setter, duplicate persists, post-set active/restoration unconfirmed. Questie and QuestieDB initially loaded; after disabling Questie duplicate persists, load results false/false and true/true. Standalone Questie not necessary. Native QuestPOIs always-on; no documented per-blip suppression. Next isolate only Logres overlay via existing Stop and restore by close/reopen; no native mutation. L-074 PARTIAL, L-030 unchanged. See docs/memory/evidence/P0552_MINIMAP_MARKER_OWNERSHIP.md.
+
 ## P0551 — Native minimap turn-in overlap intake (2026-12-02)
 
 P0550 `bfe5f522` verified, Forever 71139 0.0.411-dev #34800/#35060/#35291. Alexston object-region visual scoped PASS and q79008 accepted. Sentinel Hill q102 native question mark overlaps owned turn-in marker (L-074 visual FAIL), actual turn-in PASS scoped. Exact 71139 API exposes QuestPOIs but no turn-in-only filter; no safe production suppression yet. Explicit temporary native filter test, restore original setting; preserve objective areas and fallback. Cathedral #35291 query-partial at 64 NPC checks: field withheld, accepted marker retained. L-074/L-030 PARTIAL. See docs/memory/evidence/P0551_MINIMAP_DUPLICATE.md.
