@@ -1,3 +1,7 @@
+## P0547 — Gold minimap regions (2026-12-01)
+
+P0546 `8059adee`, Forever session285 #34226: regions visible but too faint and red rejected; presentation FAIL, renderer visibility PARTIAL PASS. P0547 R0 refused stale P0545 baseline before writes. R1 changes only gold tint (1,.82,.12), composite cap .84 and gain ceiling 2; preserves P0546 geometry, texture, ownership, input, eligibility and analytic model. Client UNVERIFIED. L-074 PARTIAL; see docs/memory/evidence/P0547_MINIMAP_REGION_GOLD.md.
+
 ## P0546 — Questie-informed geographic Gaussian region pins (2026-12-01)
 
 P0545 `524d9b9d`, Forever session284 #34144, 0.0.406-dev: second user visual FAIL. Outdoor Westfall1436, square zoom0/radius233.33, three cells/697 requested tiles/peak .1534536, owned HIGH level20 shown, one accepted marker (7 accepted rows), zero focus attempts and failures. P0544 FAIL retained. Questie source audit: eligible starter spawns -> owner-registered pooled native-relative frames -> explicit fixed levels and OVERLAY textures/glow. P0546 replaces grid with 128 pooled, original textured Gaussian geographic regions, 45yd sigma/135yd cutoff, clipped UVs, stable per-generation optical gain with .68 conservative composite bound; original P0543 analytic model unchanged. Accepted marker right-click passthrough required for input, visual fallback if unavailable. Same shared eligibility/focus, native lease and outdoor square gate. Client UNVERIFIED; no exact giver glyphs, no foreign pin writes. See docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md.

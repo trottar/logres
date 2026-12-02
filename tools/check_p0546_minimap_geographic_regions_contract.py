@@ -7,7 +7,7 @@ R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text(encoding='utf-8')
 s=read('Logres/Navigation/MinimapPreview.lua').split('-- P0544: independent native-minimap quest presentation trial.',1)[1]
 for token in ('local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64',
-              'local REGION_ALPHA_CAP, REGION_GAIN = 0.68,1.0',
+              'local REGION_ALPHA_CAP, REGION_GAIN = 0.84,2.0',
               'local REGION_CUTOFF = 3*REGION_SIGMA', 'function Regions:Gain(model)',
               '8*REGION_CUTOFF^2', '-math.log(1-REGION_ALPHA_CAP)/bound',
               '1-math.exp(-gain*cell.weight)', 'function Regions:Plan(model,view,gain)',
@@ -44,5 +44,8 @@ assert p(64,64)[3]>=254 and p(64,0)[3]==0 and p(0,0)[3]==0
 assert all(p(x,64)[3]<=p(x+1,64)[3] for x in range(63))
 assert 135<=p(85,64)[3]<=165 # roughly one sigma, edge-subtracted Gaussian
 assert 'P0546' in read('docs/memory/CURRENT.md')
+assert 'P0547' in read('docs/memory/CURRENT.md')
+assert 'tint = { 1.00, 0.82, 0.12 }' in read('Logres/Media/Theme.lua')
+assert (R/'docs/memory/evidence/P0547_MINIMAP_REGION_GOLD.md').is_file()
 assert (R/'docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md').is_file()
 print('P0546 textured region, clipping, safe composition, original radial art and input contract STATIC PASS; client appearance UNVERIFIED')

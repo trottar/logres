@@ -1079,7 +1079,7 @@ do
     local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64
     local REGION_SIGMA = 45
     local REGION_CUTOFF = 3*REGION_SIGMA
-    local REGION_ALPHA_CAP, REGION_GAIN = 0.68,1.0
+    local REGION_ALPHA_CAP, REGION_GAIN = 0.84,2.0
     -- P0545: native terrain is in MEDIUM. Use an independent UIParent
     -- child, anchored to the terrain, above that strata. No native setters.
     local OVERLAY_STRATA, FIELD_LEVEL, REGION_LEVEL, MARKER_LEVEL = "HIGH",20,21,22

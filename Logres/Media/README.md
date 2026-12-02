@@ -248,4 +248,4 @@ The three new TGA files in `Compass/` are direct small-scale redraws of approved
 
 ## P0546 — Original minimap quest region
 
-`Compass/minimap_quest_region.tga` is an original procedural 128x128 straight-alpha BGRA 3-sigma Gaussian footprint, not Questie artwork. Reproducible with `python3 tools/generate_minimap_quest_region.py`; SHA-256 `5afef6a10cc6df7b67becb2b6feba1656bbd4f7616a1ae6cc2d4a5c281e54b86`. Theme supplies warm dark ink tint, geography supplies scale/UV crop and opacity. See docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md.
+`Compass/minimap_quest_region.tga` is an original procedural 128x128 straight-alpha BGRA 3-sigma Gaussian footprint, not Questie artwork. Reproducible with `python3 tools/generate_minimap_quest_region.py`; SHA-256 `5afef6a10cc6df7b67becb2b6feba1656bbd4f7616a1ae6cc2d4a5c281e54b86`. Theme supplies the tint (P0546 dark ink; P0547 gold), geography supplies scale/UV crop and opacity. See docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md.

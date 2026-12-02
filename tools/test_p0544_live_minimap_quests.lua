@@ -3,7 +3,7 @@
 local root=assert(arg[1])
 local modules={}
 local L={Theme={mediaRoot="Interface\\AddOns\\Logres\\Media\\",
-    minimapQuestRegion={texture="original-region.tga",tint={0.26,0.075,0.035}}},MinimapLiveActive=true}
+    minimapQuestRegion={texture="original-region.tga",tint={1.00,0.82,0.12}}},MinimapLiveActive=true}
 function L:RegisterModule(name,options)
     local m={enabled=true};function m:IsEnabled() return self.enabled end
     modules[name]=m;return m
@@ -102,7 +102,7 @@ function probe:CaptureQuestDensityEvidence(scratch,result)
 end
 -- Both fresh model and native accepted rows are visible; density has no input.
 O:Start(shell);local d=O:GetDebugStatus()
-assert(O.running and O.root.shown and d.regions==1 and d.tiles==0 and d.peakPinAlpha>0.6 and d.compositeAlphaBound<=0.68000001,d.reason)
+assert(O.running and O.root.shown and d.regions==1 and d.tiles==0 and d.peakPinAlpha>0.83 and d.compositeAlphaBound<=0.84000001,d.reason)
 assert(d.markers==1 and d.overlapGroups==1 and d.acceptedRows==3 and queried==1)
 assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==false and O.root.wheel==false)
 assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
@@ -120,6 +120,7 @@ for _,pin in ipairs(O.field) do if pin.shown then
     assert(pin.point[1]=="TOPLEFT" and pin.point[2]==O.root and pin.point[3]=="CENTER")
     assert(pin.mouse==false and pin.wheel==false and pin.fixedLevel and pin.level==21)
     assert(pin.art.drawLayer=="OVERLAY" and pin.art.texture=="original-region.tga" and pin.art.blend=="BLEND")
+    assert(pin.art.vertex[1]==1 and pin.art.vertex[2]==0.82 and pin.art.vertex[3]==0.12 and pin.art.vertex[4]>0.83)
     assertPlan({x=pin.point[4],y=pin.point[5],width=pin.width,height=pin.height,
         u0=pin.art.coords[1],u1=pin.art.coords[2],v0=pin.art.coords[3],v1=pin.art.coords[4]},O.lastDraw)
 end end
@@ -129,7 +130,13 @@ local view=O.lastDraw
 local model={cells={{x=view.x+80,y=view.y+40,weight=1.0},{x=view.x+180,y=view.y,weight=1.5},
     {x=view.x+600,y=view.y+600,weight=1.0}}}
 local gain,bound=R:Gain(model)
-assert(gain<1 and bound<=0.68000001 and bound>0.67)
+local single={cells={{x=view.x,y=view.y,weight=1}}}
+local sg,sb=R:Gain(single);local sp=R:Plan(single,view,sg)
+assert(sb>0.83 and sb<=0.84000001 and #sp==1 and sp[1].alpha>0.83)
+local half={cells={{x=view.x,y=view.y,weight=0.5}}}
+local hg,hb=R:Gain(half);local hp=R:Plan(half,view,hg)
+assert(hg==2 and hb>0.63 and #hp==1 and hp[1].alpha>0.63)
+assert(gain<1 and bound<=0.84000001 and bound>0.83)
 for _,theta in ipairs({0,math.pi/2,-0.4}) do
     view.rotating=true;view.facing=theta
     local plans,peak,crops=R:Plan(model,view,gain)
@@ -149,7 +156,7 @@ end
 -- Two coincident supports: source-over upper bound is not exceeded.
 local crowded={cells={{x=view.x,y=view.y,weight=1.5},{x=view.x,y=view.y,weight=1.5}}}
 local cg,cb=R:Gain(crowded);local plans=R:Plan(crowded,view,cg)
-assert(#plans==2 and 1-(1-plans[1].alpha)*(1-plans[2].alpha)<=cb+1e-9 and cb<=0.68000001)
+assert(#plans==2 and 1-(1-plans[1].alpha)*(1-plans[2].alpha)<=cb+1e-9 and cb<=0.84000001)
 assert(R:Gain({cells={{x=secret,y=0,weight=1}}})==nil)
 local many={cells={}};for i=1,129 do many.cells[i]={x=0,y=0,weight=1} end;assert(R:Gain(many)==nil)
 view.rotating=false;view.facing=0

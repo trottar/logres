@@ -341,7 +341,7 @@ theme.activeQuest = {
 -- P0546: original, transparent 3-sigma ink wash for geographic region pins.
 theme.minimapQuestRegion = {
     texture = MEDIA_ROOT .. "Compass\\minimap_quest_region.tga",
-    tint = { 0.26, 0.075, 0.035 },
+    tint = { 1.00, 0.82, 0.12 },
 }
 
 theme.compass = {

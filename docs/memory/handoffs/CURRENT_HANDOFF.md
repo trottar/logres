@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# P0546 L-074; P0545/P0544 FAIL; P0543 PASS; L-072 PARTIAL.
+# P0547 gold; P0546 faint/red; L-074 PARTIAL; P0545/P0544 FAIL; P0543 PASS; L-072 PARTIAL.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -91,9 +91,7 @@ P0358 moved only Quiet Mode diagnostics while retaining chat restoration and out
 P0357 moved only objective-progress diagnostics to the quest module; P0356 227 STATIC, WoW UNVERIFIED. No quest/native/camera mutation; P0321/L-019/L-022/L-027/L-028 still unresolved. See evidence.
 # P0356/P0355 diagnostic seam history (archived)
 
-P0356 XP diagnostic ownership and P0355 primary stock ownership
-remain documented in evidence and historical handoffs. P0321/L-019
-BLOCKED, L-022/L-027/L-028 OPEN; refusals preserved below.
+P0356 XP/P0355 primary stock ownership: evidence/historical handoffs. P0321/L-019 BLOCKED, L-022/L-027/L-028 OPEN; refusals below.
 
 ## Safety gates and negative evidence
 
