@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P0545 independent terrain anchor and coexistence; P0546 adds textured region frames."""
+"""P0545 independent terrain anchor and coexistence; P0548 uses one independent interpolated field frame."""
 from pathlib import Path
 R=Path(__file__).resolve().parents[1]
 s=(R/'Logres/Navigation/MinimapPreview.lua').read_text().split('-- P0544: independent native-minimap quest presentation trial.',1)[1]

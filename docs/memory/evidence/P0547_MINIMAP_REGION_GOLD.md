@@ -15,3 +15,7 @@ Gold RGB (1.00,.82,.12). Increase visual composite cap from .68 to .84 and gain 
 ## Validation gate
 
 Retain original region, UV, projection, capability, cache, focus, input and overlap tests; revise only display constants and assert actual owned gold vertex color and improved isolated/observed-weight alpha. Full historical suite and exact candidate/ZIP audit required before delivery. WoW UNVERIFIED. Test same outdoor location, visible gold wash, native icon readability and existing focus if naturally available. Report Bug; no diagnostic-only repeat. L-074 PARTIAL.
+
+## P0548 runtime review
+
+P0547 `df8ea065`, Forever session286 #34307: gold improved but weak on yellow terrain, user PARTIAL. Three supports, two clipped, peak requested alpha .70527748, zero query failures, accepted7/markers0/focus0. User approved gold interior with soft bronze outer falloff and merged field, including pale-terrain concept. P0548 sums unchanged 32yd/45yd/135yd geographic kernels before one palette; 64x64 bounded interpolated atlas mesh with pooled noninteractive textures and uniform spans, no independent rims. Native terrain/lease, accepted focus, cache and outdoor square gate unchanged. Client UNVERIFIED; L-074 PARTIAL. See docs/memory/evidence/P0548_MINIMAP_MERGED_FIELD.md.

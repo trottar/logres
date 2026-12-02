@@ -3,7 +3,7 @@
 local root=assert(arg[1])
 local modules={}
 local L={Theme={mediaRoot="Interface\\AddOns\\Logres\\Media\\",
-    minimapQuestRegion={texture="original-region.tga",tint={1.00,0.82,0.12}}},MinimapLiveActive=true}
+    minimapQuestField={texture="original-field.tga"}},MinimapLiveActive=true}
 function L:RegisterModule(name,options)
     local m={enabled=true};function m:IsEnabled() return self.enabled end
     modules[name]=m;return m
@@ -14,6 +14,7 @@ function L:GetPreference(name) return prefs[name] end
 local locked,outdoors,inInstance,modifier,chat=false,true,false,false,nil
 local refusedClicks,refusedTiles,refusedEvent=false,false,nil
 local refusedPassThrough=false
+local refusedFieldUV=false
 local questieLoaded=false
 local refuseLayer=false
 local unknownQuestie=false
@@ -33,11 +34,11 @@ function frameMethods:EnableMouseWheel(on) self.wheel=on end
 function frameMethods:CreateTexture(_,layer,_,sublevel) local t=frame(self);t.drawLayer=layer;t.sublevel=sublevel;return t end
 function frameMethods:SetColorTexture(...) if refusedTiles then error("tile denied") end;self.color={...} end
 function frameMethods:SetTexture(texture)
-    if refusedTiles and texture=="original-region.tga" then return false end
+    if refusedTiles and texture=="original-field.tga" then return false end
     self.texture=texture;return true
 end
 function frameMethods:SetBlendMode(mode) self.blend=mode end
-function frameMethods:SetTexCoord(...) self.coords={...} end
+function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="original-field.tga" then error("field UV denied") end;self.coords={...} end
 function frameMethods:SetFixedFrameLevel(on) self.fixedLevel=on end
 function frameMethods:SetTexelSnappingBias(n) self.snapBias=n end
 function frameMethods:SetSnapToPixelGrid(on) self.snap=on end
@@ -102,13 +103,14 @@ function probe:CaptureQuestDensityEvidence(scratch,result)
 end
 -- Both fresh model and native accepted rows are visible; density has no input.
 O:Start(shell);local d=O:GetDebugStatus()
-assert(O.running and O.root.shown and d.regions==1 and d.tiles==0 and d.peakPinAlpha>0.83 and d.compositeAlphaBound<=0.84000001,d.reason)
+assert(O.running and O.root.shown and d.regions==1 and d.tiles>0 and d.peakDensity>0.99 and d.peakDensity<=1 and d.fieldGrid==64 and d.fieldPool<=4096,d.reason)
 assert(d.markers==1 and d.overlapGroups==1 and d.acceptedRows==3 and queried==1)
 assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==false and O.root.wheel==false)
 assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
 assert(d.markerStrata=="HIGH" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
 local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2 and first.passThrough=="RightButton")
-assert(#O.field==128 and d.renderPolicy=="geographic-gaussian-texture-pins")
+assert(#O.field<=4096 and d.renderPolicy=="merged-gaussian-palette-field")
+assert(O.fieldRoot.parent==O.root and O.fieldRoot.mouse==false and O.fieldRoot.wheel==false and O.fieldRoot.level==21)
 local R=L.MinimapQuestRegions
 local function assertPlan(p,view)
     assert(p.width>0 and p.height>0 and p.x>=-view.width/2-1e-9 and p.x+p.width<=view.width/2+1e-9)
@@ -116,35 +118,72 @@ local function assertPlan(p,view)
     assert(p.u0>=-1e-9 and p.u1<=1+1e-9 and p.u0<p.u1)
     assert(p.v0>=-1e-9 and p.v1<=1+1e-9 and p.v0<p.v1)
 end
-for _,pin in ipairs(O.field) do if pin.shown then
-    assert(pin.point[1]=="TOPLEFT" and pin.point[2]==O.root and pin.point[3]=="CENTER")
-    assert(pin.mouse==false and pin.wheel==false and pin.fixedLevel and pin.level==21)
-    assert(pin.art.drawLayer=="OVERLAY" and pin.art.texture=="original-region.tga" and pin.art.blend=="BLEND")
-    assert(pin.art.vertex[1]==1 and pin.art.vertex[2]==0.82 and pin.art.vertex[3]==0.12 and pin.art.vertex[4]>0.83)
-    assertPlan({x=pin.point[4],y=pin.point[5],width=pin.width,height=pin.height,
-        u0=pin.art.coords[1],u1=pin.art.coords[2],v0=pin.art.coords[3],v1=pin.art.coords[4]},O.lastDraw)
-end end
--- The analytic P0543 model is unchanged; display uses textured Gaussian
--- footprints with conservative source-over cap rather than a sampled grid.
+local n=64
+local function quantize(s) return math.max(0,math.min(15,math.floor((s-.12)*32+.5))) end
+local function corners(code)
+    return {code%16,math.floor(code/16)%16,math.floor(code/256)%16,math.floor(code/4096)%16}
+end
+local count=0
+for i,art in pairs(O.fieldActive) do
+    assert(art.shown and art.parent==O.fieldRoot and art.point[1]=="TOPLEFT" and art.point[2]==O.root and art.point[3]=="CENTER")
+    assert(art.drawLayer=="OVERLAY" and art.texture=="original-field.tga" and art.blend=="BLEND")
+    assert(art.width>0 and art.height>0 and art.point[4]>=-O.lastDraw.width/2-1e-9 and art.point[4]+art.width<=O.lastDraw.width/2+1e-9)
+    assert(art.point[5]<=O.lastDraw.height/2+1e-9 and art.point[5]-art.height>=-O.lastDraw.height/2-1e-9)
+    local u0,u1,v0,v1=R:UV(art.fieldCode)
+    assert(art.coords[1]==u0 and art.coords[2]==u1 and art.coords[3]==v0 and art.coords[4]==v1)
+    assert(u1-u0==1/1024 and v1-v0==1/1024)
+    count=count+1
+end
+assert(count==d.tiles and #O.field==count)
+-- Validate unchanged projection/crop and the new display's summed density.
 local view=O.lastDraw
 local model={cells={{x=view.x+80,y=view.y+40,weight=1.0},{x=view.x+180,y=view.y,weight=1.5},
     {x=view.x+600,y=view.y+600,weight=1.0}}}
-local gain,bound=R:Gain(model)
 local single={cells={{x=view.x,y=view.y,weight=1}}}
-local sg,sb=R:Gain(single);local sp=R:Plan(single,view,sg)
-assert(sb>0.83 and sb<=0.84000001 and #sp==1 and sp[1].alpha>0.83)
+local function expand(tiles)
+    local expanded={}
+    for i,tile in pairs(tiles) do
+        assert(i>=1 and i<=n*n and tile.span>=1 and (i-1)%n+tile.span<=n and tile.code>=0 and tile.code<65536)
+        local q=corners(tile.code)
+        if tile.span>1 then assert(q[1]==q[2] and q[2]==q[3] and q[3]==q[4]) end
+        for j=0,tile.span-1 do assert(not expanded[i+j]);expanded[i+j]=q end
+    end
+    return expanded
+end
+local function verifyField(model,v)
+    local plans,crops=R:Plan(model,v)
+    local tiles,peak=R:Field(plans,v)
+    local expanded=expand(tiles)
+    local function expected(x,y)
+        local total=0
+        for _,p in ipairs(plans) do
+            local d2=((x-p.cx)/p.rx)^2+((y-p.cy)/p.ry)^2
+            if d2<=1 then total=total+p.weight*math.exp(-4.5*d2) end
+        end
+        return quantize(total)
+    end
+    -- Every tile corner must equal the independently evaluated geographic
+    -- density. Neighboring tiles consequently share edge RGBA exactly.
+    for i=0,n-1 do for j=0,n-1 do
+        local q=expanded[i*n+j+1] or {0,0,0,0}
+        for k=1,4 do
+            local x=-v.width/2+(j+(k-1)%2)*v.width/n
+            local y=v.height/2-(i+math.floor((k-1)/2))*v.height/n
+            assert(q[k]==expected(x,y),"sample mismatch at "..i..","..j)
+        end
+    end end
+    return plans,crops,peak,expanded,tiles
+end
+local sp,sc,peak,exp,st=verifyField(single,view)
+assert(#sp==1 and sc>=0 and math.abs(peak-1)<1e-10)
 local half={cells={{x=view.x,y=view.y,weight=0.5}}}
-local hg,hb=R:Gain(half);local hp=R:Plan(half,view,hg)
-assert(hg==2 and hb>0.63 and #hp==1 and hp[1].alpha>0.63)
-assert(gain<1 and bound<=0.84000001 and bound>0.83)
+local hp,hc,hpeak=verifyField(half,view);assert(#hp==1 and math.abs(hpeak-.5)<1e-10)
 for _,theta in ipairs({0,math.pi/2,-0.4}) do
     view.rotating=true;view.facing=theta
-    local plans,peak,crops=R:Plan(model,view,gain)
-    assert(#plans>=1 and #plans<=2 and peak>0 and peak<=bound and crops>=1)
+    local plans,crops=verifyField(model,view)
+    assert(#plans>=1 and #plans<=2 and crops>=1)
     for _,p in ipairs(plans) do
         assertPlan(p,view)
-        -- Reconstruct the original center from clipped UV coordinates and
-        -- compare against the same geographic projection used for markers.
         local cell=model.cells[p.cellIndex]
         local projected=L.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
             floorKey=view.floorKey,generation=view.generation,x=cell.x,y=cell.y})
@@ -153,19 +192,35 @@ for _,theta in ipairs({0,math.pi/2,-0.4}) do
         assert(math.abs(p.y-(0.5-p.v0)*h-projected.y)<1e-8)
     end
 end
--- Two coincident supports: source-over upper bound is not exceeded.
-local crowded={cells={{x=view.x,y=view.y,weight=1.5},{x=view.x,y=view.y,weight=1.5}}}
-local cg,cb=R:Gain(crowded);local plans=R:Plan(crowded,view,cg)
-assert(#plans==2 and 1-(1-plans[1].alpha)*(1-plans[2].alpha)<=cb+1e-9 and cb<=0.84000001)
-assert(R:Gain({cells={{x=secret,y=0,weight=1}}})==nil)
-local many={cells={}};for i=1,129 do many.cells[i]={x=0,y=0,weight=1} end;assert(R:Gain(many)==nil)
 view.rotating=false;view.facing=0
+-- Nearby sources sum BEFORE palette selection. Their midpoint stays gold,
+-- not a pair of internal bronze rims. Coincident sources retain weights.
+local merged={cells={{x=view.x-32,y=view.y,weight=1},{x=view.x+32,y=view.y,weight=1}}}
+local mp,mc,mpeak,me,mt=verifyField(merged,view)
+assert(#mp==2 and mpeak>1 and me[32*n+33][1]==15)
+local crowded={cells={{x=view.x,y=view.y,weight=1.5},{x=view.x,y=view.y,weight=1.5}}}
+local cp,cc,cpeak,ce,ct=verifyField(crowded,view)
+assert(#cp==2 and math.abs(cpeak-3)<1e-10 and ce[32*n+33][1]==15)
+local ccount=0;for _ in pairs(ct) do ccount=ccount+1 end;assert(ccount<n*n,"uniform color runs not coalesced")
+assert(not R:Validate({cells={{x=secret,y=0,weight=1}}}))
+local many={cells={}};for i=1,129 do many.cells[i]={x=0,y=0,weight=1} end;assert(not R:Validate(many))
+-- Maximum ordinary source count: a broad saturated field must still be
+-- bounded, coalesced and carry only one palette response per sample.
+local dense={cells={}}
+for i=1,128 do dense.cells[i]={x=view.x+((i-1)%16-7.5)*32,y=view.y+(math.floor((i-1)/16)-3.5)*32,weight=1.5} end
+local dp=R:Plan(dense,view);local dt,dpeak=R:Field(dp,view)
+assert(#dp<=128 and dpeak>1);expand(dt)
 local edge={cells={{x=view.x+view.radius+50,y=view.y,weight=1}}}
-local ep=R:Plan(edge,view,R:Gain(edge));assert(#ep==1 and ep[1].u1<0.5);assertPlan(ep[1],view)
-view.shape="ROUND";assert(#R:Plan(edge,view,R:Gain(edge))==0);view.shape="SQUARE"
+local ep,ec,epeak,ee=verifyField(edge,view);assert(#ep==1 and ep[1].u1<0.5 and ec==1);assertPlan(ep[1],view)
+assert(epeak>0 and next(ee))
+view.shape="ROUND";assert(#R:Plan(edge,view)==0);view.shape="SQUARE"
 local before=O.renderCount
 O:Tick();assert(queried==1 and O.renderCount==before,"stationary view mutated or queried")
 px=0.505;O:Tick();assert(queried==1 and O.renderCount>before,"movement must only reproject cached data")
+local active,free=0,0
+for _,art in pairs(O.fieldActive) do assert(art.shown);active=active+1 end
+for _,art in ipairs(O.fieldFree) do assert(not art.shown);free=free+1 end
+assert(active+free==#O.field and active==O.tiles and #O.field<=4096)
 -- Native focus click and reverse sync; overlap cycles rather than guessing.
 first=O.buttons[1];first.scripts.OnClick(first);assert(writes==1 and focused==202 and trackerRefresh==1)
 assert(O.focusResult=="cycle-confirmed" and O.focusQuestID==202)
@@ -199,6 +254,12 @@ end
 sourceStatus="home-zone-index"
 refusedClicks=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers==0 and not O.markerReady);O:Stop();refusedClicks=false
 refusedTiles=true;O=fresh();O:Start(shell);assert(O.running and O.regions==0 and O.markers>0 and not O.fieldReady);O:Stop();refusedTiles=false
+-- A runtime UV refusal after acquisition withdraws only the density layer.
+O=fresh();O:Start(shell);assert(O.tiles>0 and O.markers>0)
+refusedFieldUV=true;px=px+.015;O:Tick()
+assert(O.running and O.tiles==0 and O.markers>0 and not O.fieldReady and O.fieldFailures==1)
+for _,art in ipairs(O.field) do assert(not art.shown) end
+refusedFieldUV=false;O:Stop();px=px-.015
 questieLoaded=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and O.questieState=="loaded-or-loading")
 local beforeForeign=writes;O.buttons[1].scripts.OnClick(O.buttons[1]);assert(writes==beforeForeign+1,"owned focus should not depend on foreign addon load state")
 O:Stop();questieLoaded=false
@@ -208,4 +269,4 @@ refuseLayer=true;O=fresh();O:Start(shell);assert(not O.running and not O.root.sh
 refusedEvent="QUEST_LOG_UPDATE";O=fresh();O:Start(shell);assert(not O.running and not O.root.shown);refusedEvent=nil
 refusedPassThrough=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and not O.markerClickReady)
 assert(not O.buttons[1].mouse and O:GetDebugStatus().markerReason=="right-click-pass-through-unavailable");O:Stop();refusedPassThrough=false
-print("P0546 actual-source clipped textured Gaussian, cache/zoom/movement/eligibility, independent capabilities, accepted focus/overlap, modifiers, combat/OFF/close and stale-context PASS; live appearance UNVERIFIED")
+print("P0548 actual-source clipped merged Gaussian palette field, cache/zoom/movement/eligibility, independent capabilities, accepted focus/overlap, modifiers, combat/OFF/close and stale-context PASS; live appearance UNVERIFIED")

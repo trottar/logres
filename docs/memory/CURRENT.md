@@ -34,20 +34,15 @@ P0450 duplicate FAIL; P0463/64 FAIL.
 L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 
 ## Verified State
-
 - P0440 `bec4038` PASS scoped.
 - P0422 FAIL; P0423 PASS.
-
 - P0420 `bd55e34` H.2; P0421 V6 15 owned regions.
   P0416/P0418/P0419 layout retained; native untouched.
 - P0417 `bc91448` pet works; L-008 OPEN.
 - P0418 V5/V6 fallback.
-
 - P0381 OPEN; P0383 quest18 TURNED_IN; L-005 PARTIAL,
   L-001/L-002 OPEN; P0384 aligned; P0385 observed; P0386 UNVERIFIED.
-
 - P0379 `285be528` 249 STATIC; 0.0.264-dev no claim. L-002 native, L-005 FAIL. R0/R1 refused; P0378 screenshots inferred.
-
 - P0370 240 STATIC PASS; P0367, P0357 P0358 P0359; L-001/L-002/L-005 FAIL.
 - P0352 223, P0351 222, P0350 221, P0349 R1 220 (R0 REFUSED),
   P0348 219 D-048 OFFLINE, P0347 R1 `b94beb47` 218 (R0 REFUSED),
@@ -61,26 +56,23 @@ L-011 PARTIAL; L-028/L-048 OPEN; L-019 BLOCKED; P0471 UNVERIFIED.
 - P0328 alpha; P0317/P0318/P0319/P0320 gossip; P0321 `9a180c8` parking UNVERIFIED. P0322/P0323/P0324/P0325 D-048 inert; P0326/P0327 merchant/flight; stock quest237 retained.
 - D-048 live selectors/migration absent: schema3 `immersionEnabled`/`activeQuestEnabled`. D-046 preview-first; D-047 Camera frozen. Native protected/secret fallbacks retained.
 - L-020–L-032 are tracked user reports; runtime gates apply. L-028 duplicated/missing target debuffs remains OPEN; L-022 focused quest artifact requires screenshot, L-027 Blizzard transient popup requires `/fstack` owner evidence. L-019 license unresolved, release blocked.
-
 - PATCH_INDEX/ISSUE_LEDGER: P0368, P0369, P0426, P0427, L-004, L-021, L-025, L-029, L-033, L-034, L-035, L-037, L-038, L-039, L-040, P0241, P0373, P0374, P0376, P0380, P0382, P0387, P0388, P0389, P0390, P0391–P0397, P0402, P0405–P0408, P0410, P0411, P0413–P0415.
 
 ## Next Action
-
-P0547 gold; P0546 FAIL; L-074 PARTIAL. P0545/P0544 FAIL; P0543 PASS; P0542/L-072 PARTIAL; L-066/073 PASS; L-067 OPEN; L-071 REJECT.
+P0548; P0547 PARTIAL; P0546 FAIL; L-074 PARTIAL. P0545/P0544 FAIL; P0543 PASS; P0542/L-072 PARTIAL; L-066/073 PASS; L-067 OPEN; L-071 REJECT.
 P0520 L-001/005; L-030 PARTIAL.
 P0516 visual gate; P0515/L-061 pending.
 P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
 P0497 PASS; P0501 L-002 OPEN.
 
 ## Success Criteria
-
 P0409 R1 PASS; P0404 PASS; P0403 unverified.
 
 ## Do Not Reopen Without New Evidence
 Preserve P0321/P0329, camera, secure actions, quest 237. No polling or secret reads.
 
 ## Relevant References
-- docs/memory/evidence/P0547_MINIMAP_REGION_GOLD.md
+- docs/memory/evidence/P0548_MINIMAP_MERGED_FIELD.md
 - docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
 - docs/memory/evidence/P0520_NPC_STAGE_AND_ITEM_READINESS.md
 - docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md

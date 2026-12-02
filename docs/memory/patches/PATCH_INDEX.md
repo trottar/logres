@@ -1,3 +1,7 @@
+## P0548 — Approved merged gold/bronze minimap field (2026-12-01)
+
+P0547 `df8ea065`, Forever session286 #34307: gold improved but weak on yellow terrain, user PARTIAL. Three supports, two clipped, peak requested alpha .70527748, zero query failures, accepted7/markers0/focus0. User approved gold interior with soft bronze outer falloff and merged field, including pale-terrain concept. P0548 sums unchanged 32yd/45yd/135yd geographic kernels before one palette; 64x64 bounded interpolated atlas mesh with pooled noninteractive textures and uniform spans, no independent rims. Native terrain/lease, accepted focus, cache and outdoor square gate unchanged. Client UNVERIFIED; L-074 PARTIAL. See docs/memory/evidence/P0548_MINIMAP_MERGED_FIELD.md.
+
 ## P0547 — Gold minimap regions (2026-12-01)
 
 P0546 `8059adee`, Forever session285 #34226: regions visible but too faint and red rejected; presentation FAIL, renderer visibility PARTIAL PASS. P0547 R0 refused stale P0545 baseline before writes. R1 changes only gold tint (1,.82,.12), composite cap .84 and gain ceiling 2; preserves P0546 geometry, texture, ownership, input, eligibility and analytic model. Client UNVERIFIED. L-074 PARTIAL; see docs/memory/evidence/P0547_MINIMAP_REGION_GOLD.md.

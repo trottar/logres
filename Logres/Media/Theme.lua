@@ -344,6 +344,11 @@ theme.minimapQuestRegion = {
     tint = { 1.00, 0.82, 0.12 },
 }
 
+-- P0548: palette applied to the combined geographic field, not per pin.
+theme.minimapQuestField = {
+    texture = MEDIA_ROOT .. "Compass\\minimap_quest_field.tga",
+}
+
 theme.compass = {
     width = 400,
     height = 54,

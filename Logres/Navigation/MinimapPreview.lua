@@ -1071,15 +1071,16 @@ end
 
 -- P0544: independent native-minimap quest presentation trial. Own only our
 -- frames, use ordinary geographic data, never read/alter foreign pin state.
--- P0546: geographic region pins, not a screen-space texture grid.
--- Owned textured footprints are cropped geometrically to the square map.
+-- P0548: merge geographic Gaussian densities before applying the approved
+-- gold/bronze palette. A bounded interpolated atlas mesh has no per-giver rims.
 do
     local Overlay={}
     Logres.LiveMinimapQuests=Overlay
     local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64
     local REGION_SIGMA = 45
     local REGION_CUTOFF = 3*REGION_SIGMA
-    local REGION_ALPHA_CAP, REGION_GAIN = 0.84,2.0
+    local FIELD_GRID, ATLAS_SIZE = 64,1024
+    local FIELD_CAP = FIELD_GRID*FIELD_GRID
     -- P0545: native terrain is in MEDIUM. Use an independent UIParent
     -- child, anchored to the terrain, above that strata. No native setters.
     local OVERLAY_STRATA, FIELD_LEVEL, REGION_LEVEL, MARKER_LEVEL = "HIGH",20,21,22
@@ -1107,64 +1108,108 @@ do
         end
         return choices[1]
     end
-    -- Independently authored regional art/geometry. Keep the P0543
-    -- eligibility/aggregation model and its original analytic diagnostic;
-    -- the visual response is a separate, bounded source-over composition.
+    -- Keep the existing geographic source/aggregation and analytic model.
+    -- Here only the visual transfer changes: sum S first, color once.
     local Regions={}
     Logres.MinimapQuestRegions=Regions
-    function Regions:Gain(model)
+    function Regions:Validate(model)
         if not ordinary(model) or type(model)~="table" or not ordinary(model.cells)
-            or type(model.cells)~="table" or #model.cells>REGION_CAP then return nil end
-        local bound=0
+            or type(model.cells)~="table" or #model.cells>REGION_CAP then return false end
         for _,cell in ipairs(model.cells) do
-            if not ordinary(cell) or type(cell)~="table" or not number(cell.x,-1e9,1e9) or not number(cell.y,-1e9,1e9)
-                or not number(cell.weight,0,1.5) then return nil end
+            if not ordinary(cell) or type(cell)~="table" or not number(cell.x,-1e9,1e9)
+                or not number(cell.y,-1e9,1e9) or not number(cell.weight,0,1.5) then return false end
         end
-        -- Bound overlap by the diagonal of the full texture footprints,
-        -- including interpolation at the disk boundary. This is stable for
-        -- the cache generation and independent of zoom, movement and scale.
-        for _,a in ipairs(model.cells) do
-            local total=0
-            for _,b in ipairs(model.cells) do
-                if (a.x-b.x)^2+(a.y-b.y)^2<=8*REGION_CUTOFF^2 then total=total+b.weight end
-            end
-            bound=math.max(bound,total)
-        end
-        local gain=bound>0 and math.min(REGION_GAIN,-math.log(1-REGION_ALPHA_CAP)/bound) or REGION_GAIN
-        return gain,1-math.exp(-gain*bound)
+        return true
     end
-    function Regions:Plan(model,view,gain)
-        local plans,peak,cropped={},0,0
-        if not model or not number(gain,0,REGION_GAIN) or view.shape~="SQUARE" then return plans,peak,cropped end
+    function Regions:Plan(model,view)
+        local plans,cropped={},0
+        if not self:Validate(model) or view.shape~="SQUARE" then return plans,cropped end
         local hw,hh=view.width/2,view.height/2
         local rx,ry=hw*REGION_CUTOFF/view.radius,hh*REGION_CUTOFF/view.radius
-        if not number(rx,0.001,1e7) or not number(ry,0.001,1e7) then return plans,peak,cropped end
+        if not number(rx,0.001,1e7) or not number(ry,0.001,1e7) then return plans,cropped end
         for i,cell in ipairs(model.cells) do
-            if i>REGION_CAP then break end
             local point={mapID=view.mapID,instanceID=view.instanceID,floorKey=view.floorKey,
                 generation=view.generation,x=cell.x,y=cell.y}
             local pos=Logres.MinimapProjection:Project(view,point)
-            if pos and number(cell.weight,0,1.5) then
-                -- Preserve offscreen tails, but do not float a region to the edge.
+            if pos and cell.weight>0 then
                 local dx,dy=math.max(0,math.abs(pos.x)-hw)/rx,math.max(0,math.abs(pos.y)-hh)/ry
-                local alpha=1-math.exp(-gain*cell.weight)
-                if dx*dx+dy*dy<1 and alpha>0 then
+                if dx*dx+dy*dy<1 then
                     local x0,x1=pos.x-rx,pos.x+rx
                     local y0,y1=pos.y-ry,pos.y+ry
                     local l,r=math.max(-hw,x0),math.min(hw,x1)
                     local bot,top=math.max(-hh,y0),math.min(hh,y1)
                     if r>l and top>bot then
-                        local clip=l>x0 or r<x1 or bot>y0 or top<y1
+                        if l>x0 or r<x1 or bot>y0 or top<y1 then cropped=cropped+1 end
                         plans[#plans+1]={x=l,y=top,width=r-l,height=top-bot,
                             u0=(l-x0)/(2*rx),u1=(r-x0)/(2*rx),v0=(y1-top)/(2*ry),v1=(y1-bot)/(2*ry),
-                            alpha=alpha,cellIndex=i}
-                        if clip then cropped=cropped+1 end
-                        peak=math.max(peak,alpha)
+                            cx=pos.x,cy=pos.y,rx=rx,ry=ry,weight=cell.weight,cellIndex=i}
                     end
                 end
             end
         end
-        return plans,peak,cropped
+        return plans,cropped
+    end
+    -- Sample only the clipped support. The Gaussian is separable; each axis
+    -- needs at most GRID+1 exponentials per source, not one per sample pair.
+    -- Sample corners are shared by neighboring tiles, so the bronze band
+    -- follows the combined field contour rather than individual pin edges.
+    function Regions:Field(plans,view)
+        local n,stride=FIELD_GRID,FIELD_GRID+1
+        local hw,hh=view.width/2,view.height/2
+        local sx,sy=view.width/n,view.height/n
+        local sums={}
+        for _,p in ipairs(plans) do
+            local xl=math.max(0,math.ceil((p.x+hw)/sx-1e-9))
+            local xr=math.min(n,math.floor((p.x+p.width+hw)/sx+1e-9))
+            local yt=math.max(0,math.ceil((hh-p.y)/sy-1e-9))
+            local yb=math.min(n,math.floor((hh-p.y+p.height)/sy+1e-9))
+            local xs,xd={},{}
+            for j=xl,xr do
+                local dx=(-hw+j*sx-p.cx)/p.rx
+                xd[j]=dx*dx;xs[j]=math.exp(-4.5*xd[j])*p.weight
+            end
+            for i=yt,yb do
+                local dy=(hh-i*sy-p.cy)/p.ry
+                local d2=dy*dy
+                local ey=math.exp(-4.5*d2)
+                local row=i*stride
+                for j=xl,xr do
+                    if xd[j]+d2<=1 then
+                        local k=row+j
+                        sums[k]=(sums[k] or 0)+xs[j]*ey
+                    end
+                end
+            end
+        end
+        local peak=0
+        for k,value in pairs(sums) do
+            peak=math.max(peak,value)
+            sums[k]=math.max(0,math.min(15,math.floor((value-.12)*32+0.5)))
+        end
+        local tiles={}
+        for i=0,n-1 do
+            local j=0
+            while j<n do
+                local k=i*stride+j
+                local a,b,c,d=sums[k] or 0,sums[k+1] or 0,sums[k+stride] or 0,sums[k+stride+1] or 0
+                local span=1
+                -- Palette index 0 is transparent. Equal neighboring RGBA
+                -- corners can share a single texture over a horizontal run.
+                if a>0 and a==b and b==c and c==d then
+                    while j+span<n and sums[k+span+1]==a and sums[k+stride+span+1]==a do span=span+1 end
+                end
+                if math.max(a,b,c,d)>0 then
+                    local code=a+16*b+256*c+4096*d
+                    tiles[i*n+j+1]={code=code,span=span}
+                end
+                j=j+span
+            end
+        end
+        return tiles,peak
+    end
+    function Regions:UV(code)
+        local x,y=(code%256)*4,math.floor(code/256)*4
+        return (x+1.5)/ATLAS_SIZE,(x+2.5)/ATLAS_SIZE,(y+1.5)/ATLAS_SIZE,(y+2.5)/ATLAS_SIZE
     end
     function Overlay:GroupMarkers(rows,view)
         local groups={}
@@ -1194,12 +1239,14 @@ do
     end
     function Overlay:Clear(reason)
         self.reason=reason or "withdrawn"
-        self.regions,self.markers,self.overlapGroups,self.peakPinAlpha,self.croppedRegions=0,0,0,0,0
+        self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil
         if not self.presented then return end
         self.presented=false
         if self.root then self.root:Hide() end
-        for _,pin in ipairs(self.field or {}) do pin.cellIndex=nil;pin:Hide() end
+        for _,art in ipairs(self.field or {}) do art:Hide();art.fieldCode=nil end
+        self.fieldActive={};self.fieldFree={}
+        for _,art in ipairs(self.field or {}) do self.fieldFree[#self.fieldFree+1]=art end
         for _,button in ipairs(self.buttons or {}) do
             button.choices=nil;button:EnableMouse(false);button:Hide();hideTooltip(button)
         end
@@ -1292,26 +1339,20 @@ do
         root:SetFrameLevel(FIELD_LEVEL)
         if type(root.SetFixedFrameLevel)=="function" then root:SetFixedFrameLevel(true) end
         self.layerPolicy="independent-high-terrain-anchor"
-        self.field={};self.buttons={}
+        self.field={};self.fieldActive={};self.fieldFree={};self.buttons={}
         self.fieldReady=pcall(function()
-            local artPolicy=Logres.Theme.minimapQuestRegion
+            local artPolicy=Logres.Theme.minimapQuestField
             assert(type(artPolicy)=="table" and type(artPolicy.texture)=="string")
-            for i=1,REGION_CAP do
-                local pin=CreateFrame("Frame",nil,root)
-                pin:Hide();self.field[i]=pin
-                pin:EnableMouse(false);pin:EnableMouseWheel(false)
-                pin:SetFrameStrata(OVERLAY_STRATA)
-                if type(pin.SetFixedFrameStrata)=="function" then pin:SetFixedFrameStrata(true) end
-                pin:SetFrameLevel(REGION_LEVEL)
-                if type(pin.SetFixedFrameLevel)=="function" then pin:SetFixedFrameLevel(true) end
-                local art=pin:CreateTexture(nil,"OVERLAY",nil,0)
-                pin.art=art;art:SetAllPoints(pin)
-                local loaded=art:SetTexture(artPolicy.texture)
-                assert(ordinary(loaded) and loaded~=false)
-                art:SetBlendMode("BLEND")
-                if type(art.SetTexelSnappingBias)=="function" then art:SetTexelSnappingBias(0) end
-                if type(art.SetSnapToPixelGrid)=="function" then art:SetSnapToPixelGrid(false) end
-            end
+            local pin=CreateFrame("Frame",nil,root)
+            self.fieldRoot=pin;pin:SetAllPoints(root)
+            pin:EnableMouse(false);pin:EnableMouseWheel(false)
+            pin:SetFrameStrata(OVERLAY_STRATA)
+            if type(pin.SetFixedFrameStrata)=="function" then pin:SetFixedFrameStrata(true) end
+            pin:SetFrameLevel(REGION_LEVEL)
+            if type(pin.SetFixedFrameLevel)=="function" then pin:SetFixedFrameLevel(true) end
+            -- Allocate only one texture initially; subsequent nonempty cells
+            -- lazily acquire an owned texture, at most FIELD_CAP in total.
+            self.fieldFree[1]=self:NewFieldArt()
         end)
         self.markerClickReady=true
         self.markerReady=pcall(function()
@@ -1351,7 +1392,7 @@ do
         end
         end)
         -- Each optional presentation capability fails independently.
-        if not self.fieldReady then for _,tile in ipairs(self.field) do tile:Hide() end end
+        if not self.fieldReady then for _,art in ipairs(self.field) do art:Hide() end end
         if not self.markerReady then
             self.markerClickReady=false
             for _,b in ipairs(self.buttons) do b:EnableMouse(false);b:Hide() end
@@ -1384,6 +1425,50 @@ do
         end)
         self.built=true
     end
+    function Overlay:NewFieldArt()
+        assert(#self.field<FIELD_CAP)
+        local art=self.fieldRoot:CreateTexture(nil,"OVERLAY",nil,0)
+        self.field[#self.field+1]=art;art:Hide()
+        local loaded=art:SetTexture(Logres.Theme.minimapQuestField.texture)
+        assert(ordinary(loaded) and loaded~=false)
+        art:SetBlendMode("BLEND")
+        if type(art.SetTexelSnappingBias)=="function" then art:SetTexelSnappingBias(0) end
+        if type(art.SetSnapToPixelGrid)=="function" then art:SetSnapToPixelGrid(false) end
+        return art
+    end
+    function Overlay:DrawField(view,cache)
+        local plans,cropped=Regions:Plan(cache.model,view)
+        local tiles,peak=Regions:Field(plans,view)
+        local n=FIELD_GRID
+        local sx,sy=view.width/n,view.height/n
+        local count=0
+        -- Release before acquiring: pool capacity is bounded by peak visible
+        -- tile/span demand, not the set of screen positions ever visited.
+        for i,art in pairs(self.fieldActive) do
+            if not tiles[i] then
+                art.fieldCode=nil;art:Hide();self.fieldActive[i]=nil
+                self.fieldFree[#self.fieldFree+1]=art
+            end
+        end
+        for i,tile in pairs(tiles) do
+            local art=self.fieldActive[i]
+            if not art then
+                art=table.remove(self.fieldFree) or self:NewFieldArt()
+                self.fieldActive[i]=art
+            end
+            if art.fieldIndex~=i or art.fieldSpan~=tile.span or art.fieldWidth~=view.width or art.fieldHeight~=view.height then
+                local j,row=(i-1)%n,math.floor((i-1)/n)
+                art:ClearAllPoints();art:SetSize(sx*tile.span,sy)
+                art:SetPoint("TOPLEFT",self.root,"CENTER",-view.width/2+j*sx,view.height/2-row*sy)
+                art.fieldIndex,art.fieldSpan,art.fieldWidth,art.fieldHeight=i,tile.span,view.width,view.height
+            end
+            if art.fieldCode~=tile.code then
+                art:SetTexCoord(Regions:UV(tile.code));art.fieldCode=tile.code;art:Show()
+            end
+            count=count+1
+        end
+        self.regions,self.peakDensity,self.croppedRegions,self.tiles=#plans,peak,cropped,count
+    end
     function Overlay:RefreshCache(view)
         local probe=Logres:GetModule("NavigationSourceProbe")
         local provider=Logres:GetModule("QuestieDBNearby")
@@ -1408,9 +1493,8 @@ do
             revision=revision,rows=rows,state=state,x=view.x,y=view.y,radius=result.radius,generation=self.generation,
             model=qualified and model or nil,accepted=accepted or {},result=result,
             densityReason=qualified and "qualified-home-zone" or "withheld-incomplete-source"}
-        if cache.model then
-            cache.gain,cache.compositeAlphaBound=Regions:Gain(cache.model)
-            if cache.gain==nil then cache.model=nil;cache.densityReason="region-model-invalid" end
+        if cache.model and not Regions:Validate(cache.model) then
+            cache.model=nil;cache.densityReason="region-model-invalid"
         end
         self.cache=cache
         return cache
@@ -1427,23 +1511,16 @@ do
         if not geometryChanged and not self.markerDirty and self.lastFocus==focused and self.lastClickable==click then return end
         self.presented=true
         if geometryChanged then
-            local plans,peak,cropped={},0,0
-            if self.fieldReady and cache.model then plans,peak,cropped=Regions:Plan(cache.model,view,cache.gain) end
-            if self.fieldReady then
-                local tint=Logres.Theme.minimapQuestRegion.tint
-                for i,pin in ipairs(self.field) do
-                    local region=plans[i]
-                    if region then
-                        pin.cellIndex=region.cellIndex
-                        pin:ClearAllPoints();pin:SetSize(region.width,region.height)
-                        pin:SetPoint("TOPLEFT",self.root,"CENTER",region.x,region.y)
-                        pin.art:SetTexCoord(region.u0,region.u1,region.v0,region.v1)
-                        pin.art:SetVertexColor(tint[1],tint[2],tint[3],region.alpha)
-                        pin:Show()
-                    else pin.cellIndex=nil;pin:Hide() end
-                end
+            if self.fieldReady and cache.model then
+                local ok=pcall(self.DrawField,self,view,cache)
+                if not ok then self.fieldReady=false;self.fieldFailures=(self.fieldFailures or 0)+1 end
             end
-            self.regions,self.peakPinAlpha,self.croppedRegions=#plans,peak,cropped
+            if not self.fieldReady or not cache.model then
+                for _,art in ipairs(self.field) do art.fieldCode=nil;art:Hide() end
+                self.fieldActive={};self.fieldFree={}
+                for _,art in ipairs(self.field) do self.fieldFree[#self.fieldFree+1]=art end
+                self.regions,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0
+            end
             self.lastDraw=view
         else view=previous end
         local groups=self.markerReady and self:GroupMarkers(cache.accepted,view) or {}
@@ -1510,16 +1587,16 @@ do
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
                 or self.markerClickReady==false and "right-click-pass-through-unavailable" or "native-accepted-source",
             markerClickReady=self.markerClickReady==true,
-            renderPolicy="geographic-gaussian-texture-pins",
+            renderPolicy="merged-gaussian-palette-field",
             layerPolicy=self.layerPolicy,
             overlayStrata=self.root and read(self.root.GetFrameStrata,self.root),
             overlayLevel=self.root and read(self.root.GetFrameLevel,self.root),
             overlayShown=self.root and read(self.root.IsShown,self.root),
             markerStrata=self.buttons and self.buttons[1] and read(self.buttons[1].GetFrameStrata,self.buttons[1]),
             markerLevel=self.buttons and self.buttons[1] and read(self.buttons[1].GetFrameLevel,self.buttons[1]),
-            cells=c.model and #c.model.cells or 0,tiles=0,regions=self.regions or 0,
-            peakPinAlpha=self.peakPinAlpha or 0,croppedRegions=self.croppedRegions or 0,
-            densityGain=c.gain,compositeAlphaBound=c.compositeAlphaBound,
+            cells=c.model and #c.model.cells or 0,tiles=self.tiles or 0,regions=self.regions or 0,
+            peakDensity=self.peakDensity or 0,croppedRegions=self.croppedRegions or 0,
+            fieldGrid=FIELD_GRID,fieldPool=#(self.field or {}),fieldFailures=self.fieldFailures or 0,
             acceptedRows=#(c.accepted or {}),markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
             queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
             focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult}

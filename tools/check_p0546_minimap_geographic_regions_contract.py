@@ -6,28 +6,24 @@ import struct
 R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text(encoding='utf-8')
 s=read('Logres/Navigation/MinimapPreview.lua').split('-- P0544: independent native-minimap quest presentation trial.',1)[1]
+# P0548 supersedes per-giver vertex-alpha art with a merged field. Preserve
+# the original geographic/crop/input ownership and radial-asset provenance.
 for token in ('local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64',
-              'local REGION_ALPHA_CAP, REGION_GAIN = 0.84,2.0',
-              'local REGION_CUTOFF = 3*REGION_SIGMA', 'function Regions:Gain(model)',
-              '8*REGION_CUTOFF^2', '-math.log(1-REGION_ALPHA_CAP)/bound',
-              '1-math.exp(-gain*cell.weight)', 'function Regions:Plan(model,view,gain)',
-              'view.shape~="SQUARE"', 'dx*dx+dy*dy<1', 'u0=(l-x0)/(2*rx)',
-              'v0=(y1-top)/(2*ry)', 'cache.gain,cache.compositeAlphaBound=Regions:Gain(cache.model)',
-              'pin:CreateTexture(nil,"OVERLAY",nil,0)', 'pin:EnableMouse(false);pin:EnableMouseWheel(false)',
-              'pin.art:SetTexCoord(region.u0,region.u1,region.v0,region.v1)',
-              'pin.art:SetVertexColor(tint[1],tint[2],tint[3],region.alpha)',
+              'local REGION_CUTOFF = 3*REGION_SIGMA', 'function Regions:Validate(model)',
+              'function Regions:Plan(model,view)', 'view.shape~="SQUARE"', 'dx*dx+dy*dy<1',
+              'u0=(l-x0)/(2*rx)', 'v0=(y1-top)/(2*ry)', 'pin:EnableMouse(false);pin:EnableMouseWheel(false)',
               'pin:SetFixedFrameLevel(true)', 'art:SetBlendMode("BLEND")',
               'pcall(button.SetPassThroughButtons,button,"RightButton")',
-              'self.markerClickReady~=true', 'pin.cellIndex=nil;pin:Hide()',
-              'renderPolicy="geographic-gaussian-texture-pins"'):
+              'self.markerClickReady~=true', 'art.fieldCode=nil;art:Hide()',
+              'renderPolicy="merged-gaussian-palette-field"'):
     assert token in s,token
-for token in ('GRID*GRID','SetColorTexture(', 'function Overlay:SampleField', 'SetMinimapObject', 'QuestieLoader',
+for token in ('SetColorTexture(', 'SetMinimapObject', 'QuestieLoader',
               'GetChildren(', 'GetRegions(', 'Minimap:Set', 'SetParent(', 'hooksecurefunc', 'C_Timer'):
     assert token not in s,token
 assert s.count('probe:CaptureQuestDensityEvidence(')==1
 # Historical P0543 analytic model remains unchanged; this is display policy.
 assert '0.28*(1-math.exp(-0.8*total))' in read('Logres/Navigation/NavigationSourceProbe.lua')
-for field in ('regions','croppedRegions','peakPinAlpha','densityGain','compositeAlphaBound','renderPolicy','markerClickReady'):
+for field in ('regions','croppedRegions','peakDensity','fieldGrid','fieldPool','renderPolicy','markerClickReady'):
     assert '"'+field+'"' in read('Logres/Dev/Panel.lua'),field
 assert 'Compass\\\\minimap_quest_region.tga' in read('Logres/Media/Theme.lua')
 asset=(R/'Logres/Media/Compass/minimap_quest_region.tga').read_bytes()
@@ -48,4 +44,4 @@ assert 'P0547' in read('docs/memory/CURRENT.md')
 assert 'tint = { 1.00, 0.82, 0.12 }' in read('Logres/Media/Theme.lua')
 assert (R/'docs/memory/evidence/P0547_MINIMAP_REGION_GOLD.md').is_file()
 assert (R/'docs/memory/evidence/P0546_MINIMAP_GEOGRAPHIC_REGIONS.md').is_file()
-print('P0546 textured region, clipping, safe composition, original radial art and input contract STATIC PASS; client appearance UNVERIFIED')
+print('P0546 geographic clipping, original radial art and input contract (P0548 merged display) STATIC PASS; client appearance UNVERIFIED')

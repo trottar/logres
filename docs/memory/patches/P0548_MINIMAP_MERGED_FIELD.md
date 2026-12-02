@@ -1,0 +1,5 @@
+# P0548 — Approved merged gold/bronze minimap field
+
+Baseline `df8ea0651dd1f63636c2cf2d1009909f72867c11`; runtime 0.0.409-dev. P0547 `df8ea065`, Forever session286 #34307: gold improved but weak on yellow terrain, user PARTIAL. Three supports, two clipped, peak requested alpha .70527748, zero query failures, accepted7/markers0/focus0. User approved gold interior with soft bronze outer falloff and merged field, including pale-terrain concept. P0548 sums unchanged 32yd/45yd/135yd geographic kernels before one palette; 64x64 bounded interpolated atlas mesh with pooled noninteractive textures and uniform spans, no independent rims. Native terrain/lease, accepted focus, cache and outdoor square gate unchanged. Client UNVERIFIED; L-074 PARTIAL. See docs/memory/evidence/P0548_MINIMAP_MERGED_FIELD.md.
+
+Exact approved concept: docs/design/navigation/P0548_APPROVED_MINIMAP_FIELD.png. Deterministic authored atlas plus full historical regression suite and guarded transactional apply. WoW runtime UNVERIFIED. User owns commits/pushes.
