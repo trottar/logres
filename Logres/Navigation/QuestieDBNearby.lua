@@ -1056,9 +1056,9 @@ end
 -- category and per-NPC quotas. Snapshot is diagnostic only: cache evidence
 -- is not a live offer, and the home-zone index cannot prove floor coverage.
 -- Never run eligibility checks, restart indexing or consume compass budget.
--- P0559: direct single-objective geography. These are historical spawn
+-- P0560: bounded local direct objective geography. These are historical spawn
 -- supports, not native polygons, live mobs, or permission to suppress stock.
-function Nearby:ReadObjectiveTerritory(map, questID, kind, required)
+function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLimit)
     local function known(fn, ...)
         if type(fn)~="function" or type(issecretvalue)~="function" then return nil,false end
         local ok,value=pcall(fn,...)
@@ -1070,8 +1070,7 @@ function Nearby:ReadObjectiveTerritory(map, questID, kind, required)
     local function absentOrEmpty(value,ok)
         return ok and (value==nil or (type(value)=="table" and next(value)==nil))
     end
-    local group=kind=="monster" and 1 or kind=="object" and 2 or kind=="item" and 3 or nil
-    if not group or not validQuestID(questID) or not validQuestID(required)
+    if type(groups)~="table" or not validQuestID(questID) or not validQuestID(pointLimit) or pointLimit>64
         or not self.moduleEnabled or not self.areaMapping then return nil,"provider-unavailable" end
     local current,area,_,leaf=getCurrentZone(self.areaMapping)
     if current~=map or leaf~=map or current~=self.mapID or area~=self.areaID then return nil,"map-context-unverified" end
@@ -1093,30 +1092,22 @@ function Nearby:ReadObjectiveTerritory(map, questID, kind, required)
     if not absentOrEmpty(extra,extraOK) or not absentOrEmpty(trigger,triggerOK) then return nil,"special-objective" end
     local objectives,ok=known(quest.objectives,questID)
     if not ok or type(objectives)~="table" then return nil,"objective-data-unavailable" end
-    for key,value in pairs(objectives) do
-        if not number(key) or key%1~=0 or key<1 or key>6 then return nil,"objective-shape-unknown" end
-        if key~=group then
-            local classified,secret=pcall(issecretvalue,value)
-            if not absentOrEmpty(value,classified and secret==false) then return nil,"multiple-or-special-objectives" end
-        end
-    end
-    local list=ordinary(objectives[group],"table")
-    local tuple=list and ordinary(list[1],"table")
-    if not tuple then return nil,"objective-type-mismatch" end
-    for key in pairs(list) do if number(key)~=1 then return nil,"multiple-objectives" end end
-    -- Provider v1.1.9's slot 3 is icon metadata, NOT a kill/collection count.
-    local id=validQuestID(tuple[1])
-    if not id then return nil,"objective-id-unavailable" end
     local npc,object=ordinary(lib.Npc,"table"),ordinary(lib.Object,"table")
-    local sources={}
-    if group==1 then sources[1]={entity=npc,id=id}
-    elseif group==2 then sources[1]={entity=object,id=id,object=true}
-    else
+    local sources,sourceKeys={},{}
+    local function addSource(entity,id,isObject)
+        if not entity or not validQuestID(id) then return false end
+        local key=(isObject and "o:" or "n:")..id
+        if sourceKeys[key] then return true end
+        if #sources>=16 then return false end
+        sourceKeys[key]=true;sources[#sources+1]={entity=entity,id=id,object=isObject}
+        return true
+    end
+    local function addItem(id)
         local item=ordinary(lib.Item,"table")
-        if not item then return nil,"item-contract-unavailable" end
+        if not item then return false,"item-contract-unavailable" end
         local nested,nestedOK=known(item.itemDrops,id)
         local vendors,vendorsOK=known(item.vendors,id)
-        if not absentOrEmpty(nested,nestedOK) or not absentOrEmpty(vendors,vendorsOK) then return nil,"item-indirect-source" end
+        if not absentOrEmpty(nested,nestedOK) or not absentOrEmpty(vendors,vendorsOK) then return false,"item-indirect-source" end
         local function add(fn,entity,isObject)
             local ids,valid=known(fn,id)
             if not valid or (ids~=nil and type(ids)~="table") then return false end
@@ -1124,13 +1115,59 @@ function Nearby:ReadObjectiveTerritory(map, questID, kind, required)
             local count=0
             for key,value in pairs(ids) do
                 count=count+1
-                if #sources>=8 or not validQuestID(key) or key>8 or not validQuestID(value) then return false end
-                sources[#sources+1]={entity=entity,id=value,object=isObject}
+                if count>16 or not validQuestID(key) or key>16 or not addSource(entity,value,isObject) then return false end
             end
             return count==#ids
         end
-        if not add(item.npcDrops,npc,false) or not add(item.objectDrops,object,true) then return nil,"item-source-limit-or-shape" end
+        if not add(item.npcDrops,npc,false) or not add(item.objectDrops,object,true) then return false,"item-source-limit-or-shape" end
+        return true
     end
+    for key,value in pairs(objectives) do
+        if not number(key) or key%1~=0 or key<1 or key>6 then return nil,"objective-shape-unknown" end
+        if key>3 then
+            local classified,secret=pcall(issecretvalue,value)
+            if not absentOrEmpty(value,classified and secret==false) then return nil,"special-objective" end
+        end
+    end
+    -- Match live counts by kind, never assume DB ordering or use tuple slot 3
+    -- (icon metadata) as progress. If one of several same-kind objectives is
+    -- finished, identity is ambiguous and that kind is withheld, not guessed.
+    local ambiguous=false
+    for group=1,3 do
+        local state=groups[group]
+        local raw=objectives[group]
+        local classified,secret=pcall(issecretvalue,raw)
+        if not classified or secret~=false or (raw~=nil and type(raw)~="table") then return nil,"objective-shape-unknown" end
+        local list=raw or {}
+        local n=0
+        for key,tuple in pairs(list) do
+            n=n+1
+            if n>8 or not validQuestID(key) or key>8 or not ordinary(tuple,"table") or not validQuestID(tuple[1]) then return nil,"objective-shape-unknown" end
+        end
+        if n~=#list or n~=(state and state.total or 0) then return nil,"objective-type-count-mismatch" end
+        if state and state.open>0 then
+            if state.open~=state.total then ambiguous=true
+            else
+                for _,tuple in ipairs(list) do
+                    local id=validQuestID(tuple[1])
+                    if group==1 then
+                        if not addSource(npc,id,false) then return nil,"entity-source-limit" end
+                    elseif group==2 then
+                        if not addSource(object,id,true) then return nil,"entity-source-limit" end
+                    else
+                        local added,why=addItem(id)
+                        if not added then return nil,why end
+                    end
+                end
+            end
+        end
+    end
+    if #sources==0 then return nil,ambiguous and "mixed-progress-identity-unverified" or "no-direct-sources" end
+    local cx,cy,w,h,reach=number(footprint and footprint.x),number(footprint and footprint.y),number(footprint and footprint.mapWidth),number(footprint and footprint.mapHeight),number(footprint and footprint.radius)
+    if not cx or not cy or not w or not h or not reach or w<=0 or h<=0 or reach<=0 then return nil,"local-footprint-unverified" end
+    -- Circumscribe the leased square, allowing rotated views and the 24-yard
+    -- footprint to reach the edge. Select only actual historical coordinates.
+    local maxDistance=(reach*math.sqrt(2)+24)^2
     local points,seen,count={}, {},0
     for _,source in ipairs(sources) do
         local entity,sourceID=source.entity,source.id
@@ -1149,20 +1186,31 @@ function Nearby:ReadObjectiveTerritory(map, questID, kind, required)
             local localCount=0
             for key,row in pairs(raw) do
                 count=count+1;localCount=localCount+1
-                if count>32 or not validQuestID(key) or key>32 or not ordinary(row,"table") then return nil,"spawn-limit-or-shape" end
+                if count>1024 or not validQuestID(key) or key>1024 or not ordinary(row,"table") then return nil,"spawn-limit-or-shape" end
                 local x,y=number(row[1]),number(row[2])
                 local phaseOK,phaseSecret=pcall(issecretvalue,row[3])
                 if not x or not y or x<0 or x>100 or y<0 or y>100 or (x==0 and y==0)
                     or not phaseOK or phaseSecret~=false or (row[3]~=nil and number(row[3])~=0) then return nil,"spawn-context-unverified" end
                 local keyXY=x..":"..y
-                if not seen[keyXY] then seen[keyXY]=true;points[#points+1]={x=x/100,y=y/100} end
+                local u,v=x/100,y/100
+                local distance=(u*w-cx)^2+(v*h-cy)^2
+                if distance<=maxDistance and not seen[keyXY] then
+                    seen[keyXY]=true;points[#points+1]={x=u,y=v,distance=distance}
+                end
             end
             if localCount~=#raw then return nil,"spawn-shape-unknown" end
         end
     end
     if #points<2 then return nil,"insufficient-local-spawns" end
-    table.sort(points,function(a,b) return a.x<b.x or (a.x==b.x and a.y<b.y) end)
-    return points,"historical-spawn-support"
+    table.sort(points,function(a,b)
+        if a.distance~=b.distance then return a.distance<b.distance end
+        return a.x<b.x or (a.x==b.x and a.y<b.y)
+    end)
+    local limited=#points>pointLimit
+    for i=#points,pointLimit+1,-1 do points[i]=nil end
+    if #points<2 then return nil,"point-budget" end
+    for _,point in ipairs(points) do point.distance=nil end
+    return points,limited and "historical-local-subset" or ambiguous and "historical-partial-kind" or "historical-spawn-support"
 end
 
 function Nearby:GetQuestGeographySnapshot(map)

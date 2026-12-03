@@ -725,54 +725,83 @@ function Density:Opacity(model,x,y)
     return 0.28*(1-math.exp(-0.8*total))
 end
 
--- P0559: separate ordinary live objective state from historical geography.
--- Read only on a fresh chart cache generation; unknown/complex rows retain native presentation.
-function Probe:ReadObjectiveTerritories(map,accepted)
-    local result={status="unavailable",regions={},checked=0,withheld=0,points=0}
+-- P0560: independent accepted-log membership, ordinary live objective state,
+-- and local historical geography. Never infer a quest's identity from a map pin.
+function Probe:ReadObjectiveTerritories(map,accepted,footprint)
+    local result={status="unavailable",regions={},checked=0,withheld=0,points=0,decisions={},logStatus="unavailable"}
     local provider=Logres:GetModule("QuestieDBNearby")
     local log=C_QuestLog
     if not provider or type(provider.ReadObjectiveTerritory)~="function" or not log
         or type(log.GetQuestObjectives)~="function" or type(log.ReadyForTurnIn)~="function"
         or type(log.IsOnQuest)~="function" then return result end
-    local function read(fn,id)
-        local ok,v=pcall(fn,id)
-        if ok and projectionOrdinary(v) then return v end
+    local function read(fn,...)
+        if type(fn)~="function" then return nil,false end
+        local ok,v=pcall(fn,...)
+        if ok and projectionOrdinary(v) then return v,true end
+        return nil,false
     end
-    local seen={}
+    local ids,seen,decisions={},{},{}
+    local function add(id)
+        if projectionID(id,1) and not seen[id] then seen[id]=true;ids[#ids+1]=id end
+    end
+    -- Preserve accepted-map priority, then supplement from ordinary quest-log
+    -- IDs. Headers are nil/0; no map POI is required for objective geography.
+    for _,row in ipairs(accepted) do add(row.questID) end
+    local count=read(log.GetNumQuestLogEntries)
+    if projectionID(count,0) and count<=128 and type(log.GetQuestIDForLogIndex)=="function" then
+        result.logStatus="ordinary-log"
+        for index=1,count do
+            local id,ok=read(log.GetQuestIDForLogIndex,index)
+            if ok and (id==nil or id==0 or projectionID(id,1)) then add(id)
+            else result.logStatus="partial-log" end
+        end
+    end
     result.status="historical-partial"
-    for _,row in ipairs(accepted) do
-        local id=row.questID -- sanitized accepted map row from our scratch capture
-        if not seen[id] then
-            seen[id]=true
-            if result.checked>=16 then result.status="bounded-partial";break end
-            result.checked=result.checked+1
-            local points,reason
-            if read(log.IsOnQuest,id)==true and read(log.ReadyForTurnIn,id)==false then
-                local list=read(log.GetQuestObjectives,id)
-                if type(list)=="table" then
-                    local first=projectionOrdinary(list[1]) and list[1] or nil
-                    local single=type(first)=="table"
-                    for key in pairs(list) do
-                        if not projectionID(key,1) or key~=1 then single=false;break end
-                    end
-                    if single and projectionOrdinary(first.type) and (first.type=="monster" or first.type=="object" or first.type=="item")
-                        and projectionOrdinary(first.finished) and first.finished==false
-                        and projectionID(first.numRequired,1) and projectionID(first.numFulfilled,0)
-                        and first.numFulfilled<first.numRequired then
-                        local ok,p,r=pcall(provider.ReadObjectiveTerritory,provider,map,id,first.type,first.numRequired)
+    for _,id in ipairs(ids) do
+        if result.checked>=32 then result.status="bounded-partial";break end
+        result.checked=result.checked+1
+        local points,reason
+        local on,ready=read(log.IsOnQuest,id),read(log.ReadyForTurnIn,id)
+        if on~=true then reason="acceptance-unverified"
+        elseif ready~=false then reason=ready==true and "ready-for-turn-in" or "turn-in-unverified"
+        elseif #result.regions>=16 or result.points>126 then reason="generation-budget"
+        else
+            local list=read(log.GetQuestObjectives,id)
+            if type(list)~="table" then reason="live-objectives-unavailable"
+            else
+                local groups,open,n={},0,0
+                for key,row in pairs(list) do
+                    n=n+1
+                    if n>8 or not projectionID(key,1) or key>8 or not projectionOrdinary(row) or type(row)~="table" then reason="live-objective-shape";break end
+                    if not projectionOrdinary(row.type) then reason="live-objective-secret";break end
+                    local group=row.type=="monster" and 1 or row.type=="object" and 2 or row.type=="item" and 3 or nil
+                    if not group then reason="live-objective-kind";break end
+                    if not projectionOrdinary(row.finished) or type(row.finished)~="boolean"
+                        or not projectionID(row.numRequired,1) or not projectionID(row.numFulfilled,0)
+                        or (row.finished==false and row.numFulfilled>=row.numRequired) then reason="live-progress-unverified";break end
+                    local state=groups[group] or {total=0,open=0};groups[group]=state;state.total=state.total+1
+                    if row.finished==false then state.open=state.open+1;open=open+1 end
+                end
+                if not reason then
+                    if n~=#list then reason="live-objective-shape"
+                    elseif open==0 then reason="no-unfinished-objectives"
+                    else
+                        local ok,p,r=pcall(provider.ReadObjectiveTerritory,provider,map,id,groups,footprint,math.min(64,128-result.points))
                         if ok then points,reason=p,r else reason="provider-read-failed" end
                     end
                 end
             end
-            if points and result.points+#points<=128 then
-                result.regions[#result.regions+1]={questID=id,points=points}
-                result.points=result.points+#points
-            else
-                result.withheld=result.withheld+1
-                result.lastWithheld=reason or "live-objective-or-budget"
-            end
         end
+        if points and result.points+#points<=128 then
+            result.regions[#result.regions+1]={questID=id,points=points}
+            result.points=result.points+#points
+        else
+            result.withheld=result.withheld+1
+            result.lastWithheld=reason or "generation-budget"
+        end
+        decisions[#decisions+1]=id..":"..(reason or "generation-budget")..(points and ":"..#points or "")
     end
+    result.decisions=decisions
     return result
 end
 

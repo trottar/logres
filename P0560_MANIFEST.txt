@@ -1,0 +1,31 @@
+P0560 Local objective territory coverage and refusal diagnostics
+Verified baseline: 2b4a4e2f3603d5d23b12b11b5e4c44ed01af154c
+Candidate runtime version: 0.0.417-dev
+PREWRITE: 410/410 STATIC PASS
+POSTWRITE: 410/410 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0560_MINIMAP_OBJECTIVE_LOCAL_COVERAGE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0559_objective_territory_contract.py
+tools/check_p0560_objective_local_coverage_contract.py
+tools/test_p0544_live_minimap_quests.lua
+tools/test_p0559_objective_territory.lua
+P0560_MANIFEST.txt

@@ -557,13 +557,25 @@ function Logres:CaptureBugIncident()
         "minimapMapStatus","mapIdentityEvidence","densityStatus","densityNativeRows","densityAcceptedRows","densityProviderRows","densityChecks","densityLimited","densityVetoed","densityWithheld","densityFailures",
         "densityMapStatus","densityLineStatus","densityCells","densityCenterAlpha","densityCompletenessReason","densityLocalHistoryIncomplete",
         "objectIndexStatus","objectIndexedRows","objectIndexWithheld","objectQualifiedRows","objectModelStatus","objectChecked","objectLimited","objectDeferred","objectWithheld","objectFailures","nearestObjectID","nearestObjectQuestID","nearestObjectReason"})
-    incident.snapshot.liveMinimapQuests = pickTraceStatus(ownedTraceStatus(function()
+    local liveMinimapStatus = ownedTraceStatus(function()
         return Logres.LiveMinimapQuests:GetDebugStatus()
-    end), {"running","reason","mapID","instanceID","surfaceScope","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldMeshGrid","fieldMotionInterval","fieldRebuilds","fieldTranslations","fieldTileWrites","fieldPool","fieldFailures",
+    end)
+    incident.snapshot.liveMinimapQuests = pickTraceStatus(liveMinimapStatus, {"running","reason","mapID","instanceID","surfaceScope","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldMeshGrid","fieldMotionInterval","fieldRebuilds","fieldTranslations","fieldTileWrites","fieldPool","fieldFailures",
         "densityNativeRows","densityProviderRows","densityChecks","densityTotalChecks","densityPasses","densityPending","densityBatchReason","densityBudgetSubset","densityLimited","densityVetoed","densityWithheld","densityFailures","densityLineStatus","fieldReady","playerX","playerY",
         "objectIndexStatus","objectIndexedRows","objectIndexWithheld","objectQualifiedRows","objectModelStatus","objectChecked","objectLimited","objectDeferred","objectWithheld","objectFailures","nearestObjectID","nearestObjectQuestID","nearestObjectReason",
         "densityCompletenessReason","densityLocalHistoryIncomplete",
-        "acceptedRows","markers","overlapGroups","connectorReady","offsetMarkers","territoryReady","territorySource","territoryChecked","territoryWithheld","territoryRegions","territoryPoints","territoryLastWithheld","territoryStrokes","territoryRenderReason","focusHaloReady","queryCount","renderCount","queryFailures","focusAttempts","focusQuestID","focusResult"})
+        "acceptedRows","markers","overlapGroups","connectorReady","offsetMarkers","territoryReady","territorySource","territoryChecked","territoryWithheld","territoryRegions","territoryPoints","territoryLastWithheld","territoryStrokes","territoryRenderReason","territoryLogStatus","territoryProjected","territoryProjectionRejected","territoryOffscreen","territoryVisibleSupports","focusHaloReady","queryCount","renderCount","queryFailures","focusAttempts","focusQuestID","focusResult"})
+    -- P0560: the existing scalar gate permits at most 72 characters.
+    -- Preserve one bounded ordinary decision per quest, not a concatenated string.
+    local territoryDecisions=liveMinimapStatus and liveMinimapStatus.territoryDecisions
+    if type(territoryDecisions)=="table" then
+        local entries={}
+        for i=1,math.min(#territoryDecisions,32) do
+            local value=ordinaryTraceValue(territoryDecisions[i])
+            if type(value)=="string" then entries[#entries+1]=value end
+        end
+        incident.snapshot.liveMinimapTerritoryDecisions=entries
+    end
     incident.snapshot.questCompassDB = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("QuestieDBNearby"):GetDebugStatus()
     end), {"state", "map", "area", "zoneNPCs", "questNPCs", "spawns",

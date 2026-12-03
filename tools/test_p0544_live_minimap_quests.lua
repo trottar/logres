@@ -465,6 +465,12 @@ O=fresh();O:Start(shell);assert(O.running and O.territoryReady and O.territorySt
 assert(O.territoryRoot.mouse==false and O.territoryRoot.wheel==false and O.territoryRoot.level==22)
 assert(O.focusHaloReady and O.buttons[1].focusHalo.shown and not O.buttons[2].focusHalo.shown)
 local T=L.MinimapObjectiveTerritory;local v=O.lastDraw;local strokes=T:Plan(territories,v,101)
+local empty,reason,stats=T:Plan({{questID=101,points={{x=.95,y=.95}}}},v,101)
+assert(#empty==0 and reason=='offscreen-territory' and stats.offscreen==1)
+local bad={};for k,value in pairs(v)do bad[k]=value end;bad.generation=nil
+empty,reason,stats=T:Plan({r1},bad,101)
+assert(#empty==0 and reason=='projection-rejected' and stats.rejected==2)
+assert(O.territoryProjection.visible==4 and O.territoryProjection.rejected==0)
 local last,high,low=nil,0,0
 for _,s in ipairs(strokes) do
     assert(s.l<s.r and s.l>=-139 and s.r<=139 and s.l+s.k>=-139-1e-9 and s.r+s.k<=139+1e-9)

@@ -8,9 +8,9 @@ p=read('Logres/Navigation/QuestieDBNearby.lua')
 s=read('Logres/Navigation/NavigationSourceProbe.lua')
 v=read('Logres/Navigation/MinimapPreview.lua')
 d=read('Logres/Dev/Panel.lua')
-for t in ('function Nearby:ReadObjectiveTerritory','current~=map or leaf~=map','forever-flavor-unverified','item.npcDrops','item.objectDrops','item-indirect-source','count>32','phaseSecret~=false','historical-spawn-support'):
+for t in ('function Nearby:ReadObjectiveTerritory','current~=map or leaf~=map','forever-flavor-unverified','item.npcDrops','item.objectDrops','item-indirect-source','count>1024','phaseSecret~=false','historical-spawn-support'):
     assert t in p,t
-for t in ('function Probe:ReadObjectiveTerritories','read(log.IsOnQuest,id)==true','read(log.ReadyForTurnIn,id)==false','first.finished==false','result.checked>=16','result.points+#points<=128'):
+for t in ('function Probe:ReadObjectiveTerritories','read(log.IsOnQuest,id),read(log.ReadyForTurnIn,id)','on~=true','ready~=false','row.finished==false','result.checked>=32','GetQuestIDForLogIndex','result.decisions=decisions','result.points+#points<=128'):
     assert t in s,t
 for t in ('function Territory:Plan','HATCH_CAP = 24,6,384','if #strokes>=HATCH_CAP','local strong=f>0','self:ClearTerritory()','self.territoryReady=false','self.focusHaloReady','not reusable and type(probe.ReadObjectiveTerritories)','b.focusHalo:Hide()','self.territoryRoot:CreateLine','line:SetHitRectThickness(0)'):
     assert t in v,t

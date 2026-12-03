@@ -1298,20 +1298,27 @@ do
     end
     function Territory:Plan(regions,view,focused)
         local strokes,points={},{}
-        if view.shape~="SQUARE" or #regions>16 then return strokes end
+        local stats={projected=0,rejected=0,offscreen=0,visible=0}
+        if view.shape~="SQUARE" or #regions>16 then return strokes,"invalid-territory-context",stats end
         local hw,hh=view.width/2-1,view.height/2-1
         local rx,ry=view.width*TERRITORY_RADIUS/(2*view.radius),view.height*TERRITORY_RADIUS/(2*view.radius)
-        if hw<=0 or hh<=0 or rx<=0 or ry<=0 then return strokes end
+        if hw<=0 or hh<=0 or rx<=0 or ry<=0 then return strokes,"invalid-territory-geometry",stats end
         for _,region in ipairs(regions) do
             for _,point in ipairs(region.points) do
-                if #points>=128 then return {} end
+                if #points>=128 then return {},"point-cap",stats end
                 local pos=Logres.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
                     floorKey=view.floorKey,generation=view.generation,x=point.x*view.mapWidth,y=point.y*view.mapHeight})
-                if pos and math.abs(pos.x)<=hw+rx and math.abs(pos.y)<=hh+ry then
-                    points[#points+1]={x=pos.x,y=pos.y,focus=region.questID==focused}
+                if not pos then stats.rejected=stats.rejected+1
+                else
+                    stats.projected=stats.projected+1
+                    if math.abs(pos.x)<=hw+rx and math.abs(pos.y)<=hh+ry then
+                        stats.visible=stats.visible+1
+                        points[#points+1]={x=pos.x,y=pos.y,focus=region.questID==focused}
+                    else stats.offscreen=stats.offscreen+1 end
                 end
             end
         end
+        if #points==0 then return strokes,stats.rejected>0 and "projection-rejected" or stats.offscreen>0 and "offscreen-territory" or "no-admitted-territory",stats end
         local spacing=math.max(HATCH_SPACING,(2*(hw+hh))/128)
         for i=math.ceil((-hw-hh)/spacing),math.floor((hw+hh)/spacing) do
             local k=i*spacing
@@ -1331,21 +1338,22 @@ do
                     local last=strokes[#strokes]
                     if last and last.k==k and last.focus==strong and math.abs(last.r-previous)<1e-7 then last.r=e.x
                     else
-                        if #strokes>=HATCH_CAP then return {},"stroke-cap" end
+                        if #strokes>=HATCH_CAP then return {},"stroke-cap",stats end
                         strokes[#strokes+1]={l=previous,r=e.x,k=k,focus=strong}
                     end
                 end
                 n=n+e.n;f=f+e.f;previous=e.x
             end
         end
-        return strokes
+        return strokes,#strokes>0 and "historical-hatch" or "hatch-no-intersection",stats
     end
     function Overlay:ClearTerritory()
         for _,line in ipairs(self.territoryLines or {}) do line:Hide() end
-        self.territoryStrokes=0
+        self.territoryStrokes=0;self.territoryProjection=nil
     end
     function Overlay:DrawTerritory(regions,view,focused)
-        local strokes,reason=Territory:Plan(regions,view,focused)
+        local strokes,reason,stats=Territory:Plan(regions,view,focused)
+        self.territoryProjection=stats
         self.territoryRenderReason=reason or (#strokes>0 and "historical-hatch" or "no-visible-territory")
         for i,s in ipairs(strokes) do
             local line=self.territoryLines[i]
@@ -1785,7 +1793,7 @@ do
         local model,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
         local territory=reusable and cache.territory or nil
         if not reusable and type(probe.ReadObjectiveTerritories)=="function" then
-            local ok,value=pcall(probe.ReadObjectiveTerritories,probe,view.mapID,accepted or {})
+            local ok,value=pcall(probe.ReadObjectiveTerritories,probe,view.mapID,accepted or {},{x=x,y=y,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=radius})
             territory=ok and value or {status="read-failed",regions={},points=0,checked=0,withheld=0}
         end
         local qualified=result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
@@ -1957,7 +1965,12 @@ do
             territoryChecked=c.territory and c.territory.checked,territoryWithheld=c.territory and c.territory.withheld,
             territoryRegions=c.territory and #c.territory.regions or 0,territoryPoints=c.territory and c.territory.points or 0,
             territoryLastWithheld=c.territory and c.territory.lastWithheld,territoryStrokes=self.territoryStrokes or 0,
-            territoryRenderReason=self.territoryRenderReason,focusHaloReady=self.focusHaloReady==true,
+            territoryRenderReason=self.territoryRenderReason,territoryDecisions=c.territory and c.territory.decisions,
+            territoryLogStatus=c.territory and c.territory.logStatus,
+            territoryProjected=self.territoryProjection and self.territoryProjection.projected or 0,
+            territoryProjectionRejected=self.territoryProjection and self.territoryProjection.rejected or 0,
+            territoryOffscreen=self.territoryProjection and self.territoryProjection.offscreen or 0,
+            territoryVisibleSupports=self.territoryProjection and self.territoryProjection.visible or 0,focusHaloReady=self.focusHaloReady==true,
             queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
             focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult}
     end
