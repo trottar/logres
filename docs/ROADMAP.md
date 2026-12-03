@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0556 — Dense-city minimap presentation (2026-12-02)
+
+P0555 `177f562f` verified; Forever session306 #36690/92/94/96/98. Local history completeness scoped PASS (2 expanded, 0 incomplete); dense-city presentation FAIL (first 3 at 256 checks/0 tiles, final 2 at 249 checks/5 regions/1281–1283 tiles, peak1.5383); L-072 terrain dropout before field. P0556 terminal budget-only qualified subset, pending/invalid/real incomplete withheld; fixed narrower 28yd display sigma and .65 owned field opacity, concave transfer. Existing 4x64 generation, native terrain, P0554, analytic model unchanged; client UNVERIFIED. L-030/072/074 PARTIAL. See docs/memory/evidence/P0556_MINIMAP_DENSE_PRESENTATION.md.
+
 ## P0555 — Local quest history completeness (2026-12-02)
 
 P0554 main `a06aa77e` verified. Forever 71139 session305 #36612: Stormwind quest giver density FAIL, compass history truncated, 64 checks/1 pass/26 withheld/0 tiles, no query/render errors. P0555 separates 32-ID compass history from bounded 256-ID chart history, local completeness and original 4x64 continuation; global spawn/unlocated/local incomplete still withhold. P0554 placement/native unchanged. L-030/L-074 PARTIAL; client UNVERIFIED. See docs/memory/evidence/P0555_MINIMAP_LOCAL_HISTORY.md.

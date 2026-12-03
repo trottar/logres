@@ -1,0 +1,33 @@
+P0556 Dense-city minimap presentation
+Verified baseline: 177f562fb77afa7117cfc0b7850e6f59c124ee92
+Candidate runtime version: 0.0.415-dev
+PREWRITE: 408/408 STATIC PASS
+POSTWRITE: 408/408 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0556_MINIMAP_DENSE_PRESENTATION.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0545_minimap_overlay_layers_contract.py
+tools/check_p0548_minimap_merged_field_contract.py
+tools/check_p0553_minimap_density_batches_contract.py
+tools/check_p0556_minimap_dense_presentation_contract.py
+tools/test_p0542_minimap_projection.lua
+tools/test_p0544_live_minimap_quests.lua
+P0556_MANIFEST.txt

@@ -1077,7 +1077,10 @@ do
     local Overlay={}
     Logres.LiveMinimapQuests=Overlay
     local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64
-    local REGION_SIGMA = 45
+    -- P0556: narrower DISPLAY kernel. The P0543 analytic source and
+    -- conservative source footprint remain unchanged.
+    local REGION_SIGMA = 28
+    local FIELD_OPACITY = 0.65
     local REGION_CUTOFF = 3*REGION_SIGMA
     local FIELD_GRID, ATLAS_SIZE = 64,1024
     -- P0549: retain the 64-cell visible resolution; sample four extra
@@ -1189,7 +1192,9 @@ do
         local peak=0
         for k,value in pairs(sums) do
             peak=math.max(peak,value)
-            sums[k]=math.max(0,math.min(15,math.floor((value-.12)*32+0.5)))
+            -- Fixed concave response; no viewport peak normalization or
+            -- brightness pumping as a region enters/leaves the chart.
+            sums[k]=math.floor(15*(1-math.exp(-math.max(0,value-.10)))+0.5)
         end
         local tiles={}
         for i=0,n-1 do
@@ -1471,6 +1476,7 @@ do
             assert(type(artPolicy)=="table" and type(artPolicy.texture)=="string")
             local pin=CreateFrame("Frame",nil,root)
             self.fieldRoot=pin;pin:SetSize(1,1);pin:SetPoint("CENTER",root,"CENTER",0,0)
+            pin:SetAlpha(FIELD_OPACITY)
             pin:EnableMouse(false);pin:EnableMouseWheel(false)
             pin:SetFrameStrata(OVERLAY_STRATA)
             if type(pin.SetFixedFrameStrata)=="function" then pin:SetFixedFrameStrata(true) end
@@ -1663,11 +1669,17 @@ do
         local model,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
         local qualified=result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
             and result.densityLineStatus=="ordinary-list" and result.densityLimited==false and result.densityFailures==0
+        local budgetSubset=result.densityBudgetSubset==true and result.densityStatus=="query-partial"
+            and result.densityBatchReason=="bounded-limit" and result.densityPending==false
+            and result.densityLimited==true and result.densityFailures==0
+            and result.densityMapStatus=="ordinary-list" and result.densityLineStatus=="ordinary-list"
+            and model and model.status=="chart-candidate"
         cache={mapID=view.mapID,instanceID=view.instanceID,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
             revision=revision,rows=rows,state=state,x=x,y=y,playerX=px,playerY=py,radius=result.radius,generation=self.generation,
             pending=result.densityPending==true,batch=result.densityPending==true and batch or nil,
-            model=qualified and model or nil,accepted=accepted or {},result=result,
-            densityReason=qualified and "qualified-home-zone" or (result.densityPending==true and "withheld-bounded-continuation" or "withheld-incomplete-source")}
+            model=(qualified or budgetSubset) and model or nil,accepted=accepted or {},result=result,
+            densityReason=qualified and "qualified-home-zone" or budgetSubset and "qualified-budget-subset"
+                or (result.densityPending==true and "withheld-bounded-continuation" or "withheld-incomplete-source")}
         if cache.model and not Regions:Validate(cache.model) then
             cache.model=nil;cache.densityReason="region-model-invalid"
         end
@@ -1782,7 +1794,7 @@ do
             densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
             densityNativeRows=d.densityNativeRows,densityProviderRows=d.densityProviderRows,
             densityChecks=d.densityChecks,densityLimited=d.densityLimited,densityVetoed=d.densityVetoed,
-            densityTotalChecks=d.densityTotalChecks,densityPasses=d.densityPasses,densityPending=d.densityPending,densityBatchReason=d.densityBatchReason,
+            densityTotalChecks=d.densityTotalChecks,densityPasses=d.densityPasses,densityPending=d.densityPending,densityBatchReason=d.densityBatchReason,densityBudgetSubset=d.densityBudgetSubset,
             densityCompletenessReason=d.densityCompletenessReason,densityLocalHistoryIncomplete=d.densityLocalHistoryIncomplete,
             densityWithheld=d.densityWithheld,densityFailures=d.densityFailures,densityLineStatus=d.densityLineStatus,
             objectIndexStatus=d.objectIndexStatus,objectIndexedRows=d.objectIndexedRows,

@@ -1368,7 +1368,8 @@ end
 -- are represented by their native coordinates, not duplicated DB alternatives.
 -- P0553: optional, caller-owned continuation for one live chart generation.
 -- Preserve the 64 NPC / 32 object fresh-check limits per pass; finish at most
--- four passes. No persistent eligibility cache, new driver or partial field.
+-- four passes. No persistent eligibility cache or new driver. P0556 admits
+-- a terminal budget-only qualified subset; other partial sources stay refused.
 local MAX_GEOGRAPHY_PASSES = 4
 function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs, batch)
     local out = {status="query-unavailable",rows={},checked=0,limited=false,vetoed=0,withheld=0,failures=0,
@@ -1524,6 +1525,12 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
         out.pending=out.limited and out.failures==0 and batch.passes<MAX_GEOGRAPHY_PASSES
         out.batchReason=out.failures>0 and "eligibility-failed" or out.pending and "bounded-continuation"
             or (out.limited and "bounded-limit" or "complete")
+        -- This is NOT a complete index result. Only a verified, exhausted
+        -- generation with positive qualified rows can authorize a subset.
+        -- Do not admit pending, invalidated, failed, or unlocalized data.
+        out.budgetSubset=out.limited and not out.pending and out.failures==0
+            and snapshot.status=="home-zone-index" and batch.passes==MAX_GEOGRAPHY_PASSES
+            and batch.totalChecked==64*MAX_GEOGRAPHY_PASSES
     end
     return out
 end

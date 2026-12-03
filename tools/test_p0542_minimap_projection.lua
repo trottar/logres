@@ -207,12 +207,38 @@ end
 nearby.rows={};for i=1,270 do nearby.rows[i]={npcID=100+i,x=.4,y=.5,questIDs={100+i}} end
 job={};for pass=1,4 do
     local b=batchQuery(job);assert(b.checked==64 and b.totalChecked==64*pass and b.passes==pass and b.limited and b.pending==(pass<4))
+    assert((b.budgetSubset==true)==(pass==4) and #b.rows==64*pass)
 end
-assert(batchQuery(job).batchReason=="generation-invalidated")
+local exhausted=batchQuery(job);assert(exhausted.batchReason=="generation-invalidated" and not exhausted.budgetSubset)
+-- P0556: actual provider -> scratch capture -> geographic model. A terminal
+-- subset keeps only positively evaluated offers; no pending publication.
+local function subsetCapture(batch)
+    local scratch={currentMapID=map,playerX=.4,playerY=.5,mapWidth=1000,mapHeight=2000,
+        viewRadius=100,secretSkipCount=0,failureCount=0,densityBatch=batch}
+    local result={mapID=map,playerX=.4,playerY=.5,mapWidth=1000,mapHeight=2000,radius=100}
+    local m,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
+    return result,m,accepted
+end
+-- 270 local historical IDs; first 250 completed, with one explicitly active.
+-- Only six evaluated new IDs could contribute to the terminal subset.
+for i=101,350 do complete[i]=true end
+active[351]=true
+job={};for pass=1,4 do
+    local r,m,a=subsetCapture(job)
+    assert(r.densityPasses==pass and r.densityTotalChecks==pass*64 and #a==1)
+    assert(r.densityStatus=="query-partial" and r.densityLimited==true)
+    assert(r.densityBudgetSubset==(pass==4))
+    if pass<4 then assert(r.densityPending and #m.cells==0 and m.status=="pending")
+    else assert(not r.densityPending and r.densityProviderRows==5 and m.status=="chart-candidate" and #m.cells>0) end
+end
+local r=subsetCapture(nil);assert(not r.densityBudgetSubset and r.densityPasses==1)
+local r=subsetCapture(job);assert(not r.densityBudgetSubset and r.densityBatchReason=="generation-invalidated")
+for i=101,350 do complete[i]=nil end;active[351]=nil
+print("P0556 actual provider/capture terminal subset, positive-only rows, manual isolation PASS")
 -- Failed eligibility or unavailable calendar never authorizes continuation.
 nearby.rows={};for i=1,80 do nearby.rows[i]={npcID=100+i,x=.4,y=.5,questIDs={100+i}} end
 local calendar=env.C_DateAndTime;env.C_DateAndTime=nil
-local noClock=batchQuery({});assert(noClock.checked==64 and noClock.limited and not noClock.pending);env.C_DateAndTime=calendar
+local noClock=batchQuery({});assert(noClock.checked==64 and noClock.limited and not noClock.pending and not noClock.budgetSubset);env.C_DateAndTime=calendar
 local oldCheck=env.C_QuestLog.IsOnQuest;env.C_QuestLog.IsOnQuest=function(id)if id==101 then return true end;return oldCheck(id) end
 job={};local b=batchQuery(job);assert(b.pending);b=batchQuery(job);assert(#b.rows==79 and b.withheld==1);env.C_QuestLog.IsOnQuest=oldCheck
 nearby.rows=prior;nearby.questIDTruncated=priorTruncated

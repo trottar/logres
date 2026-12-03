@@ -9,7 +9,7 @@ read=lambda p:(R/p).read_text(encoding='utf-8')
 s=read('Logres/Navigation/MinimapPreview.lua').split('-- P0544: independent native-minimap quest presentation trial.',1)[1]
 for token in ('local FIELD_GRID, ATLAS_SIZE = 64,1024','local FIELD_CAP = (FIELD_GRID+2)^2',
               'function Regions:Field(plans,view)','sums[k]=(sums[k] or 0)+xs[j]*ey',
-              'math.max(0,math.min(15,math.floor((value-.12)*32+0.5)))',
+              'math.floor(15*(1-math.exp(-math.max(0,value-.10)))+0.5)',
               'local code=a+16*b+256*c+4096*d','tiles[i*n+j+1]={code=code,span=span}',
               'function Regions:UV(code)','(x+1.5)/ATLAS_SIZE','(x+2.5)/ATLAS_SIZE',
               'art:SetTexCoord(tile.u0,tile.u1,tile.v0,tile.v1)','assert(#self.field<FIELD_CAP)',

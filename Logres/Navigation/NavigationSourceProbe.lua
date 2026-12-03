@@ -768,6 +768,10 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     result.densityPasses=query.passes or 1
     result.densityPending=query.pending==true and result.densityMapStatus=="ordinary-list" and result.densityLineStatus=="ordinary-list"
     result.densityBatchReason=query.batchReason
+    result.densityBudgetSubset=query.budgetSubset==true and scratch.densityBatch~=nil
+        and result.densityStatus=="query-partial" and result.densityBatchReason=="bounded-limit"
+        and result.densityMapStatus=="ordinary-list" and result.densityLineStatus=="ordinary-list"
+        and result.densityLimited==true and query.failures==0 and not result.densityPending
     result.densityCompletenessReason=query.completenessReason
     result.densityLocalHistoryIncomplete=query.localHistoryIncomplete
     result.densityWithheld=query.withheld;result.densityFailures=query.failures
@@ -780,11 +784,18 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     result.nearestObjectReason=query.nearestObjectReason
     local model
     if result.densityPending then model={status="pending",cells={}}
-    else model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
-        result.radius,query.rows,nativeRows) end
+    else
+        local rows=query.rows
+        if result.densityBudgetSubset then
+            rows={}
+            for _,row in ipairs(query.rows) do if row.npcID then rows[#rows+1]=row end end
+        end
+        model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
+            result.radius,rows,nativeRows)
+    end
     -- A new optional object feed must not erase the previously usable NPC
     -- field if combined density exceeds the existing geographic cap.
-    if model.status=="model-partial" and (query.objectRows or 0)>0 then
+    if not result.densityBudgetSubset and model.status=="model-partial" and (query.objectRows or 0)>0 then
         local npcOnly={}
         for _,row in ipairs(query.rows) do if row.npcID then npcOnly[#npcOnly+1]=row end end
         model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
@@ -795,6 +806,7 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     -- Aggregate only; no exact giver location or model is exported or rendered.
     result.densityCenterAlpha=Density:Opacity(model,result.playerX*result.mapWidth,result.playerY*result.mapHeight)
     if model.status=="model-partial" then result.densityStatus="model-partial" end
+    if model.status~="chart-candidate" then result.densityBudgetSubset=false end
     local accepted={}
     if mapOK then
         for _,row in ipairs(scratch.questMapRows) do

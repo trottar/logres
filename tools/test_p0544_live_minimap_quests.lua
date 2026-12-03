@@ -63,7 +63,7 @@ function frameMethods:SetFixedFrameStrata(fixed) self.fixedStrata=fixed end
 function frameMethods:SetFrameLevel(level) self.level=level end
 function frameMethods:GetFrameStrata() return self.strata end
 function frameMethods:GetFrameLevel() return self.level end
-function frameMethods:SetAlpha(alpha) assert(alpha>=0 and alpha<=0.28);self.alpha=alpha end
+function frameMethods:SetAlpha(alpha) assert(alpha>=0 and alpha<=1);self.alpha=alpha end
 function frameMethods:RegisterForClicks() if refusedClicks then error("click capability denied") end end
 function frameMethods:SetScript(event,fn) self.scripts[event]=fn end
 function frameMethods:RegisterEvent(event) if event==refusedEvent then return false end;self.events[event]=true end
@@ -119,7 +119,7 @@ assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HI
 assert(d.markerStrata=="HIGH" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
 local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2 and first.passThrough=="RightButton")
 assert(#O.field<=4356 and d.renderPolicy=="merged-gaussian-palette-field")
-assert(O.fieldRoot.parent==O.root and O.fieldRoot.mouse==false and O.fieldRoot.wheel==false and O.fieldRoot.level==21)
+assert(O.fieldRoot.alpha==.65 and O.fieldRoot.parent==O.root and O.fieldRoot.mouse==false and O.fieldRoot.wheel==false and O.fieldRoot.level==21)
 local R=L.MinimapQuestRegions
 local function assertPlan(p,view)
     assert(p.width>0 and p.height>0 and p.x>=-view.width/2-1e-9 and p.x+p.width<=view.width/2+1e-9)
@@ -128,7 +128,7 @@ local function assertPlan(p,view)
     assert(p.v0>=-1e-9 and p.v1<=1+1e-9 and p.v0<p.v1)
 end
 local n=64
-local function quantize(s) return math.max(0,math.min(15,math.floor((s-.12)*32+.5))) end
+local function quantize(s) return math.floor(15*(1-math.exp(-math.max(0,s-.10)))+.5) end
 local function corners(code)
     return {code%16,math.floor(code/16)%16,math.floor(code/256)%16,math.floor(code/4096)%16}
 end
@@ -216,19 +216,29 @@ view.rotating=false;view.facing=0
 -- not a pair of internal bronze rims. Coincident sources retain weights.
 local merged={cells={{x=view.x-32,y=view.y,weight=1},{x=view.x+32,y=view.y,weight=1}}}
 local mp,mc,mpeak,me,mt=verifyField(merged,view)
-assert(#mp==2 and mpeak>1 and me[32*n+33][1]==15)
+assert(#mp==2 and mpeak>1 and me[32*n+33][1]==quantize(2*math.exp(-32^2/(2*28^2))))
 local crowded={cells={{x=view.x,y=view.y,weight=1.5},{x=view.x,y=view.y,weight=1.5}}}
 local cp,cc,cpeak,ce,ct=verifyField(crowded,view)
-assert(#cp==2 and math.abs(cpeak-3)<1e-10 and ce[32*n+33][1]==15)
+assert(#cp==2 and math.abs(cpeak-3)<1e-10 and ce[32*n+33][1]==quantize(3) and quantize(3)>quantize(1.538))
 local ccount=0;for _ in pairs(ct) do ccount=ccount+1 end;assert(ccount<n*n,"uniform color runs not coalesced")
 assert(not R:Validate({cells={{x=secret,y=0,weight=1}}}))
 local many={cells={}};for i=1,129 do many.cells[i]={x=0,y=0,weight=1} end;assert(not R:Validate(many))
--- Maximum ordinary source count: a broad saturated field must still be
+-- Maximum ordinary source count: a dense field must still be
 -- bounded, coalesced and carry only one palette response per sample.
 local dense={cells={}}
 for i=1,128 do dense.cells[i]={x=view.x+((i-1)%16-7.5)*32,y=view.y+(math.floor((i-1)/16)-3.5)*32,weight=1.5} end
 local dp=R:Plan(dense,view);local dt,dpeak=R:Field(dp,view)
 assert(#dp<=128 and dpeak>1);expand(dt)
+-- Reproduce a dense city peak of the recorded order; preserve contrast.
+assert(quantize(.573)<quantize(1.538) and quantize(1.538)<15 and quantize(1)>0)
+assert(math.abs(sp[1].rx-view.width/2*84/view.radius)<1e-9)
+local oldCount,newCount=0,0
+for i=-100,100 do for j=-100,100 do
+    local a=(i*i+j*j)
+    if math.floor(math.max(0,math.min(15,(math.exp(-a/(2*45^2))-.12)*32+.5)))>0 then oldCount=oldCount+1 end
+    if quantize(math.exp(-a/(2*28^2)))>0 then newCount=newCount+1 end
+end end
+assert(newCount<oldCount*.5 and newCount>0,"single region did not contract")
 local edge={cells={{x=view.x+view.radius+50,y=view.y,weight=1}}}
 local ep,ec,epeak,ee=verifyField(edge,view);assert(#ep==1 and ep[1].u1<0.5 and ec==1);assertPlan(ep[1],view)
 assert(epeak>0 and next(ee))
@@ -370,7 +380,28 @@ provider.questGeographyRevision=provider.questGeographyRevision+1;O:Tick();asser
 local oldJob=O.cache.batch;locked=true;O:Tick();assert(not O.cache and not O.root.shown and oldJob.calls==1)
 locked=false;O:Tick();assert(O.cache.batch~=oldJob and O.cache.pending and O.markers>0)
 O:Stop();assert(not O.cache and not O.driver.scripts.OnUpdate)
+-- P0556: only an explicitly validated terminal budget subset draws.
+for _,variant in ipairs({"budget","pending","invalidated","incomplete","failed","native-unavailable","model-cap","no-proof"}) do
+    function probe:CaptureQuestDensityEvidence(scratch,result)
+        local model,accepted=originalCapture(self,scratch,result)
+        result.densityStatus="query-partial";result.densityLimited=true;result.densityPending=false
+        result.densityBudgetSubset=variant~="no-proof";result.densityBatchReason="bounded-limit"
+        if variant=="pending" then result.densityPending=true end
+        if variant=="invalidated" then result.densityBatchReason="generation-invalidated" end
+        if variant=="incomplete" then result.densityStatus="index-partial" end
+        if variant=="failed" then result.densityFailures=1 end
+        if variant=="native-unavailable" then result.densityMapStatus="restricted" end
+        if variant=="model-cap" then model.status="model-partial" end
+        return model,accepted
+    end
+    O=fresh();O:Start(shell)
+    assert((O.tiles>0)==(variant=="budget"),variant)
+    assert(O.markers>0 and O.buttons[1].mouse,variant)
+    if variant=="budget" then assert(O:GetDebugStatus().densityReason=="qualified-budget-subset" and not O.cache.pending) end
+    O:Stop()
+end
 probe.CaptureQuestDensityEvidence=originalCapture
+print("P0556 terminal subset, refusal variants, narrower kernel, non-saturating observed-range palette PASS")
 print("P0553 actual overlay finite continuation, accepted focus availability, complete field, revision/combat/close cancel PASS")
 print("P0549 actual-source stable geographic mesh, recenter invariance, bounded clipped translation, 30 Hz driver, merged palette, source cache, accepted focus, combat/OFF/close PASS; live motion UNVERIFIED")
 

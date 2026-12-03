@@ -17,7 +17,7 @@ for token in ('batch.day==day','batch.revision==(self.questGeographyRevision or 
     assert token in a,token
 for token in ('if reusable and not cache.pending then return cache end','batch,px,py,radius,x,y=cache.batch',
               'self:Clear("source-refresh")','densityBatch=batch','pending=result.densityPending==true',
-              'batch=result.densityPending==true and batch or nil','model=qualified and model or nil',
+              'batch=result.densityPending==true and batch or nil','model=(qualified or budgetSubset) and model or nil',
               'accepted=accepted or {}','result.densityLimited==false','self.cache=nil','self.driver:SetScript("OnUpdate",nil)'):
     assert token in v,token
 assert 'if result.densityPending then model={status="pending",cells={}}' in s
@@ -29,4 +29,4 @@ assert 'P0553' in read('docs/memory/CURRENT.md')
 assert (R/'docs/memory/evidence/P0553_MINIMAP_DENSITY_BATCHES.md').is_file()
 for path in ('tools/test_p0542_minimap_projection.lua','tools/test_p0544_live_minimap_quests.lua','tools/test_p0550_quest_start_objects.lua'):
     assert 'P0553' in read(path)
-print('P0553 bounded continuation, generation guard, complete-only field and unchanged owned-marker/fallback contract STATIC PASS; client UNVERIFIED')
+print('P0553 bounded continuation, generation guard, pending-withheld/terminal qualified-subset field and unchanged owned-marker/fallback contract STATIC PASS; client UNVERIFIED')
