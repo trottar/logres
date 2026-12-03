@@ -768,6 +768,8 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     result.densityPasses=query.passes or 1
     result.densityPending=query.pending==true and result.densityMapStatus=="ordinary-list" and result.densityLineStatus=="ordinary-list"
     result.densityBatchReason=query.batchReason
+    result.densityCompletenessReason=query.completenessReason
+    result.densityLocalHistoryIncomplete=query.localHistoryIncomplete
     result.densityWithheld=query.withheld;result.densityFailures=query.failures
     result.objectIndexStatus=query.objectIndexStatus;result.objectIndexedRows=query.objectIndexedRows
     result.objectIndexWithheld=query.objectIndexWithheld;result.objectQualifiedRows=query.objectRows

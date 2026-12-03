@@ -7,6 +7,9 @@ local LOCAL_RADIUS_YARDS = 50
 local IDS_PER_FRAME = 96
 local MAX_SPAWNS_PER_NPC = 32
 local MAX_QUEST_IDS_PER_NPC = 32
+-- Chart history is independent of the compass cap; the query still spends
+-- at most 64 new eligibility checks per pass, four passes per generation.
+local MAX_GEOGRAPHY_QUEST_IDS_PER_NPC = 256
 local MAX_QUEST_ELIGIBILITY_CHECKS_PER_REFRESH = 16
 local MAX_QUEST_ELIGIBILITY_CACHE = 2048
 local MAX_CACHED_SPAWNS = 1024
@@ -540,6 +543,8 @@ function Nearby:Unavailable(reason)
     self:StopIndex()
     self:ResetObjectIndex(reason)
     self.complete = false
+    self.geographyHistoryTracked, self.geographyHistoryTruncated, self.geographyHistoryUnlocated = false, false, false
+    self.geographyExpandedNPCs = 0
     self.rows = {}
     self.serviceRows = {}
     self.serviceEnabled = false
@@ -774,6 +779,10 @@ function Nearby:StartIndex(reason)
     self.zoneNPCs = 0
     self.questNPCs = 0
     self.questIDTruncated = false
+    self.geographyHistoryTracked = true
+    self.geographyHistoryTruncated = false
+    self.geographyHistoryUnlocated = false
+    self.geographyExpandedNPCs = 0
     self.truncated = false
     self.rows = {}
     self.serviceRows = {}
@@ -832,6 +841,25 @@ function Nearby:ScanChunk()
                     self.questIDTruncated = true
                 end
             end
+            -- Preserve the compass's exact list and its truncation diagnostic.
+            -- Read the independent chart history once in the finite index scan.
+            local geographyIDs, geographySeen, historyComplete = {}, {}, true
+            if quests then
+                local count = #quests
+                historyComplete = count <= MAX_GEOGRAPHY_QUEST_IDS_PER_NPC
+                for qi = 1, math.min(count, MAX_GEOGRAPHY_QUEST_IDS_PER_NPC) do
+                    local qid = validQuestID(quests[qi])
+                    if not qid then historyComplete = false
+                    elseif not geographySeen[qid] then
+                        geographySeen[qid] = true
+                        geographyIDs[#geographyIDs + 1] = qid
+                    end
+                end
+                -- A malformed prefix must not silently lose a geographic NPC.
+                if #geographyIDs > #questIDs then self.geographyExpandedNPCs = self.geographyExpandedNPCs + 1 end
+                if not historyComplete then self.geographyHistoryTruncated = true end
+            end
+            local geographyLocated, geographySpawnUnknown = false, false
             if #questIDs > 0 then self.questNPCs = self.questNPCs + 1 end
 
             -- A service is a service regardless of the NPC's quest history.
@@ -859,7 +887,10 @@ function Nearby:ScanChunk()
                     local crossZoneCounted = false
                     for j = 1, MAX_SPAWNS_PER_NPC do
                         local row = ordinary(here[j], "table")
-                        if not row then break end
+                        if not row then
+                            if j <= #here then geographySpawnUnknown = true end
+                            break
+                        end
                         local x, y = number(row[1]), number(row[2])
                         if x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
                             -- Quest and service histories coexist in the index;
@@ -871,8 +902,10 @@ function Nearby:ScanChunk()
                                         x = x / 100, y = y / 100,
                                         npcID = id, name = name,
                                         questID = questIDs[1], questIDs = questIDs,
+                                        geographyQuestIDs = geographyIDs, geographyHistoryComplete = historyComplete,
                                         potential = true,
                                     }
+                                    geographyLocated = true
                                 else
                                     self.truncated = true
                                 end
@@ -901,13 +934,18 @@ function Nearby:ScanChunk()
                             elseif serviceKind and j > MAX_SERVICE_SPAWNS_PER_NPC then
                                 self.serviceTruncated = true
                             end
-                        end
+                        else geographySpawnUnknown = true end
                     end
                     if ordinary(here[MAX_SPAWNS_PER_NPC + 1], "table") then
                         if #questIDs > 0 then self.truncated = true end
                         if serviceKind then self.serviceTruncated = true end
                     end
                 end
+            end
+            -- No reliable location means incompleteness cannot be localized.
+            if (not historyComplete or #geographyIDs > 0 and #questIDs == 0)
+                and (not geographyLocated or geographySpawnUnknown) then
+                self.geographyHistoryUnlocated = true
             end
         end
     end
@@ -1031,7 +1069,11 @@ function Nearby:GetQuestGeographySnapshot(map)
         result.status = "map-context-unverified"
         return result
     end
-    result.status = (self.truncated or self.questIDTruncated) and "index-partial" or "home-zone-index"
+    result.historyTracked = self.geographyHistoryTracked == true
+    result.spawnTruncated = self.truncated == true
+    result.historyUnlocated = self.geographyHistoryUnlocated == true
+    result.status = (result.spawnTruncated or result.historyUnlocated or self.geographyHistoryTruncated
+        or (self.questIDTruncated and not result.historyTracked)) and "index-partial" or "home-zone-index"
     result.mapID = current
     result.objectIndexStatus = self.objectIndexStatus or "object-reader-unavailable"
     result.objectIndexedRows = #(self.objectRows or {})
@@ -1041,11 +1083,13 @@ function Nearby:GetQuestGeographySnapshot(map)
     for i=1,math.min(#self.rows,MAX_CACHED_SPAWNS) do
         local row = self.rows[i] -- only ordinary addon-owned index values
         local item = {mapID=current, npcID=row.npcID, x=row.x, y=row.y, questIDs={},
-            source="QuestieDB", evidence="historical", alternativeKey=row.npcID}
+            source="QuestieDB", evidence="historical", alternativeKey=row.npcID,
+            historyIncomplete=row.geographyHistoryComplete==false}
         local veto = cacheCurrent and self.observedNoOfferNPCIDs and self.observedNoOfferNPCIDs[row.npcID] == true
         if veto then item.evidence="native-visit-no-offers" end
-        for j=1,math.min(#row.questIDs,MAX_QUEST_IDS_PER_NPC) do
-            local id=row.questIDs[j]
+        local ids=row.geographyQuestIDs or row.questIDs
+        for j=1,math.min(#ids,MAX_GEOGRAPHY_QUEST_IDS_PER_NPC) do
+            local id=ids[j]
             local cached=cacheCurrent and self.questEligibilityCache and self.questEligibilityCache[id]
             local status="unknown"
             if veto then status="vetoed"
@@ -1339,6 +1383,28 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
     out.objectIndexedRows=snapshot.objectIndexedRows
     out.objectIndexWithheld=snapshot.objectIndexWithheld
     if snapshot.mapID ~= map then return out end
+    -- Only incomplete histories intersecting this query's full coverage (the
+    -- existing reach includes smoothing/cache margin) can block it. Global
+    -- spawn truncation and unlocated histories cannot be localized safely.
+    out.localHistoryIncomplete=0
+    for _,row in ipairs(snapshot.rows) do
+        if row.npcID and row.historyIncomplete and math.abs((row.x-px)*width)<=reach
+            and math.abs((row.y-py)*height)<=reach then
+            out.localHistoryIncomplete=out.localHistoryIncomplete+1
+        end
+    end
+    if snapshot.spawnTruncated then out.completenessReason="spawn-index-truncated"
+    elseif snapshot.historyUnlocated then out.completenessReason="history-location-unverified"
+    elseif out.localHistoryIncomplete>0 then out.completenessReason="local-history-incomplete"
+    elseif snapshot.historyTracked then
+        snapshot.status="home-zone-index"
+        out.completenessReason="local-history-complete"
+    elseif snapshot.status=="home-zone-index" then out.completenessReason="legacy-complete-index"
+    else out.completenessReason="history-completeness-unverified" end
+    if snapshot.spawnTruncated or snapshot.historyUnlocated or out.localHistoryIncomplete>0 then
+        snapshot.status="index-partial"
+    end
+    out.status=snapshot.status
     -- Only our private live chart passes this empty/owned table. Validate the
     -- entire generation before reusing any ordinary eligibility results.
     local day = batch and calendarDayKey()
@@ -1362,7 +1428,10 @@ function Nearby:QueryQuestGeography(map, px, py, width, height, reach, nativeIDs
             batch.nativeIDs={};for id in pairs(nativeIDs) do batch.nativeIDs[id]=true end
             batch.passes,batch.totalChecked,batch.totalWithheld=0,0,0
             batch.memo,batch.reasons={},{}
-        else batch=nil end
+        else
+            out.batchReason=not day and "calendar-unavailable" or out.completenessReason
+            batch=nil
+        end
     end
     if batch then batch.passes=batch.passes+1 end
     -- Work nearest first, but retain all indexed alternatives for qualified
@@ -1483,6 +1552,9 @@ function Nearby:GetDebugStatus()
         ids = self.idCount or 0, zoneNPCs = self.zoneNPCs or 0,
         questNPCs = self.questNPCs or 0, spawns = #self.rows,
         questIDTruncated = self.questIDTruncated == true,
+        geographyExpandedNPCs = self.geographyExpandedNPCs or 0,
+        geographyHistoryTruncated = self.geographyHistoryTruncated == true,
+        geographyHistoryUnlocated = self.geographyHistoryUnlocated == true,
         eligibilityQualified = self.questEligibilityQualifiedNPCs or 0,
         eligibilityRejected = self.questEligibilityRejectedNPCs or 0,
         eligibilityLimited = self.questEligibilityLimited == true,
@@ -1592,6 +1664,8 @@ function Nearby:OnDisable()
     self:StopIndex()
     self:ResetObjectIndex("disabled")
     self.complete = false
+    self.geographyHistoryTracked, self.geographyHistoryTruncated, self.geographyHistoryUnlocated = false, false, false
+    self.geographyExpandedNPCs = 0
     self.rows = {}
     self.serviceRows = {}
     self.serviceEnabled = false

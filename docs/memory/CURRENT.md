@@ -21,8 +21,7 @@ P0517/18 L-030 PASS scoped;P0519 style PASS;P0520 L-001/005. L-056 BLOCKED.
 **P0488** L-054 P0497 layout PASS; L-057 cast-above PASS scoped. L-030 q37 PASS.
 **P0485** FAIL retained.
 **P0484** FAIL; **P0483** turn PARTIAL; **P0482** est2/3/native3/4.
-P0476–P0478 FAIL,
-P0479 FAIL.
+P0476–P0478 FAIL,P0479 FAIL.
 L-002 P0501 bridge OPEN.
 P0473 FAIL;P0474 PASS scoped; L-037 PARTIAL.
 HP/aura/50-50, chat SHOW, stock fallback.
@@ -55,14 +54,14 @@ P0346 `26370095` 217, P0345 `626b220` 216 STATIC; client UNVERIFIED.
 - P0340 prefreeze;P0336/P0335/P0334 R3/P0333/P0332/P0331/P0330/P0329: 207–200 STATIC. See PATCH_INDEX.
 - P0328 alpha;P0317/P0318/P0319/P0320 gossip;P0321 `9a180c8` parking UNVERIFIED. P0322/P0323/P0324/P0325 D-048 inert;P0326/P0327 merchant/flight; stock quest237 retained.
 - D-048 live selectors/migration absent: schema3 `immersionEnabled`/`activeQuestEnabled`. D-046 preview-first; D-047 Camera frozen. Native protected/secret fallbacks retained.
-- L-020–L-032 are tracked user reports; runtime gates apply. L-028 duplicated/missing target debuffs remains OPEN; L-022 focused quest artifact requires screenshot, L-027 Blizzard transient popup requires `/fstack` owner evidence. L-019 license unresolved, release blocked.
+- L-020–L-032 tracked; runtime gates apply. L-028 duplicated/missing target debuffs remains OPEN; L-022 screenshot; L-027 Blizzard transient popup needs `/fstack` owner evidence; L-019 license/release blocked.
 - PATCH_INDEX/ISSUE_LEDGER: P0368, P0369, P0426, P0427, L-004, L-021, L-025, L-029, L-033, L-034, L-035, L-037, L-038, L-039, L-040, P0241, P0373, P0374, P0376, P0380, P0382, P0387, P0388, P0389, P0390, P0391–P0397, P0402, P0405–P0408, P0410, P0411, P0413–P0415.
 
 ## Next Action
-P0554/P0553 trial;P0552 owner PASS;P0550/P0551;P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL; L-074 PARTIAL. P0545/P0544 FAIL;P0543 PASS;P0542/L-072 PARTIAL; L-066/073 PASS; L-067 OPEN; L-071 REJECT.
+P0555 trial;P0554 UNVERIFIED;P0553 FAIL #36612;P0552 owner PASS;P0550/P0551;P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL. P0545/P0544 FAIL;P0543 PASS;P0542/L-072 PARTIAL;L-066/073 PASS;L-067 OPEN;L-071 REJECT.
 P0520 L-001/005; L-030 PARTIAL.
 P0516 visual;P0515/L-061 pending.
-P0510/11 PENDING; L-055 monitor; L-056 blocked; L-058 gate; L-059 deferred.
+P0510/11 PENDING;L-055 monitor;L-056 blocked;L-058 gate;L-059 deferred.
 P0497 PASS;P0501 L-002 OPEN.
 
 ## Success Criteria
@@ -72,6 +71,7 @@ P0409 R1/P0404 PASS;P0403 UNVERIFIED.
 P0321/P0329,camera,secure actions,q237. No polling/secret reads.
 
 ## Relevant References
+- docs/memory/evidence/P0555_MINIMAP_LOCAL_HISTORY.md
 - docs/memory/evidence/P0554_MINIMAP_TURN_IN_PLACEMENT.md
 - docs/memory/evidence/P0553_MINIMAP_DENSITY_BATCHES.md
 - docs/memory/evidence/P0551_MINIMAP_DUPLICATE.md

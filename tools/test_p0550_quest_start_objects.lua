@@ -114,3 +114,50 @@ N:OnDisable();assert(not N.scanning and N.frame.OnUpdate==nil and #N.objectRows=
 map=1436;env.ObjectDB=nil;N.moduleEnabled=true;N:StartIndex('no-object');N:ScanChunk()
 assert(N.complete and not N.scanning and N.objectIndexStatus=='object-reader-unavailable' and #query().rows==1)
 print('P0550 actual-source object-start indexing, source/identity isolation, phase/faction/moving/secret veto, eligibility, native priority, bounded query, sampled field, zone/OFF fallback PASS')
+
+-- P0555: reproduce the city-wide historical cap with the actual NPC scanner.
+-- Compass retains 32; chart can qualify an eligible ID beyond 32.  A distant
+-- truly truncated history does not disable the local four-pass generation.
+local starts,spawns={},{}
+for i=1,4 do starts[i]={} end
+for i=1,80 do local id=100000+i;starts[1][i]=id;questRows[id]={} end
+for i=1,257 do local id=200000+i;starts[2][i]=id;questRows[id]={} end
+starts[3]={300001};questRows[300001]={}
+starts[4]={400001,secret,400003};questRows[400001]={};questRows[400003]={}
+spawns[1]={{41.4,53.3},{42,53.3}};spawns[2]={{99,99}};spawns[3]={{41,53}};spawns[4]={{99,1}}
+env.NpcDB.GetAllIds=function()return {1,2,3,4} end
+env.NpcDB.questStarts=function(id)return starts[id] end
+env.NpcDB.spawns=function(id)return {[40]=spawns[id]} end
+env.C_DateAndTime={GetCurrentCalendarTime=function()return {year=2026,month=12,monthDay=2}end}
+local function rebuild()
+ N.complete=false;N:StartIndex('history-fixture');N:ScanChunk();assert(N.complete and not N.scanning)
+end
+rebuild()
+assert(N.questIDTruncated and N.geographyHistoryTruncated and not N.geographyHistoryUnlocated)
+assert(#N.rows[1].questIDs==32 and #N.rows[1].geographyQuestIDs==80 and N.rows[1].geographyHistoryComplete)
+assert(N.rows[1].geographyQuestIDs==N.rows[2].geographyQuestIDs,'spawn histories must share storage')
+assert(#N.rows[3].geographyQuestIDs==256 and not N.rows[3].geographyHistoryComplete)
+assert(N:GetQuestGeographySnapshot(map).status=='index-partial','global diagnostic must remain honest')
+for i=1,32 do completed[100000+i]=true end
+local job={};local first=N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{},job)
+assert(first.pending and first.checked==64 and first.localHistoryIncomplete==0 and first.completenessReason=='local-history-complete')
+local last=N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{},job)
+assert(last.status=='home-zone-index' and last.checked==17 and last.totalChecked==81 and not last.pending)
+assert(#last.rows==3 and #last.rows[1].questIDs==48 and last.rows[1].questIDs[1]==100033,'eligible beyond compass cap missing')
+-- Boundary is inclusive. Incomplete local histories cannot start continuation.
+local partial=N:QueryQuestGeography(map,.99,.99,3500,2333.333,600,{}, {})
+assert(partial.status=='query-partial' and not partial.pending and partial.localHistoryIncomplete==1 and partial.batchReason=='local-history-incomplete')
+partial=N:QueryQuestGeography(map,.99,.01,3500,2333.333,600,{}, {})
+assert(partial.status=='index-partial' and not partial.pending and partial.localHistoryIncomplete==1,'restricted history promoted')
+-- Unlocalized spawn uncertainty is global and cannot be bypassed.
+spawns[2]={{99,99},{secret,99}};rebuild()
+assert(N.geographyHistoryUnlocated)
+partial=N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{}, {})
+assert(not partial.pending and partial.completenessReason=='history-location-unverified')
+spawns[2]={{99,99}};rebuild();N.truncated=true
+partial=N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{}, {})
+assert(not partial.pending and partial.completenessReason=='spawn-index-truncated')
+-- Source generation invalidation remains mandatory.
+N.truncated=false;job={};assert(N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{},job).pending)
+N:InvalidateEligibility('fixture');assert(N:QueryQuestGeography(map,.414,.533,3500,2333.333,600,{},job).batchReason=='generation-invalidated')
+print('P0555 actual-source history separation, local completeness, beyond-cap eligibility, remote/local/unlocated and spawn truncation, generation guard PASS')

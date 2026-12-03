@@ -1783,6 +1783,7 @@ do
             densityNativeRows=d.densityNativeRows,densityProviderRows=d.densityProviderRows,
             densityChecks=d.densityChecks,densityLimited=d.densityLimited,densityVetoed=d.densityVetoed,
             densityTotalChecks=d.densityTotalChecks,densityPasses=d.densityPasses,densityPending=d.densityPending,densityBatchReason=d.densityBatchReason,
+            densityCompletenessReason=d.densityCompletenessReason,densityLocalHistoryIncomplete=d.densityLocalHistoryIncomplete,
             densityWithheld=d.densityWithheld,densityFailures=d.densityFailures,densityLineStatus=d.densityLineStatus,
             objectIndexStatus=d.objectIndexStatus,objectIndexedRows=d.objectIndexedRows,
             objectIndexWithheld=d.objectIndexWithheld,objectQualifiedRows=d.objectQualifiedRows,objectModelStatus=d.objectModelStatus,

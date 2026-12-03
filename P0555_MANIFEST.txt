@@ -1,0 +1,29 @@
+P0555 Local quest history completeness
+Verified baseline: a06aa77e6531b48b8c0e53dac7171115fc378a03
+Candidate runtime version: 0.0.414-dev
+PREWRITE: 407/407 STATIC PASS
+POSTWRITE: 407/407 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0555_MINIMAP_LOCAL_HISTORY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0555_minimap_local_history_contract.py
+tools/test_p0550_quest_start_objects.lua
+P0555_MANIFEST.txt

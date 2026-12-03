@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0555 — Local quest history completeness (2026-12-02)
+
+P0554 main `a06aa77e` verified. Forever 71139 session305 #36612: Stormwind quest giver density FAIL, compass history truncated, 64 checks/1 pass/26 withheld/0 tiles, no query/render errors. P0555 separates 32-ID compass history from bounded 256-ID chart history, local completeness and original 4x64 continuation; global spawn/unlocated/local incomplete still withhold. P0554 placement/native unchanged. L-030/L-074 PARTIAL; client UNVERIFIED. See docs/memory/evidence/P0555_MINIMAP_LOCAL_HISTORY.md.
+
 ## P0554 — Owned turn-in marker placement (2026-12-02)
 
 P0553 main `a4d45c56` verified. #35933 stock isolation PASS scoped; no further native filter tests. Approved offset: 24 local units, short mouse-transparent bronze connector, original 16-unit button and guarded focus. Ordinary/mixed groups unchanged; reserve anchors and use deterministic edge/collision alternatives, fail open to original button. Density/zoom/native unchanged. 0.0.413-dev client UNVERIFIED; P0553 density gate remains pending; L-074 PARTIAL. See docs/memory/evidence/P0554_MINIMAP_TURN_IN_PLACEMENT.md.
