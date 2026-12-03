@@ -1056,6 +1056,115 @@ end
 -- category and per-NPC quotas. Snapshot is diagnostic only: cache evidence
 -- is not a live offer, and the home-zone index cannot prove floor coverage.
 -- Never run eligibility checks, restart indexing or consume compass budget.
+-- P0559: direct single-objective geography. These are historical spawn
+-- supports, not native polygons, live mobs, or permission to suppress stock.
+function Nearby:ReadObjectiveTerritory(map, questID, kind, required)
+    local function known(fn, ...)
+        if type(fn)~="function" or type(issecretvalue)~="function" then return nil,false end
+        local ok,value=pcall(fn,...)
+        if not ok then return nil,false end
+        local classified,secret=pcall(issecretvalue,value)
+        if not classified or secret~=false then return nil,false end
+        return value,true
+    end
+    local function absentOrEmpty(value,ok)
+        return ok and (value==nil or (type(value)=="table" and next(value)==nil))
+    end
+    local group=kind=="monster" and 1 or kind=="object" and 2 or kind=="item" and 3 or nil
+    if not group or not validQuestID(questID) or not validQuestID(required)
+        or not self.moduleEnabled or not self.areaMapping then return nil,"provider-unavailable" end
+    local current,area,_,leaf=getCurrentZone(self.areaMapping)
+    if current~=map or leaf~=map or current~=self.mapID or area~=self.areaID then return nil,"map-context-unverified" end
+    local lib=ordinary(_G.LibQuestieDB,"table")
+    local quest=lib and ordinary(lib.Quest,"table")
+    if not quest or read(lib.RequireContract,1)~=true then return nil,"objective-contract-unavailable" end
+    local mode=ordinary(lib.readMode,"string")
+    local flavor
+    if mode=="baked" then
+        local addon=_G.C_AddOns
+        flavor=read(addon and addon.GetAddOnMetadata or _G.GetAddOnMetadata,"QuestieDB","X-Flavor")
+    elseif mode=="source" then
+        local info=ordinary(lib.flavor,"table")
+        flavor=info and ordinary(info.name,"string")
+    end
+    if flavor~="Forever" then return nil,"forever-flavor-unverified" end
+    local extra,extraOK=known(quest.extraObjectives,questID)
+    local trigger,triggerOK=known(quest.triggerEnd,questID)
+    if not absentOrEmpty(extra,extraOK) or not absentOrEmpty(trigger,triggerOK) then return nil,"special-objective" end
+    local objectives,ok=known(quest.objectives,questID)
+    if not ok or type(objectives)~="table" then return nil,"objective-data-unavailable" end
+    for key,value in pairs(objectives) do
+        if not number(key) or key%1~=0 or key<1 or key>6 then return nil,"objective-shape-unknown" end
+        if key~=group then
+            local classified,secret=pcall(issecretvalue,value)
+            if not absentOrEmpty(value,classified and secret==false) then return nil,"multiple-or-special-objectives" end
+        end
+    end
+    local list=ordinary(objectives[group],"table")
+    local tuple=list and ordinary(list[1],"table")
+    if not tuple then return nil,"objective-type-mismatch" end
+    for key in pairs(list) do if number(key)~=1 then return nil,"multiple-objectives" end end
+    -- Provider v1.1.9's slot 3 is icon metadata, NOT a kill/collection count.
+    local id=validQuestID(tuple[1])
+    if not id then return nil,"objective-id-unavailable" end
+    local npc,object=ordinary(lib.Npc,"table"),ordinary(lib.Object,"table")
+    local sources={}
+    if group==1 then sources[1]={entity=npc,id=id}
+    elseif group==2 then sources[1]={entity=object,id=id,object=true}
+    else
+        local item=ordinary(lib.Item,"table")
+        if not item then return nil,"item-contract-unavailable" end
+        local nested,nestedOK=known(item.itemDrops,id)
+        local vendors,vendorsOK=known(item.vendors,id)
+        if not absentOrEmpty(nested,nestedOK) or not absentOrEmpty(vendors,vendorsOK) then return nil,"item-indirect-source" end
+        local function add(fn,entity,isObject)
+            local ids,valid=known(fn,id)
+            if not valid or (ids~=nil and type(ids)~="table") then return false end
+            if ids==nil then return true end
+            local count=0
+            for key,value in pairs(ids) do
+                count=count+1
+                if #sources>=8 or not validQuestID(key) or key>8 or not validQuestID(value) then return false end
+                sources[#sources+1]={entity=entity,id=value,object=isObject}
+            end
+            return count==#ids
+        end
+        if not add(item.npcDrops,npc,false) or not add(item.objectDrops,object,true) then return nil,"item-source-limit-or-shape" end
+    end
+    local points,seen,count={}, {},0
+    for _,source in ipairs(sources) do
+        local entity,sourceID=source.entity,source.id
+        if not entity then return nil,"entity-contract-unavailable" end
+        if source.object then
+            local faction,factionOK=known(entity.factionID,sourceID)
+            local waypoints,waypointsOK=known(entity.waypoints,sourceID)
+            if not factionOK or number(faction)~=0 or not absentOrEmpty(waypoints,waypointsOK) then return nil,"object-context-unverified" end
+        end
+        local spawns,spawnOK=known(entity.spawns,sourceID)
+        if not spawnOK or type(spawns)~="table" then return nil,"spawn-data-unavailable" end
+        local raw=spawns[area]
+        local classified,secret=pcall(issecretvalue,raw)
+        if not classified or secret~=false or (raw~=nil and type(raw)~="table") then return nil,"spawn-context-unverified" end
+        if raw then
+            local localCount=0
+            for key,row in pairs(raw) do
+                count=count+1;localCount=localCount+1
+                if count>32 or not validQuestID(key) or key>32 or not ordinary(row,"table") then return nil,"spawn-limit-or-shape" end
+                local x,y=number(row[1]),number(row[2])
+                local phaseOK,phaseSecret=pcall(issecretvalue,row[3])
+                if not x or not y or x<0 or x>100 or y<0 or y>100 or (x==0 and y==0)
+                    or not phaseOK or phaseSecret~=false or (row[3]~=nil and number(row[3])~=0) then return nil,"spawn-context-unverified" end
+                local keyXY=x..":"..y
+                if not seen[keyXY] then seen[keyXY]=true;points[#points+1]={x=x/100,y=y/100} end
+            end
+            if localCount~=#raw then return nil,"spawn-shape-unknown" end
+        end
+    end
+    if #points<2 then return nil,"insufficient-local-spawns" end
+    table.sort(points,function(a,b) return a.x<b.x or (a.x==b.x and a.y<b.y) end)
+    return points,"historical-spawn-support"
+end
+
 function Nearby:GetQuestGeographySnapshot(map)
     local result = {status="index-unavailable", rows={}, cachedEligible=0, unknown=0}
     map = number(map)

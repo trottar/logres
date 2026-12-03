@@ -1277,6 +1277,94 @@ do
             u0=tile.u0+du*(left-tile.left)/w,u1=tile.u0+du*(right-tile.left)/w,
             v0=tile.v0+dv*(tile.top-top)/h,v1=tile.v0+dv*(tile.top-bottom)/h}
     end
+    -- P0559: a separate objective territory layer. Screen-space hatch strokes
+    -- sample the union of bounded historical spawn neighborhoods. Never infer
+    -- a Blizzard blob polygon, and never sum opacity where territories overlap.
+    local Territory={}
+    Logres.MinimapObjectiveTerritory=Territory
+    local TERRITORY_RADIUS, HATCH_SPACING, HATCH_CAP = 24,6,384
+    local function hatchInterval(cx,cy,rx,ry,k,hw,hh)
+        -- y=x+k; solve ellipse intersection in x, then clip to chart interior.
+        local a=1/(rx*rx)+1/(ry*ry)
+        local delta=k+cx-cy
+        local b=2*delta/(ry*ry)
+        local c=delta*delta/(ry*ry)-1
+        local discriminant=b*b-4*a*c
+        if discriminant<=0 then return end
+        local d=math.sqrt(discriminant)
+        local l=math.max(-hw,-hh-k,cx+(-b-d)/(2*a))
+        local r=math.min(hw,hh-k,cx+(-b+d)/(2*a))
+        if r-l>0.25 then return l,r end
+    end
+    function Territory:Plan(regions,view,focused)
+        local strokes,points={},{}
+        if view.shape~="SQUARE" or #regions>16 then return strokes end
+        local hw,hh=view.width/2-1,view.height/2-1
+        local rx,ry=view.width*TERRITORY_RADIUS/(2*view.radius),view.height*TERRITORY_RADIUS/(2*view.radius)
+        if hw<=0 or hh<=0 or rx<=0 or ry<=0 then return strokes end
+        for _,region in ipairs(regions) do
+            for _,point in ipairs(region.points) do
+                if #points>=128 then return {} end
+                local pos=Logres.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
+                    floorKey=view.floorKey,generation=view.generation,x=point.x*view.mapWidth,y=point.y*view.mapHeight})
+                if pos and math.abs(pos.x)<=hw+rx and math.abs(pos.y)<=hh+ry then
+                    points[#points+1]={x=pos.x,y=pos.y,focus=region.questID==focused}
+                end
+            end
+        end
+        local spacing=math.max(HATCH_SPACING,(2*(hw+hh))/128)
+        for i=math.ceil((-hw-hh)/spacing),math.floor((hw+hh)/spacing) do
+            local k=i*spacing
+            local events={}
+            for _,p in ipairs(points) do
+                local l,r=hatchInterval(p.x,p.y,rx,ry,k,hw,hh)
+                if l then
+                    events[#events+1]={x=l,n=1,f=p.focus and 1 or 0}
+                    events[#events+1]={x=r,n=-1,f=p.focus and -1 or 0}
+                end
+            end
+            table.sort(events,function(a,b)return a.x<b.x end)
+            local n,f,previous=0,0,nil
+            for _,e in ipairs(events) do
+                if previous and n>0 and e.x-previous>1e-7 then
+                    local strong=f>0
+                    local last=strokes[#strokes]
+                    if last and last.k==k and last.focus==strong and math.abs(last.r-previous)<1e-7 then last.r=e.x
+                    else
+                        if #strokes>=HATCH_CAP then return {},"stroke-cap" end
+                        strokes[#strokes+1]={l=previous,r=e.x,k=k,focus=strong}
+                    end
+                end
+                n=n+e.n;f=f+e.f;previous=e.x
+            end
+        end
+        return strokes
+    end
+    function Overlay:ClearTerritory()
+        for _,line in ipairs(self.territoryLines or {}) do line:Hide() end
+        self.territoryStrokes=0
+    end
+    function Overlay:DrawTerritory(regions,view,focused)
+        local strokes,reason=Territory:Plan(regions,view,focused)
+        self.territoryRenderReason=reason or (#strokes>0 and "historical-hatch" or "no-visible-territory")
+        for i,s in ipairs(strokes) do
+            local line=self.territoryLines[i]
+            if not line then
+                line=self.territoryRoot:CreateLine(nil,"ARTWORK")
+                self.territoryLines[i]=line;line:Hide()
+                if type(line.EnableMouse)=="function" then line:EnableMouse(false) end
+                if type(line.EnableMouseWheel)=="function" then line:EnableMouseWheel(false) end
+                line:SetHitRectThickness(0)
+            end
+            line:SetThickness(s.focus and 1.4 or 1)
+            line:SetColorTexture(0.86,0.73,0.48,s.focus and 0.72 or 0.42)
+            line:SetStartPoint("CENTER",self.root,s.l,s.l+s.k)
+            line:SetEndPoint("CENTER",self.root,s.r,s.r+s.k)
+            line:Show()
+        end
+        for i=#strokes+1,#self.territoryLines do self.territoryLines[i]:Hide() end
+        self.territoryStrokes=#strokes
+    end
     function Overlay:GroupMarkers(rows,view)
         local groups={}
         for _,row in ipairs(rows) do
@@ -1371,6 +1459,7 @@ do
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil
         self.turnInDirections=nil;self.offsetMarkers=0
+        self:ClearTerritory()
         if not self.presented then return end
         self.presented=false
         if self.root then self.root:Hide() end
@@ -1379,6 +1468,7 @@ do
         for _,art in ipairs(self.field or {}) do self.fieldFree[#self.fieldFree+1]=art end
         for _,button in ipairs(self.buttons or {}) do
             if button.turnInLine then button.turnInLine:Hide() end
+            if button.focusHalo then button.focusHalo:Hide() end
             button.choices=nil;button:EnableMouse(false);button:Hide();hideTooltip(button)
         end
     end
@@ -1541,6 +1631,32 @@ do
             end
             layer:Show()
         end)
+        self.territoryLines={}
+        self.territoryReady=pcall(function()
+            local layer=CreateFrame("Frame",nil,root)
+            self.territoryRoot=layer;layer:SetAllPoints(root)
+            layer:EnableMouse(false);layer:EnableMouseWheel(false)
+            layer:SetFrameStrata(OVERLAY_STRATA);layer:SetFrameLevel(MARKER_LEVEL)
+            if type(layer.SetFixedFrameLevel)=="function" then layer:SetFixedFrameLevel(true) end
+            assert(type(layer.CreateLine)=="function")
+        end)
+        -- Existing pennon stays unchanged; optional low-key radial focus halo.
+        self.focusHaloReady=self.markerReady and pcall(function()
+            for _,button in ipairs(self.buttons) do
+                local halo=button:CreateTexture(nil,"ARTWORK",nil,0)
+                button.focusHalo=halo;halo:Hide()
+                if type(halo.EnableMouse)=="function" then halo:EnableMouse(false) end
+                if type(halo.EnableMouseWheel)=="function" then halo:EnableMouseWheel(false) end
+                halo:SetPoint("CENTER",button,"CENTER");halo:SetSize(24,24)
+                local loaded=halo:SetTexture(Logres.Theme.mediaRoot.."Compass\\minimap_quest_region.tga")
+                assert(ordinary(loaded) and loaded~=false)
+                halo:SetVertexColor(0.92,0.74,0.40,0.44)
+                halo:SetBlendMode("ADD")
+            end
+        end)
+        if not self.focusHaloReady then
+            for _,button in ipairs(self.buttons) do if button.focusHalo then button.focusHalo:Hide() end end
+        end
         -- Each optional presentation capability fails independently.
         if not self.fieldReady then for _,art in ipairs(self.field) do art:Hide() end end
         if not self.markerReady then
@@ -1667,6 +1783,11 @@ do
             mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=radius,secretSkipCount=0,failureCount=0,densityBatch=batch,captureTurnInPlacement=true}
         self.queryCount=(self.queryCount or 0)+1
         local model,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
+        local territory=reusable and cache.territory or nil
+        if not reusable and type(probe.ReadObjectiveTerritories)=="function" then
+            local ok,value=pcall(probe.ReadObjectiveTerritories,probe,view.mapID,accepted or {})
+            territory=ok and value or {status="read-failed",regions={},points=0,checked=0,withheld=0}
+        end
         local qualified=result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
             and result.densityLineStatus=="ordinary-list" and result.densityLimited==false and result.densityFailures==0
         local budgetSubset=result.densityBudgetSubset==true and result.densityStatus=="query-partial"
@@ -1677,7 +1798,7 @@ do
         cache={mapID=view.mapID,instanceID=view.instanceID,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
             revision=revision,rows=rows,state=state,x=x,y=y,playerX=px,playerY=py,radius=result.radius,generation=self.generation,
             pending=result.densityPending==true,batch=result.densityPending==true and batch or nil,
-            model=(qualified or budgetSubset) and model or nil,accepted=accepted or {},result=result,
+            model=(qualified or budgetSubset) and model or nil,accepted=accepted or {},result=result,territory=territory,
             densityReason=qualified and "qualified-home-zone" or budgetSubset and "qualified-budget-subset"
                 or (result.densityPending==true and "withheld-bounded-continuation" or "withheld-incomplete-source")}
         if cache.model and not Regions:Validate(cache.model) then
@@ -1711,6 +1832,13 @@ do
             end
             self.lastDraw=view
         else view=previous end
+        if self.territoryReady and cache.territory then
+            local ok=pcall(self.DrawTerritory,self,cache.territory.regions,view,focused)
+            if not ok then
+                self:ClearTerritory();self.territoryReady=false
+                self.territoryRenderReason="render-refused"
+            end
+        else self:ClearTerritory() end
         local groups=self.markerReady and self:GroupMarkers(cache.accepted,view) or {}
         if self.connectorReady then self:PlaceTurnIns(groups,view) end
         -- Prepare artwork first. Any connector failure rolls back all offsets
@@ -1737,10 +1865,16 @@ do
                 local selected=false
                 for _,row in ipairs(g.choices) do if row.questID==focused then selected=true end end
                 b.art:SetVertexColor(1,selected and 0.94 or 0.77,selected and 0.68 or 0.37,selected and 1 or 0.82)
+                if b.focusHalo then
+                    local x,y=displaced and g.displayX or g.x,displaced and g.displayY or g.y
+                    if self.focusHaloReady and selected and math.abs(x)<=view.width/2-12 and math.abs(y)<=view.height/2-12 then b.focusHalo:Show()
+                    else b.focusHalo:Hide() end
+                end
                 b:EnableMouse(click);b:Show()
                 if #g.choices>1 then overlaps=overlaps+1 end
             else
                 if b.turnInLine then b.turnInLine:Hide() end
+                if b.focusHalo then b.focusHalo:Hide() end
                 b.choices=nil;b:EnableMouse(false);b:Hide();hideTooltip(b)
             end
         end
@@ -1819,6 +1953,11 @@ do
             fieldPool=#(self.field or {}),fieldFailures=self.fieldFailures or 0,
             acceptedRows=#(c.accepted or {}),markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
             connectorReady=self.connectorReady==true,offsetMarkers=self.offsetMarkers or 0,
+            territoryReady=self.territoryReady==true,territorySource=c.territory and c.territory.status,
+            territoryChecked=c.territory and c.territory.checked,territoryWithheld=c.territory and c.territory.withheld,
+            territoryRegions=c.territory and #c.territory.regions or 0,territoryPoints=c.territory and c.territory.points or 0,
+            territoryLastWithheld=c.territory and c.territory.lastWithheld,territoryStrokes=self.territoryStrokes or 0,
+            territoryRenderReason=self.territoryRenderReason,focusHaloReady=self.focusHaloReady==true,
             queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
             focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult}
     end

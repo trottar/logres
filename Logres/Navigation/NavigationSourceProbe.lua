@@ -725,6 +725,57 @@ function Density:Opacity(model,x,y)
     return 0.28*(1-math.exp(-0.8*total))
 end
 
+-- P0559: separate ordinary live objective state from historical geography.
+-- Read only on a fresh chart cache generation; unknown/complex rows retain native presentation.
+function Probe:ReadObjectiveTerritories(map,accepted)
+    local result={status="unavailable",regions={},checked=0,withheld=0,points=0}
+    local provider=Logres:GetModule("QuestieDBNearby")
+    local log=C_QuestLog
+    if not provider or type(provider.ReadObjectiveTerritory)~="function" or not log
+        or type(log.GetQuestObjectives)~="function" or type(log.ReadyForTurnIn)~="function"
+        or type(log.IsOnQuest)~="function" then return result end
+    local function read(fn,id)
+        local ok,v=pcall(fn,id)
+        if ok and projectionOrdinary(v) then return v end
+    end
+    local seen={}
+    result.status="historical-partial"
+    for _,row in ipairs(accepted) do
+        local id=row.questID -- sanitized accepted map row from our scratch capture
+        if not seen[id] then
+            seen[id]=true
+            if result.checked>=16 then result.status="bounded-partial";break end
+            result.checked=result.checked+1
+            local points,reason
+            if read(log.IsOnQuest,id)==true and read(log.ReadyForTurnIn,id)==false then
+                local list=read(log.GetQuestObjectives,id)
+                if type(list)=="table" then
+                    local first=projectionOrdinary(list[1]) and list[1] or nil
+                    local single=type(first)=="table"
+                    for key in pairs(list) do
+                        if not projectionID(key,1) or key~=1 then single=false;break end
+                    end
+                    if single and projectionOrdinary(first.type) and (first.type=="monster" or first.type=="object" or first.type=="item")
+                        and projectionOrdinary(first.finished) and first.finished==false
+                        and projectionID(first.numRequired,1) and projectionID(first.numFulfilled,0)
+                        and first.numFulfilled<first.numRequired then
+                        local ok,p,r=pcall(provider.ReadObjectiveTerritory,provider,map,id,first.type,first.numRequired)
+                        if ok then points,reason=p,r else reason="provider-read-failed" end
+                    end
+                end
+            end
+            if points and result.points+#points<=128 then
+                result.regions[#result.regions+1]={questID=id,points=points}
+                result.points=result.points+#points
+            else
+                result.withheld=result.withheld+1
+                result.lastWithheld=reason or "live-objective-or-budget"
+            end
+        end
+    end
+    return result
+end
+
 function Probe:CaptureQuestDensityEvidence(scratch,result)
     -- Fresh sanitized source reads on a scratch owner. Set the existing
     -- request-map latch to prohibit a quest-line request from this read-only action.

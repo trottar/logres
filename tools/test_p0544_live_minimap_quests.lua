@@ -449,3 +449,38 @@ refusedEndpoint=true;O.markerDirty=true;O:Tick();assert(not O.connectorReady and
 refusedEndpoint=false;O:Stop();assert(not b.turnInLine.shown)
 refusedConnector=true;O=fresh();O:Start(shell);assert(not O.connectorReady and O.markers==2 and O.buttons[1].mouse and O.offsetMarkers==0);O:Stop();refusedConnector=false
 print("P0554 actual owned marker placement, mixed/shared groups, edge/collision, focus, reuse/combat/close and capability fallback PASS; live UNVERIFIED")
+
+-- P0559: independent hatched geography + focused pennon halo, no changes to density or input.
+px,py,radius,zoom,focused=.5,.5,100,2,101
+rows={{questID=101,x=.5,y=.5},{questID=202,x=.55,y=.5}}
+local territoryReads=0
+local r1={questID=101,points={{x=.49,y=.5},{x=.51,y=.5}}}
+local r2={questID=202,points={{x=.51,y=.5},{x=.53,y=.5}}}
+local territories={r1,r2}
+function probe:ReadObjectiveTerritories(m,accepted)
+    territoryReads=territoryReads+1;assert(m==map and #accepted==2)
+    return {status='historical-partial',regions=territories,points=4,checked=2,withheld=0}
+end
+O=fresh();O:Start(shell);assert(O.running and O.territoryReady and O.territoryStrokes>0 and O.tiles>0 and O.markers==2)
+assert(O.territoryRoot.mouse==false and O.territoryRoot.wheel==false and O.territoryRoot.level==22)
+assert(O.focusHaloReady and O.buttons[1].focusHalo.shown and not O.buttons[2].focusHalo.shown)
+local T=L.MinimapObjectiveTerritory;local v=O.lastDraw;local strokes=T:Plan(territories,v,101)
+local last,high,low=nil,0,0
+for _,s in ipairs(strokes) do
+    assert(s.l<s.r and s.l>=-139 and s.r<=139 and s.l+s.k>=-139-1e-9 and s.r+s.k<=139+1e-9)
+    if last and last.k==s.k then assert(last.r<=s.l+1e-7,'overlap accumulated') end
+    if s.focus then high=high+1 else low=low+1 end
+    last=s
+end
+assert(high>0 and low>0)
+for _,line in ipairs(O.territoryLines) do assert(line.mouse==false and line.wheel==false and line.hitThickness==0) end
+-- Duplicate footprints produce identical strokes (not additive opacity).
+local a=T:Plan({r1},v,101);local c=T:Plan({r1,r1},v,101);assert(#a==#c)
+for i=1,#a do assert(math.abs(a[i].l-c[i].l)<1e-7 and math.abs(a[i].r-c[i].r)<1e-7)end
+focused=202;O:Tick();assert(not O.buttons[1].focusHalo.shown and O.buttons[2].focusHalo.shown and territoryReads==1)
+px=.501;O:Tick();assert(territoryReads==1 and O.territoryStrokes>0)
+locked=true;O:Tick();assert(O.territoryStrokes==0 and not O.buttons[2].focusHalo.shown and not O.root.shown)
+locked=false;O:Tick();assert(territoryReads==2 and O.territoryStrokes>0)
+refusedEndpoint=true;O.markerDirty=true;O:Tick();assert(O.running and not O.territoryReady and O.territoryStrokes==0 and O.tiles>0 and O.markers==2 and O.buttons[1].mouse)
+refusedEndpoint=false;O:Stop();for _,line in ipairs(O.territoryLines)do assert(not line.shown)end
+print('P0559 actual owned hatching, capped overlap, focus halo, source cache, combat/close and independent failure PASS')

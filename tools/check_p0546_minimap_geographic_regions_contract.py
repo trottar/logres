@@ -27,7 +27,14 @@ connector, after=rest.split(end,1)
 assert connector.count('SetColorTexture(')==1
 assert 'line:SetColorTexture(0.80,0.64,0.38,0.85)' in connector
 assert 'layer:CreateLine(nil,"ARTWORK")' in connector
-assert 'SetColorTexture(' not in before+after
+territory_start='    function Overlay:DrawTerritory(regions,view,focused)'
+territory_end='    function Overlay:GroupMarkers(rows,view)'
+pre,rest=before.split(territory_start,1)
+territory,post=rest.split(territory_end,1)
+assert territory.count('SetColorTexture(')==1
+assert 'line:SetColorTexture(0.86,0.73,0.48,s.focus and 0.72 or 0.42)' in territory
+assert 'self.territoryRoot:CreateLine(nil,"ARTWORK")' in territory
+assert 'SetColorTexture(' not in pre+post+after
 for token in ('SetMinimapObject', 'QuestieLoader',
               'GetChildren(', 'GetRegions(', 'Minimap:Set', 'SetParent(', 'hooksecurefunc', 'C_Timer'):
     assert token not in s,token

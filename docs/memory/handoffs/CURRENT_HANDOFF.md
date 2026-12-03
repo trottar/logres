@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# P0557 BLOCKED;P0556 PASS/contrast DEFERRED;P0555 city FAIL;P0554 UNVERIFIED;P0553 FAIL;P0552 owner PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
+# P0559 hatch UNVERIFIED;P0557/58 BLOCKED;P0556 PASS/contrast DEFERRED;P0555 FAIL;P0554 UNVERIFIED;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -25,7 +25,7 @@
 # P0465: Sheet04 accepted.
 # P0464: per-unit transaction retained.
 # P0463: #13743/#13745/#13748 regression.
-Native aura layout; cached replay/OOC secure gate/refold. P0460 HP retained; client UNVERIFIED.
+Aura layout; cached replay/OOC secure gate/refold. P0460 HP retained; UNVERIFIED.
 # P0462: pending ON implemented, aura layout deferred; latest user FAIL.
 Native tracker visible #13745; actual NPC QuestFrame not shown.
 # P0461: prior main `edf37197`, session 132 #13580 P0460 HP PASS.

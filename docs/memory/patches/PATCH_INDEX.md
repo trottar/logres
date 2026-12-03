@@ -1,3 +1,11 @@
+## P0559 — Owned objective territory (2026-12-03)
+
+P0558 `a18e4e5e` verified. User approved density / hatch / pennon, focused states and bounded overlap; current chart art authoritative. 0.0.416-dev adds independent historical single-objective territory from live accepted state and optional Forever QuestieDB creature/object/direct item spawn sources, exact map and finite budgets. Noninteractive clipped hatch union, focus emphasis, existing glyph halo. Preserve native quest layer and controls, density and P0554 placement; unsupported/unknown source retains native fallback. No suppression or new driver. L-030/072/074 PARTIAL; client UNVERIFIED. See docs/memory/evidence/P0559_MINIMAP_OBJECTIVE_TERRITORY.md.
+
+## P0558 — OpenMap suppression audit (2026-12-03)
+
+P0557 verified; OpenMap only toggles entire QuestPOIs, no available-only capability or restoration proof. No runtime changes. See docs/memory/evidence/P0558_OPENMAP_MINIMAP_SOURCE_AUDIT.md.
+
 ## P0557 — Native quest-giver suppression investigation (2026-12-02)
 
 P0556 `4eaa5352` verified, Forever 71139 session307 #36776/78/80/82/84: all five density fields rendered, three terminal budget subsets; scoped PASS, contrast FAIL #36784 DEFERRED by user. Native terrain dropout recurs (L-072); no accepted markers, P0554 UNVERIFIED. P0557 read-only MiniQuestFilter v1.0.1 source audit negative: no verified selective available-giver control. #35933 stock isolation was turn-in question mark only. No import, broad mutation or retry; reopen only with exact-build dedicated API or confirmed available-only owner. Preserve native fallback, current density, all controls. L-030/072/074 PARTIAL. Docs-only; runtime 0.0.415-dev unchanged. See docs/memory/evidence/P0557_MINIQUESTFILTER_SOURCE_AUDIT.md.
