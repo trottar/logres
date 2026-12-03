@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# P0562 trial;P0561 PARTIAL;P0560 hatch PASS/PARTIAL;P0559 FAIL;P0557/58 BLOCKED;P0556 PASS/contrast DEFERRED;P0555 FAIL;P0554 pending;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
+# L-075/076 OPEN;P0563 pending;P0562 combat FAIL/OOC PASS;P0561 PARTIAL;P0560 hatch PASS/PARTIAL;P0559 FAIL;P0557/58 BLOCKED;P0556 PASS/contrast DEFERRED;P0555 FAIL;P0554 pending;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -64,7 +64,7 @@ P0379 `285be528` 249 STATIC; #2399 no input dispatch;
 L-005 PARTIAL, L-002 native OPEN; L-039 UNKNOWN.
 P0381 R0 REFUSED P0241;
 P0380 R0–R4 history retained; P0379 R0, P0379 R1 PREWRITE REFUSED;
-no writes. See CURRENT/P0379 evidence for precise negative results.
+no writes; see P0379 evidence.
 
 P0385 2/0; P0386 stale accept FAIL; P0387 guard; L-002 OPEN.
 P0379 R2 input provenance; P0378 `4ffbe3b`, 12 screenshots. R0/R1 PREWRITE REFUSED at 129/249 and
@@ -75,7 +75,7 @@ L-002 native Continue-only OPEN. R2 addon geometry diagnostics only,
 P0372 `39f404c` PASS. P0373 v0.0.260-dev, checker #243: trainer purchase FAIL; Trainer denial shows cause and restores native stock; guards intact. Quest popup L-002/L-005 FAIL: keep safe Blizzard fallback; record QUEST_COMPLETE ownership/fallback. L-001 FAIL, L-021 PASS, L-019 BLOCKED. P0378 ZIP; P0377 R0-R3 REFUSED, choice; L-035/L-038; P0376, P0375, P0374; P0373 claim unconfirmed; L-034 OPEN. P0372 R0–R3 and P0373 R0/R1 checker REFUSED; P0371 R0/R1 REFUSED; P0362 P0363 P0367 P0368 P0370; P0369 R0/R1, P0366 R0, P0365 R0, P0364 R0; P0337 `cfdc07af`; P0354 R0 P0354 R1 P0354 R2 check_memory_health.py; P0355 R0 P0355 R1, P0358 R0, P0361 R0 handoff. D-046/D-047/D-048 and L-022/L-027/L-028/L-031/L-033 OPEN/DEFERRED. No polling/secret reads.
 # P0361 — ImmersionController diagnostic owner; CURRENT.md authoritative
 
-P0360 `8963fb1d` 231/231 STATIC; WoW UNVERIFIED. P0361 moves read-only immersioncheck to Immersion/Controller; Commands, Phase D, schema3/D-048 and camera unchanged; #232. P0321 GossipFrame FIRST client gate, L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. Historical P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refusals preserved; P0337 `cfdc07af` retained. P0361 R0 handoff error (premature client deployment instructions) corrected in R1; no WSL result from R0 recorded. No WoW validation P0361.
+P0360 `8963fb1d` 231/231 STATIC; WoW UNVERIFIED. P0361 moves read-only immersioncheck to Immersion/Controller; Commands, Phase D, schema3/D-048 and camera unchanged; #232. P0321 GossipFrame FIRST client gate, L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refusals retained; P0337 `cfdc07af`. P0361 R0 handoff error (premature client deployment instructions) corrected in R1; no WSL result from R0 recorded. No WoW validation P0361.
 # P0360 — D-026 TargetFrame diagnostic seam; CURRENT.md authoritative
 
 P0359 `6ec4b5a` 230/230 STATIC, WoW UNVERIFIED. Read-only D-026 TargetFrame check moves to TargetFrameReplacement; Commands, target auras and native target-of-target/focus/boss/party unchanged. Historical target checker rehomes diagnostic-only assertions; P0359 #230 ceiling becomes floor. Candidate `0.0.249-dev`, #231, 94 Lua, 120 actions/38 previews; schema3, D-046, D-047 camera and D-048 selectors unchanged. No runtime frame mutation, secret inspection, event or polling. P0321 GossipFrame restore FIRST contingent client gate; L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refused with zero writes and remain preserved. P0337 `cfdc07af` retained. WoW unverified.

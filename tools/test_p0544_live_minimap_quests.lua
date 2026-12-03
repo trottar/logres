@@ -317,7 +317,9 @@ chat={};O:Tick();assert(not first.mouse);first.scripts.OnClick(first);assert(wri
 assert(not P:RequestFocus(999) and not P:RequestFocus(secret) and writes==1)
 failedClass=true;assert(not P:RequestFocus(101) and writes==1);failedClass=false
 locked=true;assert(not P:RequestFocus(101));O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_DISABLED")
-assert(not O.root.shown and not first.mouse);O:Tick();assert(not O.root.shown and queried==1)
+assert(O.root.shown and not first.mouse);first.scripts.OnClick(first);assert(writes==1)
+O:Tick();assert(O.root.shown and O.tiles>0 and O.markers>0 and queried==1 and not first.mouse)
+assert(O:GetDebugStatus().combatPresentation and not O:GetDebugStatus().markerInputEnabled)
 locked=false;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_ENABLED");O:Tick();assert(O.root.shown and queried==2)
 -- Zoom within cached coverage does not query; increased radius or move does.
 radius=70;zoom=3;O.driver.scripts.OnEvent(O.driver,"MINIMAP_UPDATE_ZOOM");O:Tick();assert(queried==2)
@@ -377,7 +379,9 @@ O:Stop();assert(not O.cache)
 -- A revision invalidates the prior pending job before any further work.
 batchGoal=4;O=fresh();O:Start(shell);firstJob=O.cache.batch
 provider.questGeographyRevision=provider.questGeographyRevision+1;O:Tick();assert(O.cache.batch~=firstJob and firstJob.calls==1 and O.cache.pending and O.tiles==0)
-local oldJob=O.cache.batch;locked=true;O:Tick();assert(not O.cache and not O.root.shown and oldJob.calls==1)
+local oldJob=O.cache.batch;locked=true;O:Tick()
+assert(O.root.shown and O.markers>0 and not O.buttons[1].mouse and not O.cache.pending and O.cache.batch==nil and oldJob.calls==1)
+assert(O.tiles==0 and O.cache.densityReason=="combat-continuation-deferred")
 locked=false;O:Tick();assert(O.cache.batch~=oldJob and O.cache.pending and O.markers>0)
 O:Stop();assert(not O.cache and not O.driver.scripts.OnUpdate)
 -- P0556: only an explicitly validated terminal budget subset draws.
@@ -401,6 +405,26 @@ for _,variant in ipairs({"budget","pending","invalidated","incomplete","failed",
     O:Stop()
 end
 probe.CaptureQuestDensityEvidence=originalCapture
+-- P0563: fresh acquisition is still OOC-only; an existing lease can take
+-- one bounded source read when its footprint/revision changes in combat.
+O=fresh();locked=true;O:Start(shell);assert(not O.running and not O.root)
+locked=false;O:Start(shell);assert(O.running and O.root.shown)
+local combatReads=0
+function probe:CaptureQuestDensityEvidence(scratch,result)
+    assert(locked==true and scratch.densityBatch==nil)
+    combatReads=combatReads+1
+    local model,accepted=originalCapture(self,scratch,result)
+    result.densityStatus="query-partial";result.densityLimited=true;result.densityPending=true
+    return model,accepted
+end
+locked=true;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_DISABLED")
+O.driver.scripts.OnEvent(O.driver,"ADDON_RESTRICTION_STATE_CHANGED");O:Tick()
+assert(O.root.shown and O.markers>0 and not O.buttons[1].mouse and O.tiles==0 and not O.cache.pending and combatReads==1)
+O:Tick();assert(combatReads==1)
+locked=secret;O:Tick();assert(not O.root.shown and not O.cache and O.reason=="combat-state-unverified" and combatReads==1)
+locked=false;probe.CaptureQuestDensityEvidence=originalCapture;O:Tick();assert(O.root.shown and O.buttons[1].mouse)
+O:Stop();assert(not O.root.shown and not O.driver.scripts.OnUpdate)
+print("P0563 combat cache, fresh bounded pass, deferred continuation, unknown-state withdrawal and recovery PASS")
 print("P0556 terminal subset, refusal variants, narrower kernel, non-saturating observed-range palette PASS")
 print("P0553 actual overlay finite continuation, accepted focus availability, complete field, revision/combat/close cancel PASS")
 print("P0549 actual-source stable geographic mesh, recenter invariance, bounded clipped translation, 30 Hz driver, merged palette, source cache, accepted focus, combat/OFF/close PASS; live motion UNVERIFIED")
@@ -443,8 +467,8 @@ assert(O.offsetMarkers==0 and #b.choices==2 and not b.turnInLine.shown)
 rows[2].readyForTurnIn=true;rows[#rows+1]={questID=101,x=.5,y=.5};O.driver.scripts.OnEvent(O.driver,"QUEST_LOG_UPDATE");O:Tick()
 assert(O.offsetMarkers==0 and #b.choices==2);rows[#rows]=nil
 O.driver.scripts.OnEvent(O.driver,"QUEST_LOG_UPDATE");O:Tick();assert(O.offsetMarkers==1)
-locked=true;O:Tick();assert(not b.turnInLine.shown and not b.mouse and O.offsetMarkers==0)
-locked=false;O:Tick();assert(O.offsetMarkers==1 and b.turnInLine.shown)
+locked=true;O:Tick();assert(b.turnInLine.shown and not b.mouse and O.offsetMarkers==1)
+locked=false;O:Tick();assert(O.offsetMarkers==1 and b.turnInLine.shown and b.mouse)
 refusedEndpoint=true;O.markerDirty=true;O:Tick();assert(not O.connectorReady and O.offsetMarkers==0 and O.markers==2 and b.mouse and not b.turnInLine.shown)
 refusedEndpoint=false;O:Stop();assert(not b.turnInLine.shown)
 refusedConnector=true;O=fresh();O:Start(shell);assert(not O.connectorReady and O.markers==2 and O.buttons[1].mouse and O.offsetMarkers==0);O:Stop();refusedConnector=false
@@ -485,8 +509,17 @@ local a=T:Plan({r1},v,101);local c=T:Plan({r1,r1},v,101);assert(#a==#c)
 for i=1,#a do assert(math.abs(a[i].l-c[i].l)<1e-7 and math.abs(a[i].r-c[i].r)<1e-7)end
 focused=202;O:Tick();assert(not O.buttons[1].focusHalo.shown and O.buttons[2].focusHalo.shown and territoryReads==1)
 px=.501;O:Tick();assert(territoryReads==1 and O.territoryStrokes>0)
-locked=true;O:Tick();assert(O.territoryStrokes==0 and not O.buttons[2].focusHalo.shown and not O.root.shown)
-locked=false;O:Tick();assert(territoryReads==2 and O.territoryStrokes>0)
+locked=true;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_DISABLED");O:Tick()
+assert(O.territoryStrokes>0 and O.buttons[2].focusHalo.shown and O.root.shown and not O.buttons[1].mouse and territoryReads==1)
+px=.502;O:Tick();assert(O.territoryStrokes>0 and territoryReads==1)
+-- A real quest update invalidates the cache even in combat; the fresh pass
+-- may use only ordinary sources and cannot begin a density continuation.
+O.driver.scripts.OnEvent(O.driver,"QUEST_LOG_UPDATE");O:Tick()
+assert(territoryReads==2 and O.territoryStrokes>0 and O.root.shown and not O.buttons[1].mouse and not O.cache.pending)
+-- Restricted/mismatched projection withdraws rather than reusing stale art.
+basis="player-world-unavailable";O:Tick();assert(not O.root.shown and O.territoryStrokes==0 and not O.cache)
+basis="ordinary-world-basis-candidate";O:Tick();assert(O.territoryStrokes>0 and not O.buttons[1].mouse and territoryReads==3)
+locked=false;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_ENABLED");O:Tick();assert(territoryReads==4 and O.territoryStrokes>0 and O.buttons[1].mouse)
 refusedEndpoint=true;O.markerDirty=true;O:Tick();assert(O.running and not O.territoryReady and O.territoryStrokes==0 and O.tiles>0 and O.markers==2 and O.buttons[1].mouse)
 refusedEndpoint=false;O:Stop();for _,line in ipairs(O.territoryLines)do assert(not line.shown)end
 print('P0559 actual owned hatching, capped overlap, focus halo, source cache, combat/close and independent failure PASS')

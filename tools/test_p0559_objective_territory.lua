@@ -98,6 +98,17 @@ item.name=function(id)return id==789 and "Token" or "Badge" end
 item.npcDrops=function(id)return {id==789 and 123 or 124}end;item.objectDrops=function()return nil end
 env.C_QuestLog.GetQuestObjectives=function()return {named("item",false,"Badge"),named("item",true,"Token")}end
 result=read();assert(result.points==2 and result.decisions[1]:find("historical%-identified%-progress"));for _,p in ipairs(result.regions[1].points)do assert(p.x>.51)end
+-- P0563: documented Forever leading counter and whitespace before colon.
+local itemRows={named("item",false,"Badge"),named("item",true,"Token")}
+env.C_QuestLog.GetQuestObjectives=function()return itemRows end
+itemRows[1].text="1/10 Badge";itemRows[2].text="10/10 Token"
+result=read();assert(result.points==2 and result.decisions[1]:find("historical%-identified%-progress"));for _,p in ipairs(result.regions[1].points)do assert(p.x>.51)end
+itemRows[1].text="Badge : 1/10";assert(read().points==2)
+itemRows[1].text="2/10 Badge";assert(read().points==0)
+itemRows[1].text="1/10 Unknown Badge";assert(read().points==0)
+itemRows[1].text="1/10 ";assert(read().points==0)
+itemRows[1].text=secret;assert(read().points==0)
+print("P0563 Forever leading progress, suffix whitespace, exact matching and restricted/mismatch refusal PASS")
 -- Large valid direct-drop arrays were wrongly rejected by P0560's 16-source
 -- cap. Local selection remains bounded; malformed or oversized lists refuse.
 objectiveRows={[3]={{789,nil,0}}};env.C_QuestLog.GetQuestObjectives=function()return {live("item",false)}end

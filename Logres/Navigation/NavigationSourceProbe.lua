@@ -787,7 +787,12 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
                     elseif type(row.text)~="string" or #row.text>256 then labelReason="text-shape"
                     else
                         local name,fulfilled,required=row.text:match("^(.+):%s*(%d+)%s*/%s*(%d+)$")
-                        if name and #name<=160 and #fulfilled<=12 and #required<=12
+                        -- QuestieLib documents Forever's leading counter layout
+                        -- ("0/1 Wolf slain"). Both complete layouts must agree
+                        -- with the independent structured live progress.
+                        if not name then fulfilled,required,name=row.text:match("^%s*(%d+)%s*/%s*(%d+)%s+(.+)$") end
+                        if name then name=name:match("^%s*(.-)%s*$") end
+                        if name and #name>0 and #name<=160 and #fulfilled<=12 and #required<=12
                             and tonumber(fulfilled)==row.numFulfilled and tonumber(required)==row.numRequired then label=name
                         else labelReason="text-format" end
                     end

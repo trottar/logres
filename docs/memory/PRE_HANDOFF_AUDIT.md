@@ -1,3 +1,9 @@
+## P0563 — Minimap combat continuity (2026-12-03)
+
+P0562 `67026d79` verified; Forever session321 #37923 OOC 2 territories/128 strokes/4 markers PASS scoped; #37930 combat all withdrawn FAIL (`inactive-or-combat`); q92909/q116 g3-text-format; blob CVar unavailable. P0563 ordinary projection combat continuity, immediate marker input disable, cancel pending density and bounded non-batch refresh, leading-count parser. Native fallback/style unchanged; client UNVERIFIED. docs/memory/evidence/P0563_MINIMAP_COMBAT_CONTINUITY.md.
+
+Audit: reconstructed complete tracked author-kit from P0558 plus P0559–P0562 payloads; verified remote P0562 HEAD, exact P0562 receipt and all 16 modified existing baseline blob hashes. Full remote tree hash not independently verified. Historical checks inspected; combat-visibility expectations intentionally superseded, input/setup, source-batch cancellation, invalidation, projection refusal and native fallback retained. Initial 412/413: P0549 contiguous field-reset literal mismatch, restored original sequence without weakening checker. New L-075/076 user reports recorded, no group/pet runtime edits. Actual-source Lua behavioral fixtures, full candidate checker suite, syntax, diff hygiene and ZIP readback; client UNVERIFIED.
+
 ## P0562 — Objective aliases and blob capability (2026-12-03)
 
 P0561 `b4101d3` verified, 0.0.418-dev session320 #37815/17/19/23/27/29/31: scoped hatch PASS (max 2 regions/30 supports/137 strokes, zero projection rejection), coverage PARTIAL; q92 source admission PASS but local spawns insufficient; q92909/q116 identity FAIL. P0562 exact English tuple-text alias, bounded identity refusal codes, incident-only read-only blob CVar capability. No native mutation or style change; 0.0.419-dev client UNVERIFIED. See docs/memory/evidence/P0562_OBJECTIVE_ALIAS_AND_BLOB_CAPABILITY.md.

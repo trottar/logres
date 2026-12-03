@@ -1465,7 +1465,7 @@ do
     function Overlay:Clear(reason)
         self.reason=reason or "withdrawn"
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
-        self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil
+        self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil;self.lastClickable=false
         self.turnInDirections=nil;self.offsetMarkers=0
         self:ClearTerritory()
         if not self.presented then return end
@@ -1488,8 +1488,15 @@ do
         end
     end
     function Overlay:Context()
-        if not self.running or Logres.MinimapLiveActive~=true or not unlocked()
-            or Logres:GetPreference("immersionEnabled")~=true then return nil,"inactive-or-combat" end
+        if not self.running or Logres.MinimapLiveActive~=true
+            or Logres:GetPreference("immersionEnabled")~=true then return nil,"inactive" end
+        -- P0563: ordinary combat state permits read-only projection and
+        -- addon-owned artwork; lease acquisition and focus input remain OOC-only.
+        local ok,combat=pcall(InCombatLockdown)
+        if not ok or not ordinary(combat) or (combat~=nil and type(combat)~="boolean") then
+            return nil,"combat-state-unverified"
+        end
+        self.combatMode=combat==true
         if not self.shellRoot or read(self.shellRoot.IsShown,self.shellRoot)~=true then return nil,"shell-hidden" end
         -- A zone map is not proof of multi-floor compatibility. Limit this
         -- first live trial to ordinary outdoor, non-instanced zone charts.
@@ -1501,6 +1508,7 @@ do
         if view.reason~="ordinary-world-basis-candidate" then return nil,view.reason end
         if view.mapType~=3 then return nil,"surface-map-type-unsupported" end
         if view.shape~="SQUARE" then return nil,"surface-shape-unsupported" end
+        view.combat=self.combatMode
         view.surfaceScope="outdoor-zone-trial"
         view.floorKey="outdoor-zone:"..view.mapID
         -- Dimensions are those of our own anchored frame in its local scale.
@@ -1692,6 +1700,12 @@ do
                         if not click then hideTooltip(b) end
                     end
                 end
+            elseif event=="PLAYER_REGEN_DISABLED" then
+                -- No invisible click targets, even before the next draw.
+                self.markerDirty=true;self.lastClickable=false
+                for _,b in ipairs(self.buttons) do b:EnableMouse(false);hideTooltip(b) end
+            elseif event=="PLAYER_REGEN_ENABLED" then
+                self.dirty=true;self.markerDirty=true
             elseif event=="MINIMAP_UPDATE_ZOOM" then self:Clear("zoom-transition")
             else self.dirty=true;self:Clear("context-transition") end
             end)
@@ -1774,6 +1788,14 @@ do
             and cache.mapWidth==view.mapWidth and cache.mapHeight==view.mapHeight
             and cache.revision==revision and cache.rows==rows and cache.state==state
             and view.radius+math.sqrt((view.x-cache.x)^2+(view.y-cache.y)^2)<=cache.radius
+        if reusable and view.combat and cache.pending then
+            -- Never continue a pending eligibility batch in combat. Its
+            -- ordinary accepted markers and objective geography remain valid
+            -- for the same footprint/revision; no partial density is promoted.
+            cache.pending=false;cache.batch=nil;cache.result.densityPending=false
+            cache.result.densityBatchReason="combat-continuation-deferred"
+            cache.densityReason="combat-continuation-deferred"
+        end
         if reusable and not cache.pending then return cache end
         -- A finite pending generation advances on the existing leased driver.
         -- Keep the original query footprint and ordinary memo; a context,
@@ -1785,6 +1807,9 @@ do
             self:Clear("source-refresh")
             batch,px,py,radius,x,y={},view.playerX,view.playerY,view.radius+MARGIN,view.x,view.y
         end
+        -- An invalidated or out-of-footprint chart may take one fresh,
+        -- bounded read-only source pass in combat, never a continuation.
+        if view.combat then batch=nil end
         self.dirty=false;self.generation=(self.generation or 0)+1
         local result={mapID=view.mapID,playerX=px,playerY=py,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=radius}
         local scratch={currentMapID=view.mapID,playerX=px,playerY=py,
@@ -1796,19 +1821,23 @@ do
             local ok,value=pcall(probe.ReadObjectiveTerritories,probe,view.mapID,accepted or {},{x=x,y=y,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=radius})
             territory=ok and value or {status="read-failed",regions={},points=0,checked=0,withheld=0}
         end
-        local qualified=result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
+        local qualified=result.densityPending~=true and result.densityStatus=="home-zone-index" and result.densityMapStatus=="ordinary-list"
             and result.densityLineStatus=="ordinary-list" and result.densityLimited==false and result.densityFailures==0
         local budgetSubset=result.densityBudgetSubset==true and result.densityStatus=="query-partial"
             and result.densityBatchReason=="bounded-limit" and result.densityPending==false
             and result.densityLimited==true and result.densityFailures==0
             and result.densityMapStatus=="ordinary-list" and result.densityLineStatus=="ordinary-list"
             and model and model.status=="chart-candidate"
+        if view.combat and result.densityPending==true then
+            result.densityPending=false;result.densityBatchReason="combat-continuation-deferred"
+        end
         cache={mapID=view.mapID,instanceID=view.instanceID,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
             revision=revision,rows=rows,state=state,x=x,y=y,playerX=px,playerY=py,radius=result.radius,generation=self.generation,
             pending=result.densityPending==true,batch=result.densityPending==true and batch or nil,
             model=(qualified or budgetSubset) and model or nil,accepted=accepted or {},result=result,territory=territory,
             densityReason=qualified and "qualified-home-zone" or budgetSubset and "qualified-budget-subset"
-                or (result.densityPending==true and "withheld-bounded-continuation" or "withheld-incomplete-source")}
+                or (result.densityBatchReason=="combat-continuation-deferred" and "combat-continuation-deferred"
+                    or result.densityPending==true and "withheld-bounded-continuation" or "withheld-incomplete-source")}
         if cache.model and not Regions:Validate(cache.model) then
             cache.model=nil;cache.densityReason="region-model-invalid"
         end
@@ -1878,7 +1907,7 @@ do
                     if self.focusHaloReady and selected and math.abs(x)<=view.width/2-12 and math.abs(y)<=view.height/2-12 then b.focusHalo:Show()
                     else b.focusHalo:Hide() end
                 end
-                b:EnableMouse(click);b:Show()
+                b:EnableMouse(click);if not click then hideTooltip(b) end;b:Show()
                 if #g.choices>1 then overlaps=overlaps+1 end
             else
                 if b.turnInLine then b.turnInLine:Hide() end
@@ -1895,6 +1924,7 @@ do
         local ok=pcall(function()
             local view,why=self:Context()
             if not view then self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return end
+            if self.view and self.view.combat and not view.combat then self.dirty=true end
             self.view=view
             local cache=self:RefreshCache(view)
             self:Draw(view,cache)
@@ -1914,7 +1944,7 @@ do
             self.questieState=self:QuestieState()
             for _,event in ipairs({"ADDON_LOADED","QUEST_LOG_UPDATE","QUEST_ACCEPTED","QUEST_REMOVED","QUEST_TURNED_IN","QUESTLINE_UPDATE",
                 "AREA_POIS_UPDATED","SUPER_TRACKING_CHANGED","MINIMAP_UPDATE_ZOOM","PLAYER_MAP_CHANGED","ZONE_CHANGED_NEW_AREA",
-                "ZONE_CHANGED","ZONE_CHANGED_INDOORS","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","MODIFIER_STATE_CHANGED"}) do
+                "ZONE_CHANGED","ZONE_CHANGED_INDOORS","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","MODIFIER_STATE_CHANGED","ADDON_RESTRICTION_STATE_CHANGED"}) do
                 local registered,result=pcall(self.driver.RegisterEvent,self.driver,event)
                 assert(registered and ordinary(result) and result~=false)
             end
@@ -1931,6 +1961,7 @@ do
         local v,c=self.view or {},self.cache or {}
         local d=c.result or {}
         return {running=self.running==true,reason=self.reason or "inactive",mapID=v.mapID,instanceID=v.instanceID,
+            combatPresentation=v.combat==true and self.presented==true,markerInputEnabled=self.presented==true and self.lastClickable==true,
             surfaceScope=v.surfaceScope,zoom=v.zoom,radius=v.radius,
             densityReason=self.fieldReady==false and "field-capability-unavailable" or c.densityReason or d.densityStatus,
             densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
