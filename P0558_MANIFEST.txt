@@ -1,0 +1,13 @@
+P0558 record OpenMap minimap suppression audit
+Verified baseline: 9b7c31ccff0636c7cc7823563ed21bc2ac6f25ea
+Candidate runtime version: 0.0.415-dev
+PREWRITE: 408/408 STATIC PASS
+POSTWRITE: 408/408 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: NO RUNTIME FILES CHANGED
+Commit/push performed: NO
+
+Changed paths:
+docs/memory/CURRENT.md
+docs/memory/evidence/P0558_OPENMAP_MINIMAP_SOURCE_AUDIT.md
+P0558_MANIFEST.txt
