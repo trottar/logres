@@ -8,7 +8,7 @@ p=read('Logres/Navigation/QuestieDBNearby.lua')
 s=read('Logres/Navigation/NavigationSourceProbe.lua')
 v=read('Logres/Navigation/MinimapPreview.lua')
 d=read('Logres/Dev/Panel.lua')
-for t in ('function Nearby:ReadObjectiveTerritory','current~=map or leaf~=map','forever-flavor-unverified','item.npcDrops','item.objectDrops','item-indirect-source','count>1024','phaseSecret~=false','historical-spawn-support'):
+for t in ('function Nearby:ReadObjectiveTerritory','current~=map or leaf~=map','forever-flavor-unverified','item.npcDrops','item.objectDrops','item-indirect-source','count>spawnCap','phaseSecret~=false','historical-spawn-support'):
     assert t in p,t
 for t in ('function Probe:ReadObjectiveTerritories','read(log.IsOnQuest,id),read(log.ReadyForTurnIn,id)','on~=true','ready~=false','row.finished==false','result.checked>=32','GetQuestIDForLogIndex','result.decisions=decisions','result.points+#points<=128'):
     assert t in s,t

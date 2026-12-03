@@ -1,3 +1,7 @@
+## P0561 — Objective identity and item sources (2026-12-03)
+
+P0560 `6a73ee61` verified, Forever 71139 session319 #37733/35/37: hatch scoped PASS (28 checked, 27 withheld, 1 region q9, 26 projected/0 rejected, 15 visible supports, 75 strokes); coverage PARTIAL. q92909/q116 mixed progress, q92 item-source-limit-or-shape; 19 off/local-insufficient, 3 turn-in, q8372 no direct sources, q97919 progress unverified. P0561 validates exact live labels against unique provider names, excludes completed identities, expands bounded direct-drop sources; no native suppression, density or style change. Client UNVERIFIED. See docs/memory/evidence/P0561_OBJECTIVE_IDENTITY_AND_ITEM_SOURCES.md.
+
 ## P0560 — Local objective coverage (2026-12-03)
 
 P0559 `2b4a4e2f` verified, Forever 71139 session318 #37649/51/53/55: visual FAIL, 7 checked/6 withheld/1 region/20 supports/0 strokes, zoom0–3; native fallback remains. P0560 0.0.417-dev supplements accepted-map IDs from ordinary quest log, matches live/DB kinds and counts, admits unambiguous unfinished multi-objective kinds, selects bounded local historical supports instead of rejecting >32 spawn rows. No guessed identities, new native suppression, density or artwork changes. Per-quest decisions and projection counts exported; client UNVERIFIED. P0557/58 selective suppression BLOCKED, P0554 natural test pending, L-030/072/074 PARTIAL. See docs/memory/evidence/P0560_MINIMAP_OBJECTIVE_LOCAL_COVERAGE.md.

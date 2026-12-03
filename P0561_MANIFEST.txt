@@ -1,0 +1,29 @@
+P0561 Exact objective identity and bounded direct item sources
+Verified baseline: 6a73ee61fb2e8410767df046240f3d8c44092a32
+Candidate runtime version: 0.0.418-dev
+PREWRITE: 411/411 STATIC PASS
+POSTWRITE: 411/411 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0561_OBJECTIVE_IDENTITY_AND_ITEM_SOURCES.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0559_objective_territory_contract.py
+tools/check_p0560_objective_local_coverage_contract.py
+tools/check_p0561_objective_identity_contract.py
+tools/test_p0559_objective_territory.lua
+P0561_MANIFEST.txt

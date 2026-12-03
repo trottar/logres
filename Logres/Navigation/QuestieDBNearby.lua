@@ -1094,11 +1094,14 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
     if not ok or type(objectives)~="table" then return nil,"objective-data-unavailable" end
     local npc,object=ordinary(lib.Npc,"table"),ordinary(lib.Object,"table")
     local sources,sourceKeys={},{}
+    -- Direct drop lists are ID arrays, not individual objectives. A single
+    -- item may legitimately have many distinct producers.
+    local SOURCE_CAP=64
     local function addSource(entity,id,isObject)
         if not entity or not validQuestID(id) then return false end
         local key=(isObject and "o:" or "n:")..id
         if sourceKeys[key] then return true end
-        if #sources>=16 then return false end
+        if #sources>=SOURCE_CAP then return false end
         sourceKeys[key]=true;sources[#sources+1]={entity=entity,id=id,object=isObject}
         return true
     end
@@ -1110,16 +1113,23 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
         if not absentOrEmpty(nested,nestedOK) or not absentOrEmpty(vendors,vendorsOK) then return false,"item-indirect-source" end
         local function add(fn,entity,isObject)
             local ids,valid=known(fn,id)
-            if not valid or (ids~=nil and type(ids)~="table") then return false end
+            if not valid or (ids~=nil and type(ids)~="table") then return false,"item-source-shape" end
             if ids==nil then return true end
+            if #ids>SOURCE_CAP then return false,"item-source-limit" end
             local count=0
             for key,value in pairs(ids) do
                 count=count+1
-                if count>16 or not validQuestID(key) or key>16 or not addSource(entity,value,isObject) then return false end
+                if count>SOURCE_CAP then return false,"item-source-limit" end
+                if not validQuestID(key) or key>SOURCE_CAP or not validQuestID(value) or not entity then return false,"item-source-shape" end
+                if not addSource(entity,value,isObject) then return false,"item-source-limit" end
             end
-            return count==#ids
+            if count~=#ids then return false,"item-source-shape" end
+            return true
         end
-        if not add(item.npcDrops,npc,false) or not add(item.objectDrops,object,true) then return false,"item-source-limit-or-shape" end
+        local added,why=add(item.npcDrops,npc,false)
+        if not added then return false,why end
+        added,why=add(item.objectDrops,object,true)
+        if not added then return false,why end
         return true
     end
     for key,value in pairs(objectives) do
@@ -1129,10 +1139,42 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
             if not absentOrEmpty(value,classified and secret==false) then return nil,"special-objective" end
         end
     end
-    -- Match live counts by kind, never assume DB ordering or use tuple slot 3
-    -- (icon metadata) as progress. If one of several same-kind objectives is
-    -- finished, identity is ambiguous and that kind is withheld, not guessed.
-    local ambiguous=false
+    -- A mixed-progress kind requires a full one-to-one correspondence.
+    -- Match the ordinary progress-validated live label to the exact current
+    -- provider name. The English monster suffix is a narrow known format.
+    -- Never guess by index, substring, pluralization, icon, or required count.
+    local function identifyOpen(group,list,state)
+        local item=ordinary(lib.Item,"table")
+        local entity
+        if group==1 then entity=npc elseif group==2 then entity=object else entity=item end
+        if not entity or type(state.rows)~="table" or #state.rows~=#list then return nil end
+        local locale=read(_G.GetLocale)
+        local english=locale=="enUS" or locale=="enGB"
+        local names,used,selected={},{},{}
+        for i,tuple in ipairs(list) do
+            local name,nameOK=known(entity.name,tuple[1])
+            if not nameOK or type(name)~="string" or #name==0 or #name>160 then return nil end
+            names[i]=name
+        end
+        for _,row in ipairs(state.rows) do
+            if type(row.label)~="string" or type(row.finished)~="boolean" then return nil end
+            local found
+            for i,name in ipairs(names) do
+                if row.label==name or (group==1 and english and row.label==name.." slain") then
+                    if found then return nil end
+                    found=i
+                end
+            end
+            if not found or used[found] then return nil end
+            used[found]=true
+            if row.finished==false then selected[#selected+1]=list[found] end
+        end
+        if #selected~=state.open then return nil end
+        return selected
+    end
+    -- Match counts by kind; icon metadata is never progress. A failed
+    -- identity proof still withholds that kind while preserving other kinds.
+    local ambiguous,identified=false,false
     for group=1,3 do
         local state=groups[group]
         local raw=objectives[group]
@@ -1146,9 +1188,13 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
         end
         if n~=#list or n~=(state and state.total or 0) then return nil,"objective-type-count-mismatch" end
         if state and state.open>0 then
-            if state.open~=state.total then ambiguous=true
-            else
-                for _,tuple in ipairs(list) do
+            local selected=list
+            if state.open~=state.total then
+                selected=identifyOpen(group,list,state)
+                if selected then identified=true else ambiguous=true end
+            end
+            if selected then
+                for _,tuple in ipairs(selected) do
                     local id=validQuestID(tuple[1])
                     if group==1 then
                         if not addSource(npc,id,false) then return nil,"entity-source-limit" end
@@ -1169,6 +1215,7 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
     -- footprint to reach the edge. Select only actual historical coordinates.
     local maxDistance=(reach*math.sqrt(2)+24)^2
     local points,seen,count={}, {},0
+    local spawnCap=#sources>16 and 4096 or 1024
     for _,source in ipairs(sources) do
         local entity,sourceID=source.entity,source.id
         if not entity then return nil,"entity-contract-unavailable" end
@@ -1186,7 +1233,8 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
             local localCount=0
             for key,row in pairs(raw) do
                 count=count+1;localCount=localCount+1
-                if count>1024 or not validQuestID(key) or key>1024 or not ordinary(row,"table") then return nil,"spawn-limit-or-shape" end
+                if count>spawnCap then return nil,"spawn-limit" end
+                if not validQuestID(key) or key>spawnCap or not ordinary(row,"table") then return nil,"spawn-shape-unknown" end
                 local x,y=number(row[1]),number(row[2])
                 local phaseOK,phaseSecret=pcall(issecretvalue,row[3])
                 if not x or not y or x<0 or x>100 or y<0 or y>100 or (x==0 and y==0)
@@ -1210,7 +1258,8 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
     for i=#points,pointLimit+1,-1 do points[i]=nil end
     if #points<2 then return nil,"point-budget" end
     for _,point in ipairs(points) do point.distance=nil end
-    return points,limited and "historical-local-subset" or ambiguous and "historical-partial-kind" or "historical-spawn-support"
+    return points,limited and "historical-local-subset" or ambiguous and "historical-partial-kind"
+        or identified and "historical-identified-progress" or "historical-spawn-support"
 end
 
 function Nearby:GetQuestGeographySnapshot(map)

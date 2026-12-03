@@ -70,3 +70,40 @@ for _,p in ipairs(result.regions[1].points)do assert(p.x<.52 and p.distance==nil
 localSpawns={{70,70},{71,71}};result=read();assert(result.points==0 and result.lastWithheld=='insufficient-local-spawns')
 localSpawns={{49,50},{51,50}};logIDs[3]=secret;result=read();assert(result.points==2 and result.logStatus=='partial-log')
 print('P0560 log-only membership, multiple kinds, partial progress identity, dense local subset, offscreen and diagnostic decisions PASS')
+
+-- P0561: exact progress-validated identity is order-independent. Never use
+-- a completed objective's locations; refuse ambiguous or restricted text.
+local function named(kind,done,label)
+ local row=live(kind,done); row.text=label..(done and ": 10/10" or ": 1/10"); return row
+end
+env.GetLocale=function()return "enUS" end
+npc.name=function(id)return id==123 and "Watchman" or "Watcher" end
+npc.spawns=function(id) return {[40]=id==123 and {{48,50},{48.1,50}} or {{52,50},{52.1,50}}} end
+objectiveRows={[1]={{123,nil,17},{124,nil,17}}}
+env.C_QuestLog.GetQuestObjectives=function()return {named("monster",false,"Watcher slain"),named("monster",true,"Watchman slain")}end
+result=read();assert(result.points==2 and result.decisions[1]:find("historical%-identified%-progress"));for _,p in ipairs(result.regions[1].points)do assert(p.x>.51)end
+-- Same-kind names must identify exactly one tuple, all rows must match.
+for _,rows in ipairs({{named("monster",false,"Watch"),named("monster",true,"Watchman slain")},{named("monster",false,"Watcher slain"),named("monster",true,"Watcher slain")},{named("monster",false,"Watcher slain"),named("monster",true,"Unknown")}})do
+ env.C_QuestLog.GetQuestObjectives=function()return rows end;assert(read().lastWithheld=="mixed-progress-identity-unverified")
+end
+local rows={named("monster",false,"Watcher slain"),named("monster",true,"Watchman slain")}
+env.C_QuestLog.GetQuestObjectives=function()return rows end
+rows[1].text="Watcher slain: 9/10";assert(read().points==0);rows[1].text=secret;assert(read().points==0);rows[1]=named("monster",false,"Watcher slain")
+npc.name=function()return "Watcher" end;assert(read().points==0)
+npc.name=function(id)return id==123 and "Watchman" or "Watcher" end
+env.GetLocale=function()return "frFR" end;assert(read().points==0);env.GetLocale=function()return "enUS" end
+-- Plain exact item names, independent of database and live order.
+objectiveRows={[3]={{789,nil,0},{790,nil,0}}}
+item.name=function(id)return id==789 and "Token" or "Badge" end
+item.npcDrops=function(id)return {id==789 and 123 or 124}end;item.objectDrops=function()return nil end
+env.C_QuestLog.GetQuestObjectives=function()return {named("item",false,"Badge"),named("item",true,"Token")}end
+result=read();assert(result.points==2 and result.decisions[1]:find("historical%-identified%-progress"));for _,p in ipairs(result.regions[1].points)do assert(p.x>.51)end
+-- Large valid direct-drop arrays were wrongly rejected by P0560's 16-source
+-- cap. Local selection remains bounded; malformed or oversized lists refuse.
+objectiveRows={[3]={{789,nil,0}}};env.C_QuestLog.GetQuestObjectives=function()return {live("item",false)}end
+local ids={};for i=1,40 do ids[i]=i end;item.npcDrops=function()return ids end
+npc.spawns=function(id)return {[40]={{49+id/100,50},{51+id/100,50}}}end
+result=read();assert(result.points==64 and result.decisions[1]:find("historical%-local%-subset"))
+ids[41]=secret;assert(read().lastWithheld=="item-source-shape");ids[41]=nil;ids[42]=42;assert(read().lastWithheld=="item-source-shape");ids[42]=nil
+for i=41,65 do ids[i]=i end;assert(read().lastWithheld=="item-source-limit")
+print('P0561 unique identity, completed-source exclusion, ambiguity, secret text, locale and broad direct-drop list PASS')

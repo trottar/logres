@@ -779,7 +779,16 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
                     if not projectionOrdinary(row.finished) or type(row.finished)~="boolean"
                         or not projectionID(row.numRequired,1) or not projectionID(row.numFulfilled,0)
                         or (row.finished==false and row.numFulfilled>=row.numRequired) then reason="live-progress-unverified";break end
-                    local state=groups[group] or {total=0,open=0};groups[group]=state;state.total=state.total+1
+                    local state=groups[group] or {total=0,open=0,rows={}};groups[group]=state;state.total=state.total+1
+                    -- Optional identity evidence only. Unreadable text does not
+                    -- invalidate an otherwise ordinary wholly-open kind.
+                    local label
+                    if projectionOrdinary(row.text) and type(row.text)=="string" and #row.text<=256 then
+                        local name,fulfilled,required=row.text:match("^(.+):%s*(%d+)%s*/%s*(%d+)$")
+                        if name and #name<=160 and #fulfilled<=12 and #required<=12
+                            and tonumber(fulfilled)==row.numFulfilled and tonumber(required)==row.numRequired then label=name end
+                    end
+                    state.rows[#state.rows+1]={label=label,finished=row.finished}
                     if row.finished==false then state.open=state.open+1;open=open+1 end
                 end
                 if not reason then
