@@ -2031,6 +2031,23 @@ function NativeAccess:GetLiveProjectionIntent()
         zoom=shell.liveRenderedZoom}
 end
 
+-- P0562: explicit incident-only, read-only capability check. A getter
+-- result cannot prove the CVar has a visual effect or a writable setter.
+function NativeAccess:ProbeQuestBlobCapability()
+    local cvar=C_CVar
+    if not cvar or type(cvar.GetCVarInfo)~="function" then return {status="api-unavailable"} end
+    local ok,value,defaultValue,serverAccount,serverCharacter,locked,secure,readOnly=pcall(cvar.GetCVarInfo,"minimapShowQuestBlobs")
+    if not ok then return {status="query-failed"} end
+    if not mapOrdinary(value) then return {status="restricted"} end
+    if value==nil then return {status="cvar-unavailable"} end
+    if type(value)~="string" or (value~="0" and value~="1") then return {status="value-unverified"} end
+    if not mapOrdinary(locked) or type(locked)~="boolean" or not mapOrdinary(secure) or type(secure)~="boolean"
+        or not mapOrdinary(readOnly) or type(readOnly)~="boolean" then return {status="flags-unverified"} end
+    return {status=(locked or secure or readOnly) and "not-writable" or "ordinary-candidate",
+        enabled=value=="1",locked=locked,secure=secure,readOnly=readOnly,
+        setterPresent=type(cvar.SetCVar)=="function"}
+end
+
 function NativeAccess:GetDebugStatus()
     local pendingRefolds = 0
     for _, key in ipairs(DOMAIN_ORDER) do

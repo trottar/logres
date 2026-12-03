@@ -1147,34 +1147,43 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
         local item=ordinary(lib.Item,"table")
         local entity
         if group==1 then entity=npc elseif group==2 then entity=object else entity=item end
-        if not entity or type(state.rows)~="table" or #state.rows~=#list then return nil end
+        if not entity or type(state.rows)~="table" or #state.rows~=#list then return nil,"rows" end
         local locale=read(_G.GetLocale)
         local english=locale=="enUS" or locale=="enGB"
-        local names,used,selected={},{},{}
+        local names,aliases,used,selected={},{},{},{}
         for i,tuple in ipairs(list) do
             local name,nameOK=known(entity.name,tuple[1])
-            if not nameOK or type(name)~="string" or #name==0 or #name>160 then return nil end
+            if not nameOK or type(name)~="string" or #name==0 or #name>160 then return nil,"name" end
             names[i]=name
+            -- Tuple slot 2 is optional objective text, not an entity name.
+            -- Source English text is an additional exact alias only on an
+            -- English client; no inferred translation or partial matching.
+            local classified,secret=pcall(issecretvalue,tuple[2])
+            if not classified or secret~=false then return nil,"alias-secret" end
+            local alias=tuple[2]
+            if alias~=nil and (type(alias)~="string" or #alias>160) then return nil,"alias-shape" end
+            if english and alias and #alias>0 then aliases[i]=alias end
         end
         for _,row in ipairs(state.rows) do
-            if type(row.label)~="string" or type(row.finished)~="boolean" then return nil end
+            if type(row.label)~="string" or type(row.finished)~="boolean" then return nil,row.labelReason or "label" end
             local found
             for i,name in ipairs(names) do
-                if row.label==name or (group==1 and english and row.label==name.." slain") then
-                    if found then return nil end
+                if row.label==name or (group==1 and english and row.label==name.." slain") or row.label==aliases[i] then
+                    if found then return nil,"ambiguous" end
                     found=i
                 end
             end
-            if not found or used[found] then return nil end
+            if not found then return nil,"no-match" end
+            if used[found] then return nil,"duplicate" end
             used[found]=true
             if row.finished==false then selected[#selected+1]=list[found] end
         end
-        if #selected~=state.open then return nil end
+        if #selected~=state.open then return nil,"count" end
         return selected
     end
     -- Match counts by kind; icon metadata is never progress. A failed
     -- identity proof still withholds that kind while preserving other kinds.
-    local ambiguous,identified=false,false
+    local ambiguous,identified,identityDetail=false,false,nil
     for group=1,3 do
         local state=groups[group]
         local raw=objectives[group]
@@ -1190,8 +1199,12 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
         if state and state.open>0 then
             local selected=list
             if state.open~=state.total then
-                selected=identifyOpen(group,list,state)
-                if selected then identified=true else ambiguous=true end
+                local why
+                selected,why=identifyOpen(group,list,state)
+                if selected then identified=true else
+                    ambiguous=true
+                    identityDetail=identityDetail or ("g"..group.."-"..(why or "unknown"))
+                end
             end
             if selected then
                 for _,tuple in ipairs(selected) do
@@ -1208,7 +1221,7 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
             end
         end
     end
-    if #sources==0 then return nil,ambiguous and "mixed-progress-identity-unverified" or "no-direct-sources" end
+    if #sources==0 then return nil,ambiguous and "mixed-progress-identity-unverified" or "no-direct-sources",identityDetail end
     local cx,cy,w,h,reach=number(footprint and footprint.x),number(footprint and footprint.y),number(footprint and footprint.mapWidth),number(footprint and footprint.mapHeight),number(footprint and footprint.radius)
     if not cx or not cy or not w or not h or not reach or w<=0 or h<=0 or reach<=0 then return nil,"local-footprint-unverified" end
     -- Circumscribe the leased square, allowing rotated views and the 24-yard
@@ -1249,7 +1262,7 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
             if localCount~=#raw then return nil,"spawn-shape-unknown" end
         end
     end
-    if #points<2 then return nil,"insufficient-local-spawns" end
+    if #points<2 then return nil,"insufficient-local-spawns",identityDetail end
     table.sort(points,function(a,b)
         if a.distance~=b.distance then return a.distance<b.distance end
         return a.x<b.x or (a.x==b.x and a.y<b.y)
@@ -1259,7 +1272,7 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
     if #points<2 then return nil,"point-budget" end
     for _,point in ipairs(points) do point.distance=nil end
     return points,limited and "historical-local-subset" or ambiguous and "historical-partial-kind"
-        or identified and "historical-identified-progress" or "historical-spawn-support"
+        or identified and "historical-identified-progress" or "historical-spawn-support",identityDetail
 end
 
 function Nearby:GetQuestGeographySnapshot(map)

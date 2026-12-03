@@ -760,7 +760,7 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
     for _,id in ipairs(ids) do
         if result.checked>=32 then result.status="bounded-partial";break end
         result.checked=result.checked+1
-        local points,reason
+        local points,reason,identityDetail
         local on,ready=read(log.IsOnQuest,id),read(log.ReadyForTurnIn,id)
         if on~=true then reason="acceptance-unverified"
         elseif ready~=false then reason=ready==true and "ready-for-turn-in" or "turn-in-unverified"
@@ -782,21 +782,24 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
                     local state=groups[group] or {total=0,open=0,rows={}};groups[group]=state;state.total=state.total+1
                     -- Optional identity evidence only. Unreadable text does not
                     -- invalidate an otherwise ordinary wholly-open kind.
-                    local label
-                    if projectionOrdinary(row.text) and type(row.text)=="string" and #row.text<=256 then
+                    local label,labelReason
+                    if not projectionOrdinary(row.text) then labelReason="text-secret"
+                    elseif type(row.text)~="string" or #row.text>256 then labelReason="text-shape"
+                    else
                         local name,fulfilled,required=row.text:match("^(.+):%s*(%d+)%s*/%s*(%d+)$")
                         if name and #name<=160 and #fulfilled<=12 and #required<=12
-                            and tonumber(fulfilled)==row.numFulfilled and tonumber(required)==row.numRequired then label=name end
+                            and tonumber(fulfilled)==row.numFulfilled and tonumber(required)==row.numRequired then label=name
+                        else labelReason="text-format" end
                     end
-                    state.rows[#state.rows+1]={label=label,finished=row.finished}
+                    state.rows[#state.rows+1]={label=label,finished=row.finished,labelReason=labelReason}
                     if row.finished==false then state.open=state.open+1;open=open+1 end
                 end
                 if not reason then
                     if n~=#list then reason="live-objective-shape"
                     elseif open==0 then reason="no-unfinished-objectives"
                     else
-                        local ok,p,r=pcall(provider.ReadObjectiveTerritory,provider,map,id,groups,footprint,math.min(64,128-result.points))
-                        if ok then points,reason=p,r else reason="provider-read-failed" end
+                        local ok,p,r,detail=pcall(provider.ReadObjectiveTerritory,provider,map,id,groups,footprint,math.min(64,128-result.points))
+                        if ok then points,reason,identityDetail=p,r,detail else reason="provider-read-failed" end
                     end
                 end
             end
@@ -808,7 +811,10 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
             result.withheld=result.withheld+1
             result.lastWithheld=reason or "generation-budget"
         end
-        decisions[#decisions+1]=id..":"..(reason or "generation-budget")..(points and ":"..#points or "")
+        local decision=id..":"..(reason or "generation-budget")..(points and ":"..#points or "")
+        -- Fixed reason codes only, never objective text or private values.
+        if type(identityDetail)=="string" and #decision+#identityDetail+1<=72 then decision=decision..":"..identityDetail end
+        decisions[#decisions+1]=decision
     end
     result.decisions=decisions
     return result

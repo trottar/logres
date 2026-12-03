@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0562 — Objective aliases and blob capability (2026-12-03)
+
+P0561 `b4101d3` verified, 0.0.418-dev session320 #37815/17/19/23/27/29/31: scoped hatch PASS (max 2 regions/30 supports/137 strokes, zero projection rejection), coverage PARTIAL; q92 source admission PASS but local spawns insufficient; q92909/q116 identity FAIL. P0562 exact English tuple-text alias, bounded identity refusal codes, incident-only read-only blob CVar capability. No native mutation or style change; 0.0.419-dev client UNVERIFIED. See docs/memory/evidence/P0562_OBJECTIVE_ALIAS_AND_BLOB_CAPABILITY.md.
+
 ## P0561 — Objective identity and item sources (2026-12-03)
 
 P0560 `6a73ee61` verified, Forever 71139 session319 #37733/35/37: hatch scoped PASS (28 checked, 27 withheld, 1 region q9, 26 projected/0 rejected, 15 visible supports, 75 strokes); coverage PARTIAL. q92909/q116 mixed progress, q92 item-source-limit-or-shape; 19 off/local-insufficient, 3 turn-in, q8372 no direct sources, q97919 progress unverified. P0561 validates exact live labels against unique provider names, excludes completed identities, expands bounded direct-drop sources; no native suppression, density or style change. Client UNVERIFIED. See docs/memory/evidence/P0561_OBJECTIVE_IDENTITY_AND_ITEM_SOURCES.md.

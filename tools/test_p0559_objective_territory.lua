@@ -107,3 +107,19 @@ result=read();assert(result.points==64 and result.decisions[1]:find("historical%
 ids[41]=secret;assert(read().lastWithheld=="item-source-shape");ids[41]=nil;ids[42]=42;assert(read().lastWithheld=="item-source-shape");ids[42]=nil
 for i=41,65 do ids[i]=i end;assert(read().lastWithheld=="item-source-limit")
 print('P0561 unique identity, completed-source exclusion, ambiguity, secret text, locale and broad direct-drop list PASS')
+
+-- P0562: exact optional objective text (not entity names), collision and
+-- reason diagnostics; no unrestricted text exported or source-order guess.
+objectiveRows={[1]={{123,"Deactivate Alpha",17},{124,"Deactivate Beta",17}}}
+npc.spawns=function(id)return {[40]=id==123 and {{48,50},{48.1,50}} or {{52,50},{52.1,50}}}end
+local aliasRows={named("monster",false,"Deactivate Beta"),named("monster",true,"Deactivate Alpha")}
+env.C_QuestLog.GetQuestObjectives=function()return aliasRows end
+result=read();assert(result.points==2 and result.decisions[1]:find("historical%-identified%-progress"));for _,p in ipairs(result.regions[1].points)do assert(p.x>.51)end
+objectiveRows[1][1][2]="Deactivate Beta";result=read();assert(result.points==0 and result.decisions[1]:find("g1%-ambiguous"))
+objectiveRows[1][1][2]=secret;result=read();assert(result.points==0 and result.decisions[1]:find("g1%-alias%-secret"))
+objectiveRows[1][1][2]="Deactivate Alpha";env.GetLocale=function()return "frFR" end;result=read();assert(result.points==0 and result.decisions[1]:find("g1%-no%-match"));env.GetLocale=function()return "enUS" end
+aliasRows[1].text=secret;result=read();assert(result.points==0 and result.decisions[1]:find("g1%-text%-secret"))
+aliasRows[1].text="Deactivate Beta: 9/10";result=read();assert(result.points==0 and result.decisions[1]:find("g1%-text%-format"))
+aliasRows[1]=named("monster",false,"Unknown");result=read();assert(result.points==0 and result.decisions[1]:find("g1%-no%-match"));assert(not result.decisions[1]:find("Unknown"))
+for _,d in ipairs(result.decisions)do assert(#d<=72)end
+print("P0562 exact tuple text, alias collision, restricted/format refusal and bounded decision PASS")

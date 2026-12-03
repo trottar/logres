@@ -1,0 +1,31 @@
+P0562 Exact objective aliases and read-only native quest-blob capability
+Verified baseline: b4101d3f7d2b7cb5aac3dfbe9e6778acf1302c76
+Candidate runtime version: 0.0.419-dev
+PREWRITE: 412/412 STATIC PASS
+POSTWRITE: 412/412 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0562_OBJECTIVE_ALIAS_AND_BLOB_CAPABILITY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0561_objective_identity_contract.py
+tools/check_p0562_objective_alias_and_blob_capability_contract.py
+tools/test_p0559_objective_territory.lua
+tools/test_p0562_native_blob_capability.lua
+P0562_MANIFEST.txt

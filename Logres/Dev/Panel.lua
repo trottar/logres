@@ -374,6 +374,9 @@ function Logres:CaptureBugIncident()
         "liveMinimapClusterWidth", "liveMinimapClusterHeight", "liveMinimapTerrainWidth", "liveMinimapTerrainHeight",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
         "refoldFailures", "lastRefoldEvent"})
+    incident.snapshot.nativeQuestBlobCapability=pickTraceStatus(ownedTraceStatus(function()
+        return self:GetModule("NativeAccess"):ProbeQuestBlobCapability()
+    end), {"status","enabled","locked","secure","readOnly","setterPresent"})
     incident.snapshot.liveMinimapProgression=pickTraceStatus(ownedTraceStatus(function()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and shell:GetLiveProgressionStatus()
