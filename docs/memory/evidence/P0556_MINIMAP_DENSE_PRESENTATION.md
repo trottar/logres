@@ -9,3 +9,7 @@ Only the owned display uses 28yd sigma (84yd support), fixed concave quantizatio
 Client gate: naturally open chart in dense city and sparse quest area, capture Report Bug after settling. Expect densityBudgetSubset=true with densitySource=query-partial, densityBatchReason=bounded-limit and densityReason=qualified-budget-subset on proven terminal cap; complete normal path remains qualified-home-zone. Confirm localized translucent field, no interference with native pins/focus/zoom/close; absence of field is not proof of no available quest. Capture terrain recurrence independently; no travel requirement or speculative native reset. Export via tools/export_panel_diagnostics.py. L-030/L-072/L-074 PARTIAL; P0554 natural ready marker trial pending.
 
 Author audit: first candidate fast preflight refused CURRENT at 9879 bytes (<9800 required); incomplete suite canceled, active summary compacted without removing evidence. Targeted actual-source fixtures and 155 Lua5.3 syntax loads passed. First completed audit REFUSED 364/408: 44 historical checks require literal P0318/P0319 rather than range compression. Restored explicit IDs (CURRENT 9768 bytes); no checker weakened. Full exact-candidate audit and ZIP integrity/refusal/rollback gate release; no WoW PASS.
+
+## Superseding runtime intake
+
+P0557 records session307 #36776–#36784: bounded rendering scoped PASS; density contrast FAIL/DEFERRED, native terrain recurrence, P0554 UNVERIFIED. See docs/memory/evidence/P0557_MINIQUESTFILTER_SOURCE_AUDIT.md.

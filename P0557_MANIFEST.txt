@@ -1,0 +1,22 @@
+P0557 Native quest-giver suppression investigation
+Verified baseline: 4eaa5352720a885e39504316448ec4d7c9bb948f
+Candidate runtime version: 0.0.415-dev
+PREWRITE: 408/408 STATIC PASS
+POSTWRITE: 408/408 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: NO RUNTIME FILES CHANGED
+Commit/push performed: NO
+
+Changed paths:
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0556_MINIMAP_DENSE_PRESENTATION.md
+docs/memory/evidence/P0557_MINIQUESTFILTER_SOURCE_AUDIT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+P0557_MANIFEST.txt

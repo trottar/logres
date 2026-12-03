@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# P0556 trial;P0555 city FAIL;P0554 UNVERIFIED;P0553 FAIL;P0552 owner PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
+# P0557 BLOCKED;P0556 PASS/contrast DEFERRED;P0555 city FAIL;P0554 UNVERIFIED;P0553 FAIL;P0552 owner PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -85,7 +85,7 @@ P0359 `6ec4b5a` 230/230 STATIC, WoW UNVERIFIED. Read-only D-026 TargetFrame chec
 P0359 moved read-only PlayerFrame diagnostics; native unchanged. P0358 R1 229 STATIC, WoW UNVERIFIED; P0321 gate, L-019/L-022/L-027/L-028/L-031 unresolved; see evidence.
 # P0358 — D.3 Quiet Mode diagnostic; CURRENT.md authoritative
 
-P0358 moved only Quiet Mode diagnostics while retaining chat restoration and outbound chat. P0358 R0 REFUSED; R1 STATIC, WoW UNVERIFIED. Original negative evidence in P0358 records; P0321 and L-019 remain blocked.
+P0358 moved only Quiet Mode diagnostics while retaining chat restoration and outbound chat. P0358 R0 REFUSED; R1 STATIC, WoW UNVERIFIED. Negative evidence: P0358; P0321 and L-019 remain blocked.
 # P0357 — F.6 read-only objective-progress diagnostic; CURRENT.md authoritative
 
 P0357 moved only objective-progress diagnostics to the quest module; P0356 227 STATIC, WoW UNVERIFIED. No quest/native/camera mutation; P0321/L-019/L-022/L-027/L-028 still unresolved. See evidence.

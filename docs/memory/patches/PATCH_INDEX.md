@@ -1,3 +1,7 @@
+## P0557 — Native quest-giver suppression investigation (2026-12-02)
+
+P0556 `4eaa5352` verified, Forever 71139 session307 #36776/78/80/82/84: all five density fields rendered, three terminal budget subsets; scoped PASS, contrast FAIL #36784 DEFERRED by user. Native terrain dropout recurs (L-072); no accepted markers, P0554 UNVERIFIED. P0557 read-only MiniQuestFilter v1.0.1 source audit negative: no verified selective available-giver control. #35933 stock isolation was turn-in question mark only. No import, broad mutation or retry; reopen only with exact-build dedicated API or confirmed available-only owner. Preserve native fallback, current density, all controls. L-030/072/074 PARTIAL. Docs-only; runtime 0.0.415-dev unchanged. See docs/memory/evidence/P0557_MINIQUESTFILTER_SOURCE_AUDIT.md.
+
 ## P0556 — Dense-city minimap presentation (2026-12-02)
 
 P0555 `177f562f` verified; Forever session306 #36690/92/94/96/98. Local history completeness scoped PASS (2 expanded, 0 incomplete); dense-city presentation FAIL (first 3 at 256 checks/0 tiles, final 2 at 249 checks/5 regions/1281–1283 tiles, peak1.5383); L-072 terrain dropout before field. P0556 terminal budget-only qualified subset, pending/invalid/real incomplete withheld; fixed narrower 28yd display sigma and .65 owned field opacity, concave transfer. Existing 4x64 generation, native terrain, P0554, analytic model unchanged; client UNVERIFIED. L-030/072/074 PARTIAL. See docs/memory/evidence/P0556_MINIMAP_DENSE_PRESENTATION.md.
