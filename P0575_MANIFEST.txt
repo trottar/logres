@@ -1,0 +1,29 @@
+P0575 Complete chart tracking
+Verified baseline: 451a4e950d6947bc4c6cf75db3b270652c1f24b2
+Candidate runtime version: 0.0.432-dev
+PREWRITE: 424/424 STATIC PASS
+POSTWRITE: 424/424 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Preferences.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0575_CHART_TRACKING.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0575_chart_tracking_contract.py
+tools/test_p0575_chart_tracking.lua
+P0575_MANIFEST.txt

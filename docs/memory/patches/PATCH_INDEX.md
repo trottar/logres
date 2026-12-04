@@ -1,3 +1,7 @@
+## P0575 — Chart tracking completion (2026-12-04)
+
+P0574 `451a4e9` verified; Forever71139 session339 #40677/80/84 at 0.0.431-dev: trainer/stable toggle scoped PASS (7/3/6 service labels); repair events only. P0575 completes requested menu with bounded historical mailboxes, flag-gated exact-title class/profession trainers, chart-only subtype preferences, atomic Uncheck All and native trivial classification of already-qualified opportunities. Shared seven service controls and compass policy preserved; Other Services toggle retains supplementary/unknown trainers. Native suppression, art and stock fallback unchanged; unsupported live tracking, incomplete source coverage and combat/taint OPEN; L-074 PARTIAL, L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0575_CHART_TRACKING.md.
+
 ## P0573 — Clean chart functional detail layer (2026-12-04)
 
 P0572 `6836475` verified; Forever 71139 session336 #40364/66/#40429/31: clean/stock visual alternation and owned player cue PASS scoped in Westfall/Stormwind, no pending restore in captures. User reverses deferral: finish chart. P0573 adds passive same-map waypoint/corpse/party and bounded historical service detail, safe live-source readiness and stock fallback; raid, resource/tracked units, incomplete quest data and combat/taint remain OPEN, L-074 PARTIAL, L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0573_CHART_DETAILS.md.

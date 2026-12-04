@@ -38,6 +38,14 @@ local PREFERENCE_SPECS = {
 
 -- P0522: flat scalar settings preserve existing schema-3 saves and snapshot isolation.
 local AMBIENT_NPC_CATEGORIES = {"quest", "flight", "inn", "repair", "vendor", "trainer", "banker", "auction", "stable", "battle", "healer", "guide", "tabard", "petition", "barber", "reforge", "transmog"}
+-- P0575: chart-only categories do not change the compass's 17-category policy.
+local CHART_TRACKING_KEYS = {"chartMailbox", "chartClassTrainer", "chartProfessionTrainer", "chartOtherServices", "chartLowLevelQuests"}
+local CHART_SHARED_ROLES = {"auction", "banker", "battle", "inn", "repair", "stable", "flight"}
+local CHART_TRACKING_SET = {}
+for _, key in ipairs(CHART_TRACKING_KEYS) do
+    CHART_TRACKING_SET[key] = true
+    PREFERENCE_SPECS[key] = {valueType = "boolean"}
+end
 local AMBIENT_RADIUS_DEFAULT, AMBIENT_RADIUS_MIN, AMBIENT_RADIUS_MAX = 50, 10, 200
 PREFERENCE_SPECS.ambientNPCRadius = {valueType = "number"}
 for _, kind in ipairs(AMBIENT_NPC_CATEGORIES) do
@@ -59,6 +67,12 @@ local function readPreferenceValue(name)
         return validAmbientRadius(value) and value or AMBIENT_RADIUS_DEFAULT
     elseif name:sub(1, 11) == "ambientNPC_" then
         return value ~= false
+    elseif CHART_TRACKING_SET[name] then
+        if type(value) == "boolean" then return value end
+        if name == "chartClassTrainer" or name == "chartProfessionTrainer" then
+            return Logres.db.settings.ambientNPC_trainer ~= false
+        end
+        return name ~= "chartLowLevelQuests"
     end
     return value
 end
@@ -92,7 +106,25 @@ local function copyPreferences()
         local key = "ambientNPC_" .. kind
         result[key] = readPreferenceValue(key)
     end
+    for _, key in ipairs(CHART_TRACKING_KEYS) do result[key] = readPreferenceValue(key) end
     return result
+end
+
+function Logres:GetChartTrackingPolicy()
+    requireDatabase()
+    local policy = {enabled = {}, includeTrivial = readPreferenceValue("chartLowLevelQuests")}
+    for _, kind in ipairs(CHART_SHARED_ROLES) do
+        policy.enabled[kind] = readPreferenceValue("ambientNPC_" .. kind)
+    end
+    policy.enabled.mailbox = readPreferenceValue("chartMailbox")
+    policy.enabled.classTrainer = readPreferenceValue("chartClassTrainer")
+    policy.enabled.professionTrainer = readPreferenceValue("chartProfessionTrainer")
+    local other = readPreferenceValue("chartOtherServices")
+    -- Retain the old supplementary categories as an explicit optional layer.
+    for _, kind in ipairs({"vendor", "healer", "guide", "tabard", "petition", "barber", "reforge", "transmog", "trainer"}) do
+        policy.enabled[kind] = other and readPreferenceValue("ambientNPC_" .. kind)
+    end
+    return policy
 end
 
 function Logres:GetAmbientNPCPolicy()
@@ -128,6 +160,7 @@ local function copySnapshot(previous)
         local key = "ambientNPC_" .. kind
         result[key] = previous[key]
     end
+    for _, key in ipairs(CHART_TRACKING_KEYS) do result[key] = previous[key] end
     return result
 end
 
@@ -244,6 +277,8 @@ function Logres:SetPreference(name, value, reason)
     local oldValue = readPreferenceValue(name)
 
     if oldValue == value then
+        -- An explicit subtype selection freezes its inherited default.
+        if CHART_TRACKING_SET[name] and self.db.settings[name] == nil then self.db.settings[name] = value end
         return false
     end
 
@@ -260,7 +295,27 @@ function Logres:SetPreference(name, value, reason)
     }
 
     publishPreferenceChange(previous, changes, reason or "manual",
-        isAmbientPreference(name) and "ambient" or "general")
+        isAmbientPreference(name) and "ambient" or (CHART_TRACKING_SET[name] and "chart" or "general"))
+    return true
+end
+
+-- Exactly the displayed chart controls; a single shared preference dispatch.
+function Logres:UncheckChartTracking(reason)
+    requireDatabase()
+    local previous = copyPreferences()
+    local changes, shared = {}, false
+    local function disable(key, ambient)
+        if previous[key] == true then
+            changes[key] = {old = true, new = false}
+            shared = shared or ambient
+        end
+        self.db.settings[key] = false
+    end
+    for _, kind in ipairs(CHART_SHARED_ROLES) do disable("ambientNPC_" .. kind, true) end
+    for _, key in ipairs(CHART_TRACKING_KEYS) do disable(key, false) end
+    if next(changes) == nil then return false end
+    preferenceRevision = preferenceRevision + 1
+    publishPreferenceChange(previous, changes, reason or "minimap-tracking-all-off", shared and "ambient" or "chart")
     return true
 end
 

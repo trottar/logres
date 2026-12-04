@@ -698,24 +698,23 @@ function Preview:BuildCleanBlipControls(owner)
         function() owner:ToggleCleanBlips() end)
     self.cleanBlipButton=button;button:Hide()
     self.cleanBlipLabel=label
-    -- The chart edits the existing Navigation preferences. The native
-    -- tracking menu remains the authority for stock-only categories.
-    if type(Logres.GetPreference) == "function" and type(Logres.SetPreference) == "function" then
+    -- P0575: complete chart tracking menu, same shell and preferences owner.
+    if type(Logres.GetChartTrackingPolicy)=="function" and type(Logres.UncheckChartTracking)=="function" then
         local categories = {
-            {"auction", "Auctioneer"}, {"banker", "Banker"},
-            {"battle", "Battlemaster"}, {"inn", "Innkeeper"},
-            {"trainer", "Trainers"}, {"repair", "Repair"},
-            {"stable", "Stable Master"}, {"flight", "Flight Master"},
+            {"ambientNPC_auction", "Auctioneer"}, {"ambientNPC_banker", "Banker"},
+            {"ambientNPC_battle", "Battlemaster"}, {"ambientNPC_inn", "Innkeeper"},
+            {"chartMailbox", "Mailbox"}, {"chartClassTrainer", "Class Trainer"},
+            {"chartProfessionTrainer", "Profession Trainers"}, {"ambientNPC_repair", "Repair"},
+            {"ambientNPC_stable", "Stable Master"}, {"ambientNPC_flight", "Flight Master"},
+            {"chartLowLevelQuests", "Low-Level Quests"}, {"chartOtherServices", "Other Services"},
         }
         local menu = CreateFrame("Frame", nil, host)
-        menu:SetSize(158, 248)
+        menu:SetSize(190, 24*(#categories+3)+8)
         menu:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -23)
-        menu:SetFrameStrata("HIGH")
-        menu:SetFrameLevel(40)
-        menu:EnableMouse(true)
+        menu:SetClampedToScreen(true)
+        menu:SetFrameStrata("HIGH");menu:SetFrameLevel(40);menu:EnableMouse(true);menu:EnableMouseWheel(false)
         local backing = menu:CreateTexture(nil, "BACKGROUND")
-        backing:SetAllPoints(menu)
-        backing:SetColorTexture(.11, .075, .04, .97)
+        backing:SetAllPoints(menu);backing:SetColorTexture(.11, .075, .04, .97)
         menu:Hide()
         local rows = {}
         local function refresh()
@@ -723,26 +722,21 @@ function Preview:BuildCleanBlipControls(owner)
                 row.label:SetText((Logres:GetPreference(row.key) and "[x] " or "[ ] ") .. row.title)
             end
         end
+        addControl(menu, "Uncheck All", 182, "TOP", menu, "TOP", 0, -4,
+            function() Logres:UncheckChartTracking("minimap-tracking-all-off");refresh() end)
         for index, category in ipairs(categories) do
-            local key = "ambientNPC_" .. category[1]
-            local title = category[2]
-            local _, caption = addControl(menu, title, 150, "TOP", menu, "TOP", 0, -4-(index-1)*24,
-                function()
-                    Logres:SetPreference(key, not Logres:GetPreference(key), "minimap-tracking")
-                    refresh()
-                end)
+            local key,title=category[1],category[2]
+            local _, caption = addControl(menu, title, 182, "TOP", menu, "TOP", 0, -4-index*24,
+                function() Logres:SetPreference(key, not Logres:GetPreference(key), "minimap-tracking");refresh() end)
             rows[index] = {key=key, title=title, label=caption}
         end
-        addControl(menu, "Close", 150, "TOP", menu, "TOP", 0, -196, function() menu:Hide() end)
-        local _, notice = addControl(menu, "Other types: Stock blips", 150, "TOP", menu, "TOP", 0, -220,
+        addControl(menu, "Close", 182, "TOP", menu, "TOP", 0, -4-(#categories+1)*24, function() menu:Hide() end)
+        local _, notice = addControl(menu, "Live tracking: Stock blips", 182, "TOP", menu, "TOP", 0, -4-(#categories+2)*24,
             function() menu:Hide() end)
         notice:SetFontObject("GameFontNormalSmall")
         local trigger = addControl(host, "Tracking", 96, "TOP", host, "BOTTOM", 0, 0,
-            function()
-                if menu:IsShown() then menu:Hide() else refresh(); menu:Show() end
-            end)
-        trigger:SetFrameLevel(25)
-        host:SetScript("OnHide", function() menu:Hide() end)
+            function() if menu:IsShown() then menu:Hide() else refresh();menu:Show() end end)
+        trigger:SetFrameLevel(25);host:SetScript("OnHide", function() menu:Hide() end)
     end
     button:SetFrameStrata("HIGH");button:SetFrameLevel(24)
     if type(button.SetFixedFrameStrata)=="function" then button:SetFixedFrameStrata(true) end
@@ -755,7 +749,7 @@ function Preview:BuildCleanBlipControls(owner)
         GameTooltip:AddLine("Click to switch between clean and stock markers. Stock is restored on close.",0.94,0.84,0.62,true)
         GameTooltip:AddLine("Without a scale getter, restore uses normal scale 1.",0.94,0.84,0.62,true)
         GameTooltip:AddLine("W waypoint; C corpse; P1-P4 party. Edge W/C indicate direction, not an exact point.",.66,.83,1,true)
-        GameTooltip:AddLine("Historical services: F flight, I inn, R repair, V vendor, T trainer, B bank, A auction, St stable, Pv battlemaster, H healer, G guide, Tb tabard, Pt petition, Ba barber, Rf reforge, Tm transmog.",.83,.73,.51,true)
+        GameTooltip:AddLine("Historical services: M mailbox, Ct class trainer, Pt profession trainer, T other trainer, F flight, I inn, R repair, B bank, A auction, St stable, Pv battlemaster, V vendor, H healer, G guide, Tb tabard, Pe petition, Ba barber, Rf reforge, Tm transmog.",.83,.73,.51,true)
         GameTooltip:AddLine("Gathering, tracked units and unsupported positions: use stock blips.",.94,.84,.62,true)
         if owner.cleanBlipReason=="chart-replacement-unavailable" or owner.cleanBlipReason=="player-cue-unavailable" then
             GameTooltip:AddLine("Stock markers retained: chart or heading unavailable.",1,0.88,0.65,true)
@@ -2070,11 +2064,13 @@ do
         local provider=Logres:GetModule("QuestieDBNearby")
         local cache=self.cache
         local revision=provider and provider.questGeographyRevision or 0
+        local tracking=type(Logres.GetChartTrackingPolicy)=="function" and Logres:GetChartTrackingPolicy() or nil
+        local includeTrivial=not tracking or tracking.includeTrivial~=false
         local rows=provider and provider.rows
         local state=provider and provider.state
         local reusable=not self.dirty and cache and cache.mapID==view.mapID and cache.instanceID==view.instanceID
             and cache.mapWidth==view.mapWidth and cache.mapHeight==view.mapHeight
-            and cache.revision==revision and cache.rows==rows and cache.state==state
+            and cache.revision==revision and cache.rows==rows and cache.state==state and cache.includeTrivial==includeTrivial
             and view.radius+math.sqrt((view.x-cache.x)^2+(view.y-cache.y)^2)<=cache.radius
         if reusable and view.combat and cache.pending then
             -- Never continue a pending eligibility batch in combat. Its
@@ -2101,7 +2097,7 @@ do
         self.dirty=false;self.generation=(self.generation or 0)+1
         local result={mapID=view.mapID,playerX=px,playerY=py,mapWidth=view.mapWidth,mapHeight=view.mapHeight,radius=radius}
         local scratch={currentMapID=view.mapID,playerX=px,playerY=py,
-            mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=radius,secretSkipCount=0,failureCount=0,densityBatch=batch,captureTurnInPlacement=true}
+            mapWidth=view.mapWidth,mapHeight=view.mapHeight,viewRadius=radius,secretSkipCount=0,failureCount=0,densityBatch=batch,captureTurnInPlacement=true,includeTrivial=includeTrivial}
         self.queryCount=(self.queryCount or 0)+1
         local model,accepted=probe:CaptureQuestDensityEvidence(scratch,result)
         local territory=reusable and cache.territory or nil
@@ -2120,7 +2116,7 @@ do
             result.densityPending=false;result.densityBatchReason="combat-continuation-deferred"
         end
         cache={mapID=view.mapID,instanceID=view.instanceID,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
-            revision=revision,rows=rows,state=state,x=x,y=y,playerX=px,playerY=py,radius=result.radius,generation=self.generation,
+            revision=revision,rows=rows,state=state,includeTrivial=includeTrivial,x=x,y=y,playerX=px,playerY=py,radius=result.radius,generation=self.generation,
             pending=result.densityPending==true,batch=result.densityPending==true and batch or nil,
             model=(qualified or budgetSubset) and model or nil,accepted=accepted or {},result=result,territory=territory,
             densityReason=qualified and "qualified-home-zone" or budgetSubset and "qualified-budget-subset"
@@ -2309,7 +2305,7 @@ do
     -- existing leased motion driver. No native pin reads or new ticker.
     local DETAIL_CAP, SERVICE_CAP, DETAIL_SAMPLE_TICKS=24,18,6
     local SERVICE_LABEL={flight="F",inn="I",repair="R",vendor="V",trainer="T",banker="B",
-        auction="A",stable="St",battle="Pv",healer="H",guide="G",tabard="Tb",petition="Pt",
+        auction="A",stable="St",battle="Pv",mailbox="M",classTrainer="Ct",professionTrainer="Pt",healer="H",guide="G",tabard="Tb",petition="Pe",
         barber="Ba",reforge="Rf",transmog="Tm"}
     local DETAIL_STYLE={waypoint={.66,.83,1},corpse={.92,.91,.85},party={.58,.86,.79},service={.83,.73,.51}}
     local function checked(fn,...)
@@ -2388,15 +2384,16 @@ do
         local prefs=Logres:GetPreferences()
         local prev=self.detailServiceCache
         if prev and prev.generation==cache.generation and prev.rows==provider.serviceRows
-            and prev.status==provider.serviceStatus and prev.revision==prefs.revision then
+            and prev.status==provider.serviceStatus and prev.revision==prefs.revision
+            and prev.mailboxes==provider.mailboxRows and prev.objectStatus==provider.objectIndexStatus then
             return prev.result.rows,prev.result.status
         end
-        local policy=Logres:GetAmbientNPCPolicy()
+        local policy=type(Logres.GetChartTrackingPolicy)=="function" and Logres:GetChartTrackingPolicy() or Logres:GetAmbientNPCPolicy()
         local ok,result=pcall(provider.QueryChartServices,provider,view.mapID,cache.x,cache.y,
             view.mapWidth,view.mapHeight,cache.radius,policy.enabled)
         if not ok or type(result)~="table" or type(result.rows)~="table" then return {},"service-query-failed" end
         self.detailServiceCache={generation=cache.generation,rows=provider.serviceRows,status=provider.serviceStatus,
-            revision=prefs.revision,result=result}
+            revision=prefs.revision,mailboxes=provider.mailboxRows,objectStatus=provider.objectIndexStatus,result=result}
         return result.rows,result.status
     end
     function Overlay:ClearDetails(reason)

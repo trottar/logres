@@ -83,6 +83,43 @@ local function readBoolean(fn, ...)
     return ordinary(result, "boolean")
 end
 
+-- P0575: verified QuestieDB 1.1.10 Forever titles, not inferred from NPC names.
+-- Unknown, localized-without-raw, and ambiguous titles stay generic trainers.
+local CLASS_TRAINERS = { ["Warrior Trainer"]=true,["Priest Trainer"]=true,["Hunter Trainer"]=true,
+    ["Rogue Trainer"]=true,["Mage Trainer"]=true,["Warlock Trainer"]=true,["Druid Trainer"]=true,
+    ["Paladin Trainer"]=true,["Shaman Trainer"]=true,["Pet Trainer"]=true,["Portal Trainer"]=true }
+local PROFESSION_TRAINERS = {}
+for _, title in ipairs({"Herbalism Trainer","First Aid Trainer","Mining Trainer","Skinning Trainer",
+    "Cooking Trainer","Fishing Trainer","Alchemy Trainer","Engineering Trainer","Enchanting Trainer",
+    "Leatherworking Trainer","Tailoring Trainer","Fisherman","Herbalist","Skinner","Cook","Miner",
+    "Superior Herbalist","Superior Cook","Apprentice Herbalist","Superior Fisherman","Physician",
+    "Trauma Surgeon","Master Shadoweave Tailor","Master Gnome Engineer","Master Goblin Engineer",
+    "Master Dragonscale Leatherworker","Master Elemental Leatherworker","Master Tribal Leatherworker",
+    "Tribal Leatherworking Trainer","Expert Leathercrafter","Journeyman Alchemist Trainer",
+    "Master Leatherworking Trainer","Fishing Trainer & Supplies","Armorsmith","Weaponsmith"}) do
+    PROFESSION_TRAINERS[title]=true
+end
+for _, craft in ipairs({"Leatherworker","Blacksmith","Tailor","Alchemist","Engineer","Enchanter"}) do
+    for _, rank in ipairs({"Journeyman","Expert","Artisan","Master"}) do
+        PROFESSION_TRAINERS[rank.." "..craft]=true
+    end
+end
+local function canonicalTitle(db,id,field)
+    -- GetRaw is documented base data without localization. On enUS also
+    -- accept the composed exact title, which includes corrections/new IDs.
+    if read(_G.GetLocale)=="enUS" then
+        local title=ordinary(read(db[field],id),"string")
+        if title then return title end
+    end
+    return ordinary(read(db.GetRaw,id,field),"string")
+end
+local function chartTrainerKind(npc,id)
+    local title=canonicalTitle(npc,id,"subName")
+    if CLASS_TRAINERS[title] then return "classTrainer" end
+    if PROFESSION_TRAINERS[title] then return "professionTrainer" end
+    return "trainer"
+end
+
 local function questState(questID)
     local log = _G.C_QuestLog
     if not log or type(log.IsOnQuest) ~= "function"
@@ -534,6 +571,8 @@ end
 
 function Nearby:ResetObjectIndex(reason)
     self.objectRows = {}
+    self.mailboxRows = {}
+    self.mailboxTruncated = false
     self.objectIndexStatus = reason
     self.objectScanned, self.objectIDCount = 0, 0
     self.objectTruncated, self.objectWithheld = false, 0
@@ -879,6 +918,10 @@ function Nearby:ScanChunk()
                 end
             end
 
+            local trainerKind
+            for _,kind in ipairs(serviceKinds) do
+                if kind=="trainer" then trainerKind=chartTrainerKind(npc,id);break end
+            end
             if #questIDs > 0 or serviceKind then
                 local spawns = ordinary(read(npc.spawns, id), "table")
                 local here = spawns and ordinary(spawns[self.areaID], "table")
@@ -916,7 +959,7 @@ function Nearby:ScanChunk()
                                         x = x / 100, y = y / 100,
                                         npcID = id, name = name,
                                         serviceKind = serviceKind, serviceKinds = serviceKinds,
-                                        potential = true,
+                                        chartTrainerKind = trainerKind, potential = true,
                                     }
                                     for _, kind in ipairs(serviceKinds) do
                                         self.serviceCategoryCached[kind] = (self.serviceCategoryCached[kind] or 0) + 1
@@ -965,6 +1008,31 @@ function Nearby:ScanChunk()
     self:StopIndex() -- finite build; no periodic polling.
 end
 
+-- Mailboxes share the existing finite object scan; never enter quest history.
+-- Nonzero ordinary faction metadata is not a claim of player usability.
+function Nearby:IndexChartMailbox(object,id)
+    if canonicalTitle(object,id,"name")~="Mailbox" then return end
+    local here=ordinary(read(object.spawns,id),"table")
+    here=here and ordinary(here[self.areaID],"table")
+    if not here then return end
+    local ok,waypoints=pcall(object.waypoints,id)
+    local secretOK,secret=pcall(issecretvalue,waypoints)
+    if not ok or not secretOK or secret~=false or (waypoints~=nil and (type(waypoints)~="table" or next(waypoints)~=nil)) then return end
+    if not number(read(object.factionID,id)) then return end
+    if #here>MAX_SPAWNS_PER_NPC then self.mailboxTruncated=true end
+    for i=1,math.min(#here,MAX_SPAWNS_PER_NPC) do
+        local row=ordinary(here[i],"table")
+        local x,y=row and number(row[1]),row and number(row[2])
+        if row and x and y and x>=0 and x<=100 and y>=0 and y<=100 then
+            local phaseOK,restricted=pcall(issecretvalue,row[3])
+            if phaseOK and restricted==false and (row[3]==nil or number(row[3])==0) then
+                if #self.mailboxRows>=256 then self.mailboxTruncated=true;return end
+                self.mailboxRows[#self.mailboxRows+1]={objectID=id,x=x/100,y=y/100}
+            end
+        end
+    end
+end
+
 function Nearby:ScanObjectChunk()
     if self.objectIndexStatus ~= "indexing" then self:StopIndex(); return end
     local object = self.objectReader
@@ -979,6 +1047,7 @@ function Nearby:ScanObjectChunk()
     for index = self.objectScanned + 1, last do
         local id = validQuestID(self.objectIDs[index])
         if id then
+            self:IndexChartMailbox(object,id)
             local starts, startsKnown = known(object.questStarts, id)
             if not startsKnown or (starts ~= nil and type(starts) ~= "table") then
                 self.objectTruncated = true
@@ -1348,39 +1417,64 @@ function Nearby:QueryChartServices(map, cx, cy, width, height, reach, enabled)
     map,cx,cy,width,height,reach=number(map),number(cx),number(cy),number(width),number(height),number(reach)
     if not map or not cx or not cy or not width or not height or not reach
         or width<=0 or height<=0 or reach<=0 or type(enabled)~="table" then return result end
-    if not self.moduleEnabled or not self.complete or not self.areaMapping or not self.serviceEnabled
-        or (self.serviceStatus~="ready" and self.serviceStatus~="ready-partial") then return result end
+    local serviceReady=self.serviceEnabled and (self.serviceStatus=="ready" or self.serviceStatus=="ready-partial")
+    local mailboxReady=self.objectIndexStatus=="ready" or self.objectIndexStatus=="ready-partial"
+    if not self.moduleEnabled or not self.complete or not self.areaMapping
+        or (not serviceReady and not (enabled.mailbox==true and mailboxReady)) then return result end
     local current,area,_,leaf=getCurrentZone(self.areaMapping)
     if current~=map or leaf~=map or current~=self.mapID or area~=self.areaID then
         result.status="service-map-unverified";return result
     end
     local hits={}
     local reach2=2*reach*reach -- include rotating square corners
-    for i=1,math.min(#self.serviceRows,MAX_SERVICE_CACHED_SPAWNS) do
+    local chartSubtypes=enabled.classTrainer~=nil or enabled.professionTrainer~=nil
+    local tracked={flight=true,inn=true,repair=true,banker=true,auction=true,stable=true,battle=true,classTrainer=true,professionTrainer=true}
+    for i=1,serviceReady and math.min(#self.serviceRows,MAX_SERVICE_CACHED_SPAWNS) or 0 do
         local row=self.serviceRows[i] -- ordinary addon-owned index
-        local kind
+        local kind,secondary
         for _,role in ipairs(row.serviceKinds or {row.serviceKind}) do
-            if enabled[role]==true then kind=role;break end
+            local selected=role
+            -- Old provider callers can still request generic trainer; only
+            -- the new chart policy opts into the independent subtype flags.
+            if role=="trainer" and chartSubtypes then
+                selected=row.chartTrainerKind or "trainer"
+            end
+            local active=(selected==role and enabled[role]==true) or (selected~=role and enabled[selected]==true)
+            if active then
+                if not chartSubtypes or tracked[selected] then kind=selected;break end
+                secondary=secondary or selected
+            end
         end
+        kind=kind or secondary
         if kind then
             local d2=(row.x*width-cx)^2+(row.y*height-cy)^2
             if d2<=reach2 then hits[#hits+1]={x=row.x,y=row.y,npcID=row.npcID,kind=kind,distance=d2} end
         end
     end
+    if enabled.mailbox==true and mailboxReady then
+        for _,row in ipairs(self.mailboxRows or {}) do
+            local d2=(row.x*width-cx)^2+(row.y*height-cy)^2
+            if d2<=reach2 then hits[#hits+1]={x=row.x,y=row.y,objectID=row.objectID,kind="mailbox",distance=d2} end
+        end
+    end
     table.sort(hits,function(a,b)
         if a.distance~=b.distance then return a.distance<b.distance end
-        if a.npcID~=b.npcID then return a.npcID<b.npcID end
+        if (a.objectID~=nil)~=(b.objectID~=nil) then return a.objectID==nil end
+        local aid,bid=a.npcID or a.objectID,b.npcID or b.objectID
+        if aid~=bid then return aid<bid end
         if a.x~=b.x then return a.x<b.x end
         return a.y<b.y
     end)
-    local seen,limited={},false
+    local seen,mailboxes,limited={},{},false
     for _,row in ipairs(hits) do
-        if not seen[row.npcID] then
+        local key=row.objectID and (row.x..":"..row.y) or nil
+        if (key and not mailboxes[key]) or (not key and not seen[row.npcID]) then
             if #result.rows>=64 then limited=true;break end
-            seen[row.npcID]=true;row.distance=nil;result.rows[#result.rows+1]=row
+            if key then mailboxes[key]=true else seen[row.npcID]=true end
+            row.distance=nil;result.rows[#result.rows+1]=row
         end
     end
-    result.status=(limited or self.serviceTruncated or #self.serviceRows>MAX_SERVICE_CACHED_SPAWNS)
+    result.status=(limited or self.serviceTruncated or self.mailboxTruncated or (enabled.mailbox==true and not mailboxReady) or #self.serviceRows>MAX_SERVICE_CACHED_SPAWNS)
         and "historical-service-subset" or "historical-service-index"
     return result
 end

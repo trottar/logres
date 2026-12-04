@@ -825,6 +825,38 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
     return result
 end
 
+-- P0575: native trivial classification applies only to already-qualified
+-- available opportunities. Unknown classification preserves existing eligible
+-- coverage; never converts an unknown/unqualified quest into an offer.
+function Probe:FilterChartTrivial(providerRows,nativeRows)
+    local memo={}
+    local function keep(id)
+        if not projectionID(id,1) then return false end
+        if memo[id]==nil then
+            local fn=C_QuestLog and C_QuestLog.IsQuestTrivial
+            local ok,value=pcall(fn,id)
+            memo[id]=not (ok and projectionOrdinary(value) and value==true)
+        end
+        return memo[id]
+    end
+    local rows,native={},{}
+    for i=1,math.min(#nativeRows,56) do
+        local row=nativeRows[i]
+        if projectionOrdinary(row) and type(row)=="table" and keep(row.questID) then native[#native+1]=row end
+    end
+    for i=1,math.min(#providerRows,2048) do
+        local row=providerRows[i]
+        if projectionOrdinary(row) and type(row)=="table" and projectionOrdinary(row.questIDs) and type(row.questIDs)=="table" then
+            local ids={}
+            for j=1,math.min(#row.questIDs,32) do
+                local id=row.questIDs[j];if keep(id) then ids[#ids+1]=id end
+            end
+            if #ids>0 then rows[#rows+1]={mapID=row.mapID,npcID=row.npcID,objectID=row.objectID,x=row.x,y=row.y,questIDs=ids} end
+        end
+    end
+    return rows,native
+end
+
 function Probe:CaptureQuestDensityEvidence(scratch,result)
     -- Fresh sanitized source reads on a scratch owner. Set the existing
     -- request-map latch to prohibit a quest-line request from this read-only action.
@@ -882,13 +914,17 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     result.objectWithheld=query.objectWithheld;result.objectFailures=query.objectFailures
     result.nearestObjectID=query.nearestObjectID;result.nearestObjectQuestID=query.nearestObjectQuestID
     result.nearestObjectReason=query.nearestObjectReason
+    local eligibleRows=query.rows
+    if scratch.includeTrivial==false and not result.densityPending then
+        eligibleRows,nativeRows=Probe:FilterChartTrivial(eligibleRows,nativeRows)
+    end
     local model
     if result.densityPending then model={status="pending",cells={}}
     else
-        local rows=query.rows
+        local rows=eligibleRows
         if result.densityBudgetSubset then
             rows={}
-            for _,row in ipairs(query.rows) do if row.npcID then rows[#rows+1]=row end end
+            for _,row in ipairs(eligibleRows) do if row.npcID then rows[#rows+1]=row end end
         end
         model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
             result.radius,rows,nativeRows)
@@ -897,7 +933,7 @@ function Probe:CaptureQuestDensityEvidence(scratch,result)
     -- field if combined density exceeds the existing geographic cap.
     if not result.densityBudgetSubset and model.status=="model-partial" and (query.objectRows or 0)>0 then
         local npcOnly={}
-        for _,row in ipairs(query.rows) do if row.npcID then npcOnly[#npcOnly+1]=row end end
+        for _,row in ipairs(eligibleRows) do if row.npcID then npcOnly[#npcOnly+1]=row end end
         model=Density:Build(result.mapID,result.mapWidth,result.mapHeight,result.playerX,result.playerY,
             result.radius,npcOnly,nativeRows)
         result.objectModelStatus="object-model-cap-npc-fallback"
