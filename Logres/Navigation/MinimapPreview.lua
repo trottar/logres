@@ -1258,7 +1258,7 @@ do
     end
     function Regions:DiamondStyle(code)
         local q=diamondDensity(code)
-        return .35+.65*q,.56+.44*q,.35+.51*q,.17+.35*q,.36+.27*q
+        return .20+.80*q,.56+.44*q,.35+.51*q,.17+.35*q,.36+.27*q
     end
     function Regions:Diamonds(mesh)
         local v=mesh.view
@@ -1269,7 +1269,7 @@ do
         if v.rotating then c,s=math.cos(v.facing),math.sin(v.facing) end
         local x0=math.floor((v.x*c-v.y*s)/step+0.5)-n/2
         local y0=math.floor((v.x*s+v.y*c)/step+0.5)-n/2
-        local nodes,marks,edges,boundary,seen={},{},{},{},{}
+        local nodes,marks,edges,seen={},{},{},{}
         for i,tile in pairs(mesh.tiles) do
             local col,row=(i-1)%n,math.floor((i-1)/n)
             if diamondDensity(tile.code)>=DIAMOND_THRESHOLD and (y0+row)%DIAMOND_STEP==0 then
@@ -1278,7 +1278,7 @@ do
                     if gx%DIAMOND_STEP==0 then
                         local id=row*n+col+k+1
                         nodes[id]={code=tile.code,x=-v.width/2+(col+k+0.5)*sx,
-                            y=v.height/2-(row+0.5)*sy,gx=gx,gy=y0+row}
+                            y=v.height/2-(row+0.5)*sy}
                     end
                 end
             end
@@ -1288,7 +1288,7 @@ do
             local key=a*n*n+b
             if seen[key] then return end
             assert(#edges<PERIMETER_CAP)
-            seen[key]=true;boundary[a]=true;boundary[b]=true
+            seen[key]=true
             local p,q=nodes[a],nodes[b]
             edges[#edges+1]={a=a,b=b,x1=p.x,y1=p.y,x2=q.x,y2=q.y}
         end
@@ -1313,17 +1313,14 @@ do
             end
         end
         for id,p in pairs(nodes) do
-            local q=diamondDensity(p.code)
-            -- Boundary samples remain present so every edge terminates at a
-            -- diamond. Interior marks thin deterministically, with no reroll.
-            local h=((p.gx%4093)*197+(p.gy%4093)*269+(p.gx%97)*(p.gy%89)*53)%4093
-            if boundary[id] or h/4093<q^1.35 then
-                local scale=self:DiamondStyle(p.code)
-                local w=math.min(7.5,sx*1.35)*scale
-                local hgt=math.min(9.5,sy*1.60)*scale
-                marks[id]={code=p.code,left=p.x-w/2,right=p.x+w/2,
-                    top=p.y+hgt/2,bottom=p.y-hgt/2,u0=0,u1=1,v0=0,v1=1}
-            end
+            -- P0568: fill every admitted lattice node. Size, not missing
+            -- samples, conveys density. The contour uses the same nodes;
+            -- rectangles remain strictly narrower than the two-cell pitch.
+            local scale=self:DiamondStyle(p.code)
+            local w=math.min(8.5,sx*1.60)*scale
+            local hgt=math.min(10.5,sy*1.70)*scale
+            marks[id]={code=p.code,left=p.x-w/2,right=p.x+w/2,
+                top=p.y+hgt/2,bottom=p.y-hgt/2,u0=0,u1=1,v0=0,v1=1}
         end
         return marks,edges
     end

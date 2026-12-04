@@ -155,6 +155,34 @@ do
     local x1,y1,x2,y2=R:ClipPerimeter({x1=-10,y1=-10,x2=10,y2=10},-5,5,-4,4)
     assert(x1==-4 and y1==-4 and x2==4 and y2==4)
     assert(not R:ClipPerimeter({x1=-10,y1=8,x2=10,y2=8},-5,5,-4,4))
+    -- P0568: mixed low/mid/high density, all samples remain occupied,
+    -- outline endpoints and topology unchanged; no extra marks in holes.
+    for _,cx in ipairs({10,40}) do
+        for y=10,20,2 do
+            for x=cx,cx+10,2 do
+                local d=math.min(x-cx,cx+10-x,y-10,20-y)
+                m.tiles[y*72+x+1].code=({[0]=0x3333,[2]=0x8888,[4]=0xFFFF})[d]
+            end
+        end
+    end
+    local filled,outline=R:Diamonds(m)
+    local occupied=0
+    for id,mark in pairs(filled) do
+        occupied=occupied+1
+        assert(m.tiles[id] and mark.code==m.tiles[id].code)
+        for other,b in pairs(filled) do if other>id then
+            assert(mark.right<b.left or b.right<mark.left or mark.top<b.bottom or b.top<mark.bottom)
+        end end
+    end
+    assert(occupied==72 and #outline==#edges,"P0568 must fill low and medium density nodes")
+    for i,e in ipairs(outline) do
+        local old=edges[i];assert(e.a==old.a and e.b==old.b and e.x1==old.x1 and e.y2==old.y2)
+    end
+    local rim,mid,core=filled[10*72+11],filled[12*72+13],filled[14*72+15]
+    local function width(a) return a.right-a.left end
+    assert(width(core)>width(mid) and width(mid)>width(rim) and width(core)/width(rim)>2.5)
+    assert(not filled[10*72+13+10]) -- no admitted sample outside the first island
+    print("P0568 full low/mid/high lattice, size gradient, disjoint marks, unchanged perimeter PASS")
     -- A diagonal pair alone must never bridge the empty saddle.
     m.tiles={[10*72+11]={code=65535,span=1},[12*72+13]={code=65535,span=1}}
     local _,isolated=R:Diamonds(m);assert(#isolated==0)
@@ -343,7 +371,7 @@ for _,theta in ipairs({0,0.73}) do
             local x,y=x0+(i-1)%v.grid,y0+math.floor((i-1)/v.grid)
             assert(y%2==0 and x%2==0)
             assert(tile.right>tile.left and tile.top>tile.bottom and tile.u0==0 and tile.u1==1)
-            assert(tile.right-tile.left<=7.5 and tile.top-tile.bottom<=9.5)
+            assert(tile.right-tile.left<=8.5+1e-9 and tile.top-tile.bottom<=10.5+1e-9)
             out[string.format("%d:%d",x,y)]=tile.code;count=count+1
         end
         assert(count>0 and count<=1296)

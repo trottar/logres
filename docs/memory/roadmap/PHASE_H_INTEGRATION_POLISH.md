@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0568 — Fill graded diamond interiors (2026-12-03)
+
+P0567 `950fdd2` verified; user reports improved design, requests filled interior and clearer size gradient (incident #39521 referenced, raw capture unavailable). P0568 removes density thinning, enlarges high-density diamonds within lattice gap, preserves contour/native behavior and interactions. L-074 PARTIAL; native duplication, combat/taint and L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0568_MINIMAP_DIAMOND_FILL.md.
+
 ## P0567 — Graded diamond opportunity perimeter (2026-12-03)
 
 P0566 `dce5996` verified, Forever 71139 session329 #39425/27/29/31/33: user readability PASS, gradient FAIL, native duplication OPEN. P0567 user-approved independent diamonds, bronze-to-gold size/opacity gradient and connected perimeter only; bounded world lattice, no interior links or native mutations. L-074 PARTIAL, combat freeze/closure/taint and L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0567_MINIMAP_DIAMOND_PERIMETER.md.
