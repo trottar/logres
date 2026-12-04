@@ -1417,6 +1417,7 @@ function NativeAccess:RefreshLiveMapLocation()
         self.liveMapShell:RenderLocation(model)
     else
         -- Never leave an unavailable owned label as the only location UI.
+        self.liveMapShell:RenderLocation(nil)
         self:RequestLiveMinimap(false,"location-data-unavailable")
     end
 end
@@ -1539,8 +1540,23 @@ function NativeAccess:SetLiveMinimapZoom(level)
     self:RefreshLiveMinimapZoom()
 end
 
+-- Only a deferred close of the still-valid lease may keep its read-only
+-- geography. Rotation, OFF, native transitions and unknown state fail open.
+function NativeAccess:CanRetainDeferredMinimap()
+    local source=self.liveMapCloseSource
+    if not self.liveMapClosePending or not self.liveMapLease
+        or Logres:GetPreference("immersionEnabled")~=true
+        or (source~="binding" and source~="command" and source~="close-button" and source~="location-data-unavailable") then return false end
+    local ok,locked=pcall(InCombatLockdown)
+    return ok and mapOrdinary(locked) and locked==true
+end
+
 function NativeAccess:ReleaseLiveMinimap(reason)
-    -- Owned overlays withdraw even if stock restoration must defer.
+    if reason=="closed" and self:CanRetainDeferredMinimap() then
+        self.liveMapReason="restore-deferred"
+        return false
+    end
+    -- Invalid leases and actual restoration withdraw owned overlays.
     if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,reason) end
     if self.liveMapShell then
         cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
@@ -1825,8 +1841,10 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
         return false, "immersion-off-or-disabled"
     end
     self.liveMapRequested = wanted == true
-    if not self.liveMapRequested and Logres.LiveMinimapQuests then
-        pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,"close-requested")
+    if not self.liveMapRequested then
+        self.liveMapCloseSource=source=="binding" and "binding" or source=="command" and "command"
+            or source=="close-button" and "close-button" or source=="location-data-unavailable" and "location-data-unavailable"
+            or source=="rotation-changed" and "rotation-changed" or "other"
     end
     self.liveMapStockPending = false
     -- Explicit map requests reconcile only the navigation domain.
@@ -1842,6 +1860,9 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
         end
         if not mapUnlocked() then
             self.liveMapClosePending = true
+            if not self:CanRetainDeferredMinimap() and Logres.LiveMinimapQuests then
+                pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,"close-requested")
+            end
             self.liveMapReason = "restore-deferred"
             return false, self.liveMapReason
         end
@@ -1924,6 +1945,7 @@ function NativeAccess:Toggle(key)
     if key == "minimap" then return self:ToggleLiveMinimap("command") end
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
+        self.liveMapCloseSource = "native-access-requested"
         if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,"native-access-requested") end
         if self.liveMapShell then
             cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
@@ -2021,7 +2043,7 @@ end
 -- P0542: expose owned acquisition intent only; no native pin geometry reads.
 function NativeAccess:GetLiveProjectionIntent()
     local lease, shell = self.liveMapLease, self.liveMapShell
-    if not lease or not shell or self.liveMapClosePending or not self.liveMapRequested
+    if not lease or not shell or ((self.liveMapClosePending or not self.liveMapRequested) and not self:CanRetainDeferredMinimap())
         or not lease.independentLayout or not mapNumber(lease.terrainWidth,1,10000)
         or not mapNumber(lease.terrainHeight,1,10000) then return nil end
     local shape = lease.mask and not lease.mask.external and lease.shapeProvider
@@ -2081,6 +2103,8 @@ function NativeAccess:GetDebugStatus()
         liveMinimapReason = self.liveMapReason or "not-attempted",
         liveMinimapZoomEvent = self.liveMapZoomEvent == true,
         liveMinimapClosePending = self.liveMapClosePending == true,
+        liveMinimapCloseSource = self.liveMapCloseSource,
+        liveMinimapCloseRetained = self:CanRetainDeferredMinimap(),
         liveMinimapTrimLease = self.liveMapLease ~= nil and self.liveMapLease.trim ~= nil,
         liveMinimapTrimReason = self.liveMapTrimReason or "not-attempted",
         liveMinimapMaskReason = self.liveMapMaskReason or "not-attempted",

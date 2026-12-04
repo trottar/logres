@@ -966,10 +966,24 @@ print("P0540 landscape shell, utility art identity, load fallback, mail visibili
 local starts,stops=0,0
 Logres.LiveMinimapQuests={Start=function()starts=starts+1 end,Stop=function()stops=stops+1 end}
 open532();assert(starts==1)
-locked=true;assert(not native:ToggleLiveMinimap("binding"));assert(stops>=1 and native.liveMapLease and native.liveMapClosePending)
-locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(stops>=2)
-open532();assert(starts==2);immersion=false;native:Reconcile("preference");restored532();assert(stops>=3)
+locked=true;assert(not native:ToggleLiveMinimap("binding"));assert(stops==0 and native.liveMapLease and native.liveMapClosePending)
+assert(native:GetLiveProjectionIntent() and native:CanRetainDeferredMinimap())
+native:Reconcile("combat-event");assert(stops==0 and native.liveMapLease)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(stops==1)
+open532();assert(starts==2);immersion=false;native:Reconcile("preference");restored532();assert(stops==2)
 immersion=true;native:Reconcile("preference")
 Logres.LiveMinimapQuests.Start=function()error("overlay unavailable")end
 open532();assert(native.liveMapLease and cluster.shown);assert(native:ToggleLiveMinimap("binding"));restored532()
 print("P0544 native lease overlay notifications, deferred close, OFF and failed overlay preserve stock PASS")
+
+-- P0564: automatic location closure retains only valid independent projection intent,
+-- not the old header or a native mutation. Hard rotation invalidation still withdraws.
+Logres.LiveMinimapQuests.Start=function()starts=starts+1 end
+open532();local before=stops;locked=true;location=secret
+native:OnNativeEvent("ZONE_CHANGED_INDOORS")
+assert(native.liveMapCloseSource=="location-data-unavailable" and native:CanRetainDeferredMinimap())
+assert(native:GetLiveProjectionIntent() and not s.locationHeader.shown and stops==before)
+native:OnNativeEvent("CVAR_UPDATE","rotateMinimap")
+assert(not native:GetLiveProjectionIntent() and not native:CanRetainDeferredMinimap() and stops==before+1)
+locked=false;location="Dun Morogh";native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532()
+print("P0564 deferred close, independent intent, invalidation and exact restore PASS")

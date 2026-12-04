@@ -225,6 +225,12 @@ function Logres:CaptureBugIncident()
         "enemyPreviewTargetScale", "enemyPreviewAggroScale",
         "enemyPreviewAggroAlpha", "enemyWorldAttachmentEnabled",
         "enemyFallbackPreserved", "screenSpaceEnemyFrameEnabled"})
+    incident.snapshot.petRow = pickTraceStatus(ownedTraceStatus(function()
+        return self:GetModule("HUD"):GetPetRowIncidentStatus()
+    end), {"petRowReason","petRowEvent","petRowRefreshes","petRowFailures","petUIEventRegistered","petRowShown"})
+    incident.snapshot.playerMenu = pickTraceStatus(ownedTraceStatus(function()
+        return self:GetModule("PlayerFrameReplacement"):GetMenuIncidentStatus()
+    end), {"anchorReady","mouseOwned","applied","pending"})
     incident.snapshot.gossip = pickTraceStatus(ownedTraceStatus(function()
         return self.NPCGossipPresentation.GetAudit()
     end), {"enabled", "pending", "active", "opens", "deferrals", "closes",
@@ -359,6 +365,7 @@ function Logres:CaptureBugIncident()
     end), {"objectiveTrackerReason", "objectiveTrackerPending", "objectiveTrackerManualOpen",
         "objectiveTrackerSecureGateArmed", "liveMinimapRequested", "liveMinimapLease",
         "liveMinimapFallback", "liveMinimapReason", "liveMinimapZoomEvent", "liveMinimapClosePending",
+        "liveMinimapCloseSource", "liveMinimapCloseRetained",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
         "liveMinimapMaskReason", "liveMinimapMaskObserved", "liveMinimapMaskObserver", "liveMinimapMaskLease",
         "liveMinimapStockMaskPolicy", "liveMinimapStockPolicyReason", "liveMinimapFooterReason", "liveMinimapFooterCount", "liveMinimapModifierEvent", "liveMinimapMoveMode",

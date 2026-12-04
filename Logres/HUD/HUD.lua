@@ -749,35 +749,78 @@ end
 
 function HUD:UpdateAllyUnit(unit)
     if not self.root or not self.root:IsShown() then
+        if unit=="pet" then self.petRowReason="hud-hidden" end
         return
     end
 
     local row = self.allyRowsByUnit[unit]
     if not row then
+        if unit=="pet" then self.petRowReason="row-unavailable" end
         return
     end
 
-    if not UnitExists(unit) then
+    local ok,exists=pcall(UnitExists,unit)
+    local classified,secret=pcall(issecretvalue,exists)
+    if not ok or not classified or secret~=false or (exists~=true and exists~=false and exists~=nil) then
         row.frame:Hide()
+        if unit=="pet" then self.petRowReason="existence-unverified" end
+        return
+    end
+    if not exists then
+        row.frame:Hide()
+        if unit=="pet" then self.petRowReason="absent" end
         return
     end
 
     -- Ally/pet identity may be secret-restricted. Forward the value directly
     -- to the native FontString consumer and never inspect/read it back.
-    row.nameText:SetText(UnitName(unit))
+    local updated=pcall(function()
+        row.nameText:SetText(UnitName(unit))
 
-    -- Ally/pet health is secret-capable. The native curve performs the
-    -- 0-100 scale and the opaque result goes directly to native bar/text
-    -- consumers without Lua inspection.
-    local percent = UnitHealthPercent(
-        unit,
-        true,
-        self.percentScaleCurve
-    )
+        -- Ally/pet health is secret-capable. The native curve performs the
+        -- 0-100 scale and the opaque result goes directly to native bar/text
+        -- consumers without Lua inspection.
+        local percent = UnitHealthPercent(
+            unit,
+            true,
+            self.percentScaleCurve
+        )
 
-    row.healthBar.status:SetValue(percent)
-    row.healthText:SetFormattedText("%.0f%%", percent)
+        row.healthBar.status:SetValue(percent)
+        row.healthText:SetFormattedText("%.0f%%", percent)
+    end)
+    if not updated then
+        row.frame:Hide()
+        if unit=="pet" then self.petRowReason="native-consumer-failed";self.petRowFailures=(self.petRowFailures or 0)+1 end
+        return
+    end
     row.frame:Show()
+    if unit=="pet" then self.petRowReason="shown" end
+end
+
+function HUD:RefreshPetRow(event)
+    self.petRowEvent=event
+    self.petRowRefreshes=(self.petRowRefreshes or 0)+1
+    self:UpdateAllyUnit("pet")
+end
+
+function HUD:GetPetRowIncidentStatus()
+    local row=self.allyRowsByUnit and self.allyRowsByUnit.pet
+    return {petRowReason=self.petRowReason or "not-read",petRowEvent=self.petRowEvent,
+        petRowRefreshes=self.petRowRefreshes or 0,petRowFailures=self.petRowFailures or 0,
+        petUIEventRegistered=self.petUIEventRegistered==true,
+        petRowShown=self.root and self.root:IsShown() and row and row.frame:IsShown() or false}
+end
+
+-- Read only the size of the owned resource artwork. Never anchor the secure
+-- menu button to a HUD child (which would couple its protected lifecycle).
+function HUD:GetPlayerMenuGeometry()
+    if not self.resourceBar or type(self.resourceBar.GetSize)~="function" then return nil end
+    local ok,w,h=pcall(self.resourceBar.GetSize,self.resourceBar)
+    if not ok or type(issecretvalue)~="function" or issecretvalue(w) or issecretvalue(h)
+        or type(w)~="number" or type(h)~="number" or w~=w or h~=h
+        or w<1 or w>1000 or h<1 or h>100 then return nil end
+    return w,h
 end
 
 function HUD:UpdateAllies()
@@ -2801,12 +2844,13 @@ function HUD:OnInitialize()
         local unit = ALLY_UNITS[index]
         local allyEventFrame = CreateFrame("Frame")
 
-        allyEventFrame:SetScript("OnEvent", function(_, _, eventUnit)
+        allyEventFrame:SetScript("OnEvent", function(_, event, eventUnit)
             if eventUnit and eventUnit ~= unit then
                 return
             end
 
-            self:UpdateAllyUnit(unit)
+            if unit=="pet" then self:RefreshPetRow(event)
+            else self:UpdateAllyUnit(unit) end
         end)
 
         allyEventFrame.unit = unit
@@ -2816,8 +2860,15 @@ function HUD:OnInitialize()
     end
 
     local allyRosterEventFrame = CreateFrame("Frame")
-    allyRosterEventFrame:SetScript("OnEvent", function()
-        self:UpdateAllies()
+    allyRosterEventFrame:SetScript("OnEvent", function(_,event)
+        -- PET_UI_UPDATE is also used by the native PetFrame's lifecycle.
+        if event=="PET_UI_UPDATE" or event=="UNIT_PET" then
+            self:RefreshPetRow(event)
+        else
+            self.petRowEvent=event
+            self.petRowRefreshes=(self.petRowRefreshes or 0)+1
+            self:UpdateAllies()
+        end
     end)
 
     self.allyRosterEventFrame = allyRosterEventFrame
@@ -2885,6 +2936,9 @@ function HUD:OnEnable()
 
     self.allyRosterEventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
     self.allyRosterEventFrame:RegisterUnitEvent("UNIT_PET", "player")
+    local registered,result=pcall(self.allyRosterEventFrame.RegisterEvent,self.allyRosterEventFrame,"PET_UI_UPDATE")
+    self.petUIEventRegistered=registered and not issecretvalue(result) and result~=false
+    self.allyRosterEventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
     self:OwnCleanup(function()
         self.healthEventFrame:UnregisterAllEvents()

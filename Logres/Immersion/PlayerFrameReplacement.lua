@@ -21,14 +21,17 @@ local PlayerFrameReplacement =
                 "SecureUnitButtonTemplate"
             )
 
-            interaction:SetSize(72, 30)
-            interaction:SetPoint(
-                "CENTER",
-                UIParent,
-                "CENTER",
-                0,
-                -118
-            )
+            -- Match the visible resource footprint without anchoring to a HUD child.
+            -- Missing geometry or a failed bind leaves the native menu available.
+            local hud=Logres:GetModule("HUD")
+            local w,h
+            if hud and hud.GetPlayerMenuGeometry then w,h=hud:GetPlayerMenuGeometry() end
+            self.interactionAnchorReady=false
+            if w and h then
+                interaction:SetSize(w,h)
+                self.interactionAnchorReady=Logres.Layout.Bind(interaction,
+                    "playerReaction", "CENTER", "CENTER") == true
+            end
             interaction:SetFrameStrata("HIGH")
             interaction:SetFrameLevel(100)
             interaction:RegisterForClicks("AnyUp")
@@ -185,6 +188,7 @@ function PlayerFrameReplacement:IsInteractionReady()
 
     return interaction ~= nil
         and self.interactionConfigured == true
+        and self.interactionAnchorReady == true
         and interaction:GetAttribute("unit") == "player"
         and interaction:GetAttribute("*type1") == "target"
         and interaction:GetAttribute("*type2") == "togglemenu"
@@ -469,6 +473,12 @@ end
 
 function PlayerFrameReplacement:IsApplied()
     return self.appliedEnabled == true
+end
+
+function PlayerFrameReplacement:GetMenuIncidentStatus()
+    return {anchorReady=self.interactionAnchorReady==true,
+        mouseOwned=self.interactionMouseOwnedByLogres==true,
+        applied=self.appliedEnabled==true,pending=self.pending==true}
 end
 
 function PlayerFrameReplacement:GetRecoveryStatus()

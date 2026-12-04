@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0564 — Deferred map closure, player-menu alignment and pet recovery (2026-12-03)
+
+P0563 `31da0d5` verified, 0.0.420-dev #38221 combat overlay FAIL (`close-requested`, lease true, requested false, closePending true); request origin unknown. #38997 Auberdine density scoped PASS (10 regions/1336 tiles), 1 accepted marker, no objective territories; q116 advanced to item-indirect-source. P0564 retains read-only projection for valid combat-deferred closes, logs source, aligns secure SELF menu to resource footprint, adds native PET_UI_UPDATE event and owned pet diagnostics. L-074 PARTIAL, L-075/076 OPEN; no native suppression, client UNVERIFIED. docs/memory/evidence/P0564_MAP_MENU_PET_CONTINUITY.md.
+
 ## P0563 — Minimap combat continuity (2026-12-03)
 
 P0562 `67026d79` verified; Forever session321 #37923 OOC 2 territories/128 strokes/4 markers PASS scoped; #37930 combat all withdrawn FAIL (`inactive-or-combat`); q92909/q116 g3-text-format; blob CVar unavailable. P0563 ordinary projection combat continuity, immediate marker input disable, cancel pending density and bounded non-batch refresh, leading-count parser. Native fallback/style unchanged; client UNVERIFIED. docs/memory/evidence/P0563_MINIMAP_COMBAT_CONTINUITY.md.
