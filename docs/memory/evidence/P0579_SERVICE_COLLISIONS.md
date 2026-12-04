@@ -13,3 +13,7 @@ P0576 center-cue case preserved, other service-only conflicts previously omitted
 ## Validation
 
 Actual-source tests cover two simultaneous services, exact anchor priority, deterministic same-input plan, quest reservation refusal, saturation, rendered art/leader and reset, P0576 mailbox center/departure and all 19 symbols. Historical checker changes limited to superseded old service-only collision gate. Full static preflight, Lua syntax and guarded applier validation required. Client UNVERIFIED: natural city cluster, compare displaced leader anchors and crowded view; toggle zoom, close and reopen, clean/stock. Preserve omitted hints at capacity rather than forcing overlap.
+
+## Runtime follow-up (P0580)
+
+P0579 `66e9f4f` Forever71139 session347 #41434–41442 FAIL: clean active/18 services outside; indoor restores stock; outside ordinary projection resumes but clean0/services0, wanted true. Both initial captures cap18/collision offsets0, omitted23/24; cluster runtime unverified. P0580 one-shot same-lease recovery only after confirmed indoor non-instanced loss and OOC ordinary ready return; Keep stock cancels, restoration unchanged, no new polling/native setters. Failed acquire consumes token; other loss remains manual. Terrain L-072 and layering L-025 separate; L-078 OPEN; L-079 OPEN, client UNVERIFIED. docs/memory/evidence/P0580_CLEAN_MAP_RECOVERY.md.

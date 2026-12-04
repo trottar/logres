@@ -1565,13 +1565,25 @@ local function blipOwner(t)
     return blipUnlocked() and mapOrdinary(Minimap) and t.map==Minimap
         and mapLeaseParentSafe(t.map,t.parent)
 end
+-- P0580: a suspended clean preference belongs only to the same open lease.
+-- Cancel without touching native state; the existing restore transaction owns it.
+function NativeAccess:CancelCleanBlipRecovery(reason)
+    if not self.cleanBlipRecoveryLease then return end
+    self.cleanBlipRecoveryLease=nil;self.cleanBlipRecoveryResult=reason
+    local o=Logres.LiveMinimapQuests
+    if o and o.cleanBlipOwner==self and not (self.blipTrial and self.blipTrial.clean) then o.cleanBlipOwner=nil end
+end
 function NativeAccess:RefreshCleanBlipControl()
     local t,s=self.blipTrial,self.liveMapShell
-    if s then pcall(s.RenderCleanBlipState,s,t~=nil,t and t.pending==true or false,t and t.clean==true or false) end
+    if s then pcall(s.RenderCleanBlipState,s,t~=nil,t and t.pending==true or false,t and t.clean==true or false,self.cleanBlipRecoveryLease~=nil) end
 end
 function NativeAccess:RestoreBlipTrial(reason)
+    -- Only indoor suspension may survive its restore or deferred regen restore.
+    if reason~="clean-context-lost" and reason~="combat-ended" then
+        self:CancelCleanBlipRecovery(reason)
+    end
     local t=self.blipTrial
-    if not t then return true,"no-trial" end
+    if not t then self:RefreshCleanBlipControl();return true,"no-trial" end
     if not blipOwner(t) then
         t.pending=true;self.blipTrialReason="restore-deferred";self:RefreshCleanBlipControl();return false,self.blipTrialReason
     end
@@ -1594,7 +1606,7 @@ function NativeAccess:RestoreBlipTrial(reason)
     self.blipTrial=nil;self.blipTrialReason="restored-"..reason
     if t.clean then
         local overlay=Logres.LiveMinimapQuests
-        if overlay and overlay.cleanBlipOwner==self then overlay.cleanBlipOwner=nil end
+        if overlay and overlay.cleanBlipOwner==self and not self.cleanBlipRecoveryLease then overlay.cleanBlipOwner=nil end
         if reason=="manual" then self.cleanBlipsWanted=false end
     end
     self:RefreshCleanBlipControl()
@@ -1602,6 +1614,9 @@ function NativeAccess:RestoreBlipTrial(reason)
     return true,self.blipTrialReason
 end
 function NativeAccess:StepBlipTrial(clean)
+    if not clean and self.cleanBlipRecoveryLease then
+        self:CancelCleanBlipRecovery("developer-trial");self:RefreshCleanBlipControl()
+    end
     if clean and not self.cleanBlipPrepared then return false,"clean-cue-unavailable" end
     local lease=self.liveMapLease
     if not blipUnlocked() or not lease or not self.liveMapRequested or self.liveMapClosePending
@@ -1661,8 +1676,9 @@ function NativeAccess:RefreshBlipTrial()
     self.blipTrialReason="refresh-requested-visual-unverified"
     return true,self.blipTrialReason
 end
--- P0572: acquire once per eligible open (or deliberate button click).
--- Do not reassert scaling on a timer, zoom, movement or tracking event.
+-- P0572: acquire once per eligible open or deliberate button click.
+-- P0580 also permits one reacquisition after confirmed indoor suspension.
+-- Never reassert scaling on a timer, zoom, movement or tracking event.
 function NativeAccess:TryCleanBlips()
     local s,o,l=self.liveMapShell,Logres.LiveMinimapQuests,self.liveMapLease
     local function refuse(reason)
@@ -1705,16 +1721,45 @@ function NativeAccess:TryCleanBlips()
     return true,self.cleanBlipReason
 end
 function NativeAccess:ToggleCleanBlips()
-    if self.blipTrial then
+    if self.blipTrial or self.cleanBlipRecoveryLease then
         self.cleanBlipsWanted=false
         return self:RestoreBlipTrial("manual")
     end
     self.cleanBlipsWanted=true
     return self:TryCleanBlips()
 end
-function NativeAccess:UpdateCleanBlipView(view)
+function NativeAccess:UpdateCleanBlipView(view,why,ordinaryIndoor)
     local t,s,o=self.blipTrial,self.liveMapShell,Logres.LiveMinimapQuests
+    -- A confirmed indoor, non-instanced transition is the sole new automatic
+    -- recovery cause. Unknown reads, instances, and failed capability gates
+    -- do not arm recovery. Native stock must be restored before reacquisition.
+    if ordinaryIndoor==true and t and t.clean and self.cleanBlipsWanted~=false
+        and not self.cleanBlipRecoveryLease and self.liveMapLease and self.liveMapRequested
+        and not self.liveMapClosePending and Logres:GetPreference("immersionEnabled")==true then
+        self.cleanBlipRecoveryLease=self.liveMapLease
+        self.cleanBlipRecoveryResult="indoor-suspended"
+    end
+    if self.cleanBlipRecoveryLease then
+        if self.cleanBlipRecoveryLease~=self.liveMapLease or not self.liveMapRequested
+            or self.liveMapClosePending or self.cleanBlipsWanted==false
+            or Logres:GetPreference("immersionEnabled")~=true
+            or not o or o.cleanBlipOwner~=self or not o.running
+            or (not view and (not why or why=="shell-hidden" or why=="inactive" or why=="native-map-identity-changed")) then
+            self:CancelCleanBlipRecovery("lease-or-context-ended");self:RefreshCleanBlipControl()
+        elseif not t and view and view.combat==false and blipUnlocked()
+            and o.presented and o.fieldReady and o.markerReady and o.territoryReady
+            and o.cache and o.cache.result and o.cache.result.densityMapStatus=="ordinary-list" then
+            -- Consume before the attempt, including refusal. Repeated ordinary
+            -- draws can never retry a failed acquire or reassert a zero scale.
+            self:CancelCleanBlipRecovery("attempted")
+            self.cleanBlipRecoveryAttempts=(self.cleanBlipRecoveryAttempts or 0)+1
+            local ok,reason=self:TryCleanBlips()
+            self.cleanBlipRecoveryResult=ok and "outdoor-reacquired" or reason
+            return
+        end
+    end
     if not t or not t.clean then return end
+    if t.pending and self.cleanBlipRecoveryLease then return end
     local valid=view and o and o.fieldReady and o.markerReady and o.territoryReady
         and o.cache and o.cache.result and o.cache.result.densityMapStatus=="ordinary-list"
     local visible,shown=false,false
@@ -1741,7 +1786,10 @@ function NativeAccess:GetBlipTrialStatus()
         requestedScale=self.blipTrialLastScale,restorePolicy=self.blipTrialRestorePolicy,
         wheelPolicy="native-unchanged",reason=self.blipTrialReason or "not-requested",
         clean=t and t.clean==true or false,cleanWanted=self.cleanBlipsWanted~=false,
-        cleanReason=self.cleanBlipReason or "not-requested"}
+        cleanReason=self.cleanBlipReason or "not-requested",
+        cleanRecoveryPending=self.cleanBlipRecoveryLease~=nil,
+        cleanRecoveryAttempts=self.cleanBlipRecoveryAttempts or 0,
+        cleanRecoveryResult=self.cleanBlipRecoveryResult or "not-requested"}
 end
 
 -- Only a deferred close of the still-valid lease may keep its read-only
@@ -1756,6 +1804,9 @@ function NativeAccess:CanRetainDeferredMinimap()
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
+    if self.cleanBlipRecoveryLease then
+        self:CancelCleanBlipRecovery("lease-release");self:RefreshCleanBlipControl()
+    end
     if self.blipTrial and not self:RestoreBlipTrial("lease-release") then
         self.liveMapReason="blip-restore-deferred";return false
     end
@@ -2050,6 +2101,9 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
     end
     self.liveMapRequested = wanted == true
     if not self.liveMapRequested then
+        if self.cleanBlipRecoveryLease then
+            self:CancelCleanBlipRecovery("close-requested");self:RefreshCleanBlipControl()
+        end
         self.liveMapCloseSource=source=="binding" and "binding" or source=="command" and "command"
             or source=="close-button" and "close-button" or source=="location-data-unavailable" and "location-data-unavailable"
             or source=="rotation-changed" and "rotation-changed" or "other"
@@ -2154,6 +2208,9 @@ function NativeAccess:Toggle(key)
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
         self.liveMapCloseSource = "native-access-requested"
+        if self.cleanBlipRecoveryLease then
+            self:CancelCleanBlipRecovery("stock-request");self:RefreshCleanBlipControl()
+        end
         if self.blipTrial and not self:RestoreBlipTrial("stock-request") then
             self.liveMapClosePending=true;self.liveMapStockPending=key=="navigation"
             self.liveMapReason="blip-restore-deferred";return false,self.liveMapReason

@@ -5,7 +5,7 @@ import shutil, subprocess
 R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text(encoding='utf-8')
 s=read('Logres/Navigation/MinimapPreview.lua').split('-- P0544: independent native-minimap quest presentation trial.',1)[1]
-for t in ('local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64','function Regions:Validate','function Regions:Plan','function Overlay:GroupMarkers','self.fieldReady and cache.model','view.width/2-PIN_SIZE/2','view.height/2-PIN_SIZE/2','read(IsOutdoors)~=true','read(IsInInstance)~=false','view.mapType~=3','ordinary-world-basis-candidate','cache.revision==revision','cache.rows==rows','cache.radius','self.driver:SetScript("OnUpdate",nil)','self:GroupMarkers(cache.accepted,view)','active.FocusQuestID','b:EnableMouse(false)','root:EnableMouse(false)'):
+for t in ('local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64','function Regions:Validate','function Regions:Plan','function Overlay:GroupMarkers','self.fieldReady and cache.model','view.width/2-PIN_SIZE/2','view.height/2-PIN_SIZE/2','read(IsOutdoors),read(IsInInstance)','outdoors~=true or instanced~=false','outdoors==false and instanced==false','view.mapType~=3','ordinary-world-basis-candidate','cache.revision==revision','cache.rows==rows','cache.radius','self.driver:SetScript("OnUpdate",nil)','self:GroupMarkers(cache.accepted,view)','active.FocusQuestID','b:EnableMouse(false)','root:EnableMouse(false)'):
     assert t in s,t
 for t in ('Minimap:Set','Minimap:Hide','Minimap:Show','GetChildren(','GetRegions(','SetParent(','C_Timer','hooksecurefunc','SetCVar(','SetSuperTrackedQuestID,'):
     assert t not in s,t

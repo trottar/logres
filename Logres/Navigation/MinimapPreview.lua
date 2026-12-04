@@ -747,6 +747,9 @@ function Preview:BuildCleanBlipControls(owner)
         GameTooltip:SetText("Chart blips")
         GameTooltip:AddLine("Clean map hides ALL native blips, not just quests.",1,0.88,0.65,true)
         GameTooltip:AddLine("Click to switch between clean and stock markers. Stock is restored on close.",0.94,0.84,0.62,true)
+        if owner.cleanBlipRecoveryLease then
+            GameTooltip:AddLine("Stock indoors. Clean map resumes outdoors once ready; click Keep stock to cancel.",1,0.88,0.65,true)
+        end
         GameTooltip:AddLine("Without a scale getter, restore uses normal scale 1.",0.94,0.84,0.62,true)
         GameTooltip:AddLine("W waypoint; C corpse; P1-P4 party. Edge W/C indicate direction, not an exact point.",.66,.83,1,true)
         GameTooltip:AddLine("Historical services: M mailbox, Ct class trainer, Pt profession trainer, T other trainer, F flight, I inn, R repair, B bank, A auction, St stable, Pv battlemaster, V vendor, H healer, G guide, Tb tabard, Pe petition, Ba barber, Rf reforge, Tm transmog.",.83,.73,.51,true)
@@ -779,9 +782,9 @@ function Preview:BuildCleanBlipControls(owner)
     return true
 end
 
-function Preview:RenderCleanBlipState(active,pending,clean)
+function Preview:RenderCleanBlipState(active,pending,clean,recovering)
     if not self.cleanBlipReady then return end
-    self.cleanBlipLabel:SetText(pending and "Restore blips" or active and "Stock blips" or "Clean map")
+    self.cleanBlipLabel:SetText(pending and "Restore blips" or active and "Stock blips" or recovering and "Keep stock" or "Clean map")
     if not clean then
         local overlay=Logres.LiveMinimapQuests
         if overlay and overlay.ClearDetails then overlay:ClearDetails("stock-mode") end
@@ -1741,7 +1744,10 @@ do
         if not self.shellRoot or read(self.shellRoot.IsShown,self.shellRoot)~=true then return nil,"shell-hidden" end
         -- A zone map is not proof of multi-floor compatibility. Limit this
         -- first live trial to ordinary outdoor, non-instanced zone charts.
-        if read(IsOutdoors)~=true or read(IsInInstance)~=false then return nil,"surface-context-unavailable" end
+        local outdoors,instanced=read(IsOutdoors),read(IsInInstance)
+        if outdoors~=true or instanced~=false then
+            return nil,"surface-context-unavailable",outdoors==false and instanced==false
+        end
         if not ordinary(Minimap) or Minimap~=self.nativeMap then return nil,"native-map-identity-changed" end
         local probe=Logres:GetModule("NavigationSourceProbe")
         if not probe or not probe.ReadMinimapProjection then return nil,"projection-unavailable" end
@@ -2208,9 +2214,9 @@ do
     end
     function Overlay:Tick()
         local ok=pcall(function()
-            local view,why=self:Context()
+            local view,why,ordinaryIndoor=self:Context()
             if not view then
-                if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
+                if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil,why,ordinaryIndoor) end
                 self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return
             end
             if self.view and self.view.combat and not view.combat then self.dirty=true end

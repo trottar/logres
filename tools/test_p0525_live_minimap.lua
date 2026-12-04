@@ -1157,3 +1157,58 @@ writes=scaleWrites;native:UpdateCleanBlipView(o.view);assert(scaleWrites==writes
 assert(native:ToggleLiveMinimap("binding"));restored532();detailReady=true
 print("P0573 detail preflight, lost source stock restoration and no reassert PASS")
 print("P0572 clean chart one-write entry, heading, stock fallback, reopen, capability refusal, failed restore, combat/OFF and wheel preservation PASS")
+
+-- P0580: ordinary indoor suspension restores native scale exactly once,
+-- then consumes a one-shot recovery only once an ordinary outdoor view is ready.
+;(function()
+local function indoor()
+    o.presented=false;o.view=nil;o.cache=nil
+    native:UpdateCleanBlipView(nil,"surface-context-unavailable",true)
+end
+local function outdoor(combat,source)
+    o.presented=true;o.view={combat=combat,build="71139",rotating=false,facing=0}
+    o.cache={result={densityMapStatus=source or "ordinary-list"}}
+    native:UpdateCleanBlipView(o.view)
+end
+local function status()return native:GetBlipTrialStatus()end
+native.cleanBlipsWanted=true;scale=1.25;open532();assert(status().clean)
+writes=scaleWrites;indoor()
+assert(scale==1.25 and scaleWrites==writes+1 and click and not cue.shown and not status().active)
+assert(status().cleanRecoveryPending and o.cleanBlipOwner==native and s.cleanBlipLabel.text=="Keep stock")
+for i=1,5 do indoor() end;assert(scaleWrites==writes+1)
+-- Returning basis/source may briefly be unavailable; no write until ready.
+native:UpdateCleanBlipView(nil,"player-world-unavailable",false)
+outdoor(false,"unknown");assert(scaleWrites==writes+1 and status().cleanRecoveryPending)
+local attempts=status().cleanRecoveryAttempts
+outdoor(false);assert(scale==0 and scaleWrites==writes+2 and status().clean and not status().cleanRecoveryPending)
+assert(status().cleanRecoveryAttempts==attempts+1 and status().cleanRecoveryResult=="outdoor-reacquired")
+for i=1,5 do outdoor(false) end;assert(scaleWrites==writes+2)
+-- Repeated natural cycles, not a lifetime single-use flag.
+indoor();outdoor(false);assert(scale==0 and scaleWrites==writes+4)
+-- Keep stock cancels automatic recovery without any new native write.
+indoor();writes=scaleWrites;button.scripts.OnClick()
+assert(not status().cleanRecoveryPending and not status().cleanWanted and not o.cleanBlipOwner)
+outdoor(false);assert(scaleWrites==writes and scale==1.25)
+button.scripts.OnClick();assert(scale==0)
+-- Ordinary loss other than indoors never auto-recovers.
+native:UpdateCleanBlipView(nil,"player-world-unavailable",false);writes=scaleWrites
+outdoor(false);assert(scaleWrites==writes and not status().cleanRecoveryPending and scale==1.25)
+button.scripts.OnClick();assert(scale==0)
+-- Refusal on a recovered context is consumed even if the capability later returns.
+indoor();detailReady=false;writes=scaleWrites;attempts=status().cleanRecoveryAttempts
+outdoor(false);assert(scaleWrites==writes and not status().cleanRecoveryPending and status().cleanRecoveryAttempts==attempts+1)
+detailReady=true;outdoor(false);assert(scaleWrites==writes);button.scripts.OnClick();assert(scale==0)
+-- Suspend while locked; existing regen restore, then reacquire only OOC.
+locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");writes=scaleWrites;indoor()
+assert(status().pending and status().cleanRecoveryPending and scaleWrites==writes)
+outdoor(true);assert(scaleWrites==writes)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED")
+assert(scale==1.25 and scaleWrites==writes+1 and status().cleanRecoveryPending)
+outdoor(false);assert(scale==0 and scaleWrites==writes+2 and status().clean)
+-- Close and developer trial cannot leave a stale recovery callback.
+indoor();assert(native:ToggleLiveMinimap("binding"));restored532();assert(not o.cleanBlipOwner and not status().cleanRecoveryPending)
+open532();assert(status().clean);indoor();assert(native:StepBlipTrial());assert(not status().cleanRecoveryPending and not o.cleanBlipOwner)
+assert(native:RestoreBlipTrial("manual"));assert(native:ToggleLiveMinimap("binding"));restored532()
+assert(wheelReads==0 and wheelWrites==0)
+print("P0580 indoor restore, readiness wait, one-shot recovery, repeated cycles, Keep stock, refusal, combat and close PASS")
+end)()

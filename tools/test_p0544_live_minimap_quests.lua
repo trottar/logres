@@ -680,15 +680,22 @@ print('P0559 actual owned hatching, capped overlap, focus halo, source cache, co
 -- redraws do not request withdrawal. No new native writes in the renderer.
 locked=false;basis="ordinary-world-basis-candidate";outdoors=true;inInstance=false
 O=fresh();O:Start(shell);assert(O.running and O.view)
-local seen,lost=0,0
-local owner={UpdateCleanBlipView=function(_,view)
-    if view then assert(view.mapID==map);seen=seen+1 else lost=lost+1 end
+local seen,lost,indoors=0,0,0
+local owner={UpdateCleanBlipView=function(_,view,why,ordinaryIndoor)
+    if view then assert(view.mapID==map);seen=seen+1 else
+        lost=lost+1
+        if ordinaryIndoor then assert(why=="surface-context-unavailable");indoors=indoors+1 end
+    end
 end}
 O.cleanBlipOwner=owner
 O:Tick();assert(seen==1 and lost==0)
 O:Clear("zoom-transition");assert(lost==0)
 O:Tick();assert(seen==2 and lost==0)
-basis="player-world-unavailable";O:Tick();assert(lost==1)
+basis="player-world-unavailable";O:Tick();assert(lost==1 and indoors==0)
+outdoors=false;O:Tick();assert(lost==2 and indoors==1)
+inInstance=true;O:Tick();assert(lost==3 and indoors==1)
+inInstance=false;outdoors=nil;O:Tick();assert(lost==4 and indoors==1)
+outdoors=true;basis="ordinary-world-basis-candidate";O:Tick();assert(seen==3)
 O.cleanBlipOwner=nil;O:Stop()
 print("P0572 actual leased view callback and context-loss path PASS")
 

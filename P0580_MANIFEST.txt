@@ -1,0 +1,33 @@
+P0580 Clean map indoor recovery
+Verified baseline: 66e9f4f47e2a9e89c18bed3af59fc16c3220f83c
+Candidate runtime version: 0.0.437-dev
+PREWRITE: 428/428 STATIC PASS
+POSTWRITE: 428/428 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0572_CLEAN_CHART_BLIPS.md
+docs/memory/evidence/P0579_SERVICE_COLLISIONS.md
+docs/memory/evidence/P0580_CLEAN_MAP_RECOVERY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0544_live_minimap_quests_contract.py
+tools/check_p0572_clean_chart_blips_contract.py
+tools/check_p0580_clean_map_recovery_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0544_live_minimap_quests.lua
+P0580_MANIFEST.txt

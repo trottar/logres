@@ -1,3 +1,7 @@
+## P0580 — Clean map indoor recovery (2026-12-04)
+
+P0579 `66e9f4f` Forever71139 session347 #41434–41442 FAIL: clean active/18 services outside; indoor restores stock; outside ordinary projection resumes but clean0/services0, wanted true. Both initial captures cap18/collision offsets0, omitted23/24; cluster runtime unverified. P0580 one-shot same-lease recovery only after confirmed indoor non-instanced loss and OOC ordinary ready return; Keep stock cancels, restoration unchanged, no new polling/native setters. Failed acquire consumes token; other loss remains manual. Terrain L-072 and layering L-025 separate; L-078 OPEN; L-079 OPEN, client UNVERIFIED. docs/memory/evidence/P0580_CLEAN_MAP_RECOVERY.md.
+
 ## P0579 — Bounded service collision placement (2026-12-04)
 
 P0578 `01c9cb4` Forever71139 session346 #41326–41340 user visual PASS scoped; all rendered services art, 11/18 counts, zero art fallback/query/field/perimeter/density failures; cap reached seven of eight. P0579 extends existing bounded leader placement to service-only collisions, direct anchors before deferred hints; preserve player/quest/live priority, cap18/24, unchanged atlas/source/lease. Optional saturation omission is intentional. Client UNVERIFIED; L-025/072/074 PARTIAL, L-075/076 OPEN; see docs/memory/evidence/P0579_SERVICE_COLLISIONS.md.

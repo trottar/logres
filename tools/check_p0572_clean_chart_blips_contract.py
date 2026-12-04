@@ -10,7 +10,7 @@ for t in ('self.cleanBlipPrepared','step=clean and 3 or 0','o.view.build~="71139
     assert t in trial,t
 attempt=trial.split('function NativeAccess:TryCleanBlips()',1)[1].split('function NativeAccess:ToggleCleanBlips()',1)[0]
 assert attempt.index('s.cleanBlipButton.IsVisible')<attempt.index('s.RenderCleanBlipCue')<attempt.index('s.RenderCleanBlipState')<attempt.index('self.StepBlipTrial,self,true')
-assert n.count('self:TryCleanBlips()')==2
+assert n.count('self:TryCleanBlips()')==3 # P0580 one consumed indoor recovery edge
 opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function NativeAccess:RequestLiveMinimap',1)[0]
 assert opening.index('Logres.LiveMinimapQuests.Start')<opening.index('self:TryCleanBlips()')
 assert 'SetTracking' not in trial and 'ClearAllTracking' not in trial and 'OnUpdate' not in n
@@ -18,7 +18,7 @@ cue=v.split('function Preview:BuildCleanBlipControls(owner)',1)[1].split('-- P05
 for t in ('host:Hide()','cue:EnableMouse(false);cue:EnableMouseWheel(false)','button:SetFrameStrata("HIGH")','Stock blips','Clean map','ALL native blips','normal scale 1','cue:SetPoint("CENTER",map,"CENTER",0,0)','-math.sin(angle)*10,math.cos(angle)*10','ordinary(view.facing)','heading:Hide()'):
     assert t in cue,t
 assert 'self.cleanBlipOwner:UpdateCleanBlipView(view)' in v and 'self.cleanBlipOwner:UpdateCleanBlipView(nil)' in v
-assert 'TryCleanBlips' not in v and '"clean","cleanWanted","cleanReason"' in d
+assert 'TryCleanBlips' not in v and '"clean","cleanWanted","cleanReason","cleanRecoveryPending"' in d
 assert 'P0572' in (R/'docs/memory/CURRENT.md').read_text()
 assert (R/'docs/memory/evidence/P0572_CLEAN_CHART_BLIPS.md').is_file()
 engine=os.environ.get('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('lua') or shutil.which('texlua');assert engine

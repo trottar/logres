@@ -389,7 +389,7 @@ function Logres:CaptureBugIncident()
     end), {"status","enabled","locked","secure","readOnly","setterPresent"})
     incident.snapshot.nativeBlipTrial=pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("NativeAccess"):GetBlipTrialStatus()
-    end), {"active","step","pending","requestedScale","restorePolicy","wheelPolicy","reason","clean","cleanWanted","cleanReason"})
+    end), {"active","step","pending","requestedScale","restorePolicy","wheelPolicy","reason","clean","cleanWanted","cleanReason","cleanRecoveryPending","cleanRecoveryAttempts","cleanRecoveryResult"})
     incident.snapshot.liveMinimapProgression=pickTraceStatus(ownedTraceStatus(function()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and shell:GetLiveProgressionStatus()
