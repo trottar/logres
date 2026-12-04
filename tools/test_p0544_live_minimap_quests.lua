@@ -3,7 +3,7 @@
 local root=assert(arg[1])
 local modules={}
 local L={Theme={mediaRoot="Interface\\AddOns\\Logres\\Media\\",
-    minimapQuestField={texture="droplet-field.tga"}},MinimapLiveActive=true}
+    minimapQuestField={texture="diamond-field.tga"}},MinimapLiveActive=true}
 function L:RegisterModule(name,options)
     local m={enabled=true};function m:IsEnabled() return self.enabled end
     modules[name]=m;return m
@@ -43,11 +43,11 @@ function frameMethods:SetStartPoint(...) if refusedEndpoint then error("line den
 function frameMethods:SetEndPoint(...) self.finish={...} end
 function frameMethods:SetColorTexture(...) if refusedTiles then error("tile denied") end;self.color={...} end
 function frameMethods:SetTexture(texture)
-    if refusedTiles and texture=="droplet-field.tga" then return false end
+    if refusedTiles and texture=="diamond-field.tga" then return false end
     self.texture=texture;return true
 end
 function frameMethods:SetBlendMode(mode) self.blend=mode end
-function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="droplet-field.tga" then error("field UV denied") end;self.coords={...} end
+function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="diamond-field.tga" then error("field UV denied") end;self.coords={...} end
 function frameMethods:SetFixedFrameLevel(on) self.fixedLevel=on end
 function frameMethods:SetTexelSnappingBias(n) self.snapBias=n end
 function frameMethods:SetSnapToPixelGrid(on) self.snap=on end
@@ -118,9 +118,48 @@ assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==f
 assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
 assert(d.markerStrata=="HIGH" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
 local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2 and first.passThrough=="RightButton")
-assert(#O.field<=4356 and d.renderPolicy=="merged-gaussian-droplet-field")
+assert(#O.field<=4356 and d.renderPolicy=="merged-gaussian-diamond-perimeter")
 assert(O.fieldRoot.alpha==.65 and O.fieldRoot.parent==O.root and O.fieldRoot.mouse==false and O.fieldRoot.wheel==false and O.fieldRoot.level==21)
 local R=L.MinimapQuestRegions
+-- P0567 actual material planner: separated compact clusters, non-overlap,
+-- boundary-only connections, deterministic grading and clipped segments.
+do
+    local v={grid=72,width=360,height=360,radius=180,x=0,y=0,rotating=false}
+    local m={view=v,tiles={}}
+    for _,cx in ipairs({10,40}) do
+        for y=10,20,2 do
+            for x=cx,cx+10,2 do m.tiles[y*72+x+1]={code=65535,span=1} end
+        end
+    end
+    local marks,edges=R:Diamonds(m)
+    local count=0
+    for id,a in pairs(marks) do
+        count=count+1
+        for other,b in pairs(marks) do if other>id then
+            assert(a.right+1<=b.left or b.right+1<=a.left or a.top+1<=b.bottom or b.top+1<=a.bottom,"diamond footprints overlap")
+        end end
+    end
+    assert(count==72 and #edges==40,"expected two independent 6x6 perimeter loops")
+    for _,e in ipairs(edges) do
+        local a,b=assert(marks[e.a]),assert(marks[e.b]);local ax,ay=(e.a-1)%72,math.floor((e.a-1)/72)
+        local bx,by=(e.b-1)%72,math.floor((e.b-1)/72)
+        assert(math.abs(ax-bx)+math.abs(ay-by)==2 and (ax<30)==(bx<30))
+        local cx=ax<30 and 10 or 40
+        assert(ax==cx or ax==cx+10 or ay==10 or ay==20)
+        assert(bx==cx or bx==cx+10 or by==10 or by==20)
+        assert(math.abs(e.x1-(a.left+a.right)/2)<1e-9 and math.abs(e.y2-(b.top+b.bottom)/2)<1e-9)
+    end
+    local low={R:DiamondStyle(0x3333)};local high={R:DiamondStyle(0xFFFF)}
+    for i=1,5 do assert(high[i]>low[i],"nonmonotone diamond style") end
+    assert(high[1]/low[1]>2 and high[4]-low[4]>.2)
+    local x1,y1,x2,y2=R:ClipPerimeter({x1=-10,y1=-10,x2=10,y2=10},-5,5,-4,4)
+    assert(x1==-4 and y1==-4 and x2==4 and y2==4)
+    assert(not R:ClipPerimeter({x1=-10,y1=8,x2=10,y2=8},-5,5,-4,4))
+    -- A diagonal pair alone must never bridge the empty saddle.
+    m.tiles={[10*72+11]={code=65535,span=1},[12*72+13]={code=65535,span=1}}
+    local _,isolated=R:Diamonds(m);assert(#isolated==0)
+    print("P0567 independent diamond non-overlap, two perimeter loops, no interior/diagonal bridge, color/size gradient and segment clipping PASS")
+end
 local function assertPlan(p,view)
     assert(p.width>0 and p.height>0 and p.x>=-view.width/2-1e-9 and p.x+p.width<=view.width/2+1e-9)
     assert(p.y<=view.height/2+1e-9 and p.y-p.height>=-view.height/2-1e-9)
@@ -137,15 +176,15 @@ local function verifyVisible(O)
     local dx,dy=O.fieldRoot.point[4],O.fieldRoot.point[5]
     for i,art in pairs(O.fieldActive) do
         assert(art.shown and art.parent==O.fieldRoot and art.point[1]=="TOPLEFT" and art.point[2]==O.fieldRoot and art.point[3]=="CENTER")
-        assert(art.drawLayer=="OVERLAY" and art.texture=="droplet-field.tga" and art.blend=="BLEND")
+        assert(art.drawLayer=="OVERLAY" and art.texture=="diamond-field.tga" and art.blend=="BLEND")
         local l,t=art.point[4]+dx,art.point[5]+dy
         assert(art.width>0 and art.height>0 and l>=-O.lastDraw.width/2-1e-9 and l+art.width<=O.lastDraw.width/2+1e-9)
         assert(t<=O.lastDraw.height/2+1e-9 and t-art.height>=-O.lastDraw.height/2-1e-9)
         local u0,u1,v0,v1=0,1,0,1
-        assert(art.alpha>=.46 and art.alpha<=.62 and art.alpha*O.fieldRoot.alpha<.42)
+        assert(art.alpha>=.36 and art.alpha<=.63 and art.alpha*O.fieldRoot.alpha<.42 and art.vertex[1]>=.56 and art.vertex[2]>=.35)
         assert(art.coords[1]>=u0-1e-12 and art.coords[2]<=u1+1e-12 and art.coords[1]<art.coords[2])
         assert(art.coords[3]>=v0-1e-12 and art.coords[4]<=v1+1e-12 and art.coords[3]<art.coords[4])
-        local tile=assert(O.fieldMesh.droplets[i]);local w,h=tile.right-tile.left,tile.top-tile.bottom
+        local tile=assert(O.fieldMesh.diamonds[i]);local w,h=tile.right-tile.left,tile.top-tile.bottom
         assert(math.abs(art.coords[1]-(u0+(u1-u0)*(art.point[4]-tile.left)/w))<1e-12)
         assert(math.abs(art.coords[2]-(u0+(u1-u0)*(art.point[4]+art.width-tile.left)/w))<1e-12)
         assert(math.abs(art.coords[3]-(v0+(v1-v0)*(tile.top-art.point[5])/h))<1e-12)
@@ -153,8 +192,19 @@ local function verifyVisible(O)
         count=count+1
     end
     assert(count==O.tiles)
+    local lineCount=0
+    for _,line in ipairs(O.perimeterLines) do
+        if line.shown then
+            assert(line.parent==O.fieldRoot and line.mouse==false and line.wheel==false and line.hitThickness==0)
+            for _,p in ipairs({line.start,line.finish}) do
+                assert(p[2]==O.fieldRoot and math.abs(p[3]+dx)<=O.lastDraw.width/2 and math.abs(p[4]+dy)<=O.lastDraw.height/2)
+            end
+            lineCount=lineCount+1
+        end
+    end
+    assert(lineCount==O.perimeterSegments and #O.perimeterLines<=2592)
 end
-verifyVisible(O);assert(#O.field==O.tiles)
+verifyVisible(O);assert(#O.field==O.tiles and O.perimeterSegments>0 and O.perimeterReady)
 -- Validate unchanged projection/crop and the new display's summed density.
 local view=O.lastDraw
 local model={cells={{x=view.x+80,y=view.y+40,weight=1.0},{x=view.x+180,y=view.y,weight=1.5},
@@ -289,9 +339,9 @@ for _,theta in ipairs({0,0.73}) do
         local x0=math.floor((v.x*c-v.y*s)/step+0.5)-v.grid/2
         local y0=math.floor((v.x*s+v.y*c)/step+0.5)-v.grid/2
         local count=0
-        for i,tile in pairs(R:Droplets(m)) do
+        for i,tile in pairs(R:Diamonds(m)) do
             local x,y=x0+(i-1)%v.grid,y0+math.floor((i-1)/v.grid)
-            assert(y%2==0 and (x+math.floor(y/2))%2==0)
+            assert(y%2==0 and x%2==0)
             assert(tile.right>tile.left and tile.top>tile.bottom and tile.u0==0 and tile.u1==1)
             assert(tile.right-tile.left<=7.5 and tile.top-tile.bottom<=9.5)
             out[string.format("%d:%d",x,y)]=tile.code;count=count+1
@@ -304,13 +354,13 @@ for _,theta in ipairs({0,0.73}) do
     local shared=0
     for key,code in pairs(marks1) do
         local x,y=key:match("^(-?%d+):(-?%d+)$");x,y=tonumber(x),tonumber(y)
-        if x>=x2 and x<x2+n2 and y>=y2 and y<y2+n2 then
-            assert(marks2[key]==code,"droplet phase changed after recenter");shared=shared+1
+        if x>=math.max(x1,x2)+2 and x<math.min(x1+n1,x2+n2)-2 and y>=math.max(y1,y2)+2 and y<math.min(y1+n1,y2+n2)-2 then
+            assert(marks2[key]==code,"diamond phase changed after recenter");shared=shared+1
         end
     end
     for key,code in pairs(marks2) do
         local x,y=key:match("^(-?%d+):(-?%d+)$");x,y=tonumber(x),tonumber(y)
-        if x>=x1 and x<x1+n1 and y>=y1 and y<y1+n1 then assert(marks1[key]==code) end
+        if x>=math.max(x1,x2)+2 and x<math.min(x1+n1,x2+n2)-2 and y>=math.max(y1,y2)+2 and y<math.min(y1+n1,y2+n2)-2 then assert(marks1[key]==code) end
     end
     assert(shared>0)
     u.facing=u.facing+0.1;if v.rotating then assert(not R:MeshOffset(m2.view,u)) end
@@ -378,6 +428,11 @@ refusedFieldUV=true;local savedRadius,savedZoom=radius,zoom;radius,zoom=70,3;O.d
 assert(O.running and O.tiles==0 and O.markers>0 and not O.fieldReady and O.fieldFailures==1)
 for _,art in ipairs(O.field) do assert(not art.shown) end
 refusedFieldUV=false;O:Stop();radius,zoom=savedRadius,savedZoom
+-- Contour capability failure keeps diamonds and accepted-marker fallback.
+refusedEndpoint=true;O=fresh();O:Start(shell)
+assert(O.tiles>0 and O.markers>0 and O.fieldReady and not O.perimeterReady and O.perimeterFailures==1 and O.perimeterSegments==0)
+for _,line in ipairs(O.perimeterLines) do assert(not line.shown) end
+O:Stop();refusedEndpoint=false
 questieLoaded=true;O=fresh();O:Start(shell);assert(O.running and O.regions>0 and O.markers>0 and O.questieState=="loaded-or-loading")
 local beforeForeign=writes;O.buttons[1].scripts.OnClick(O.buttons[1]);assert(writes==beforeForeign+1,"owned focus should not depend on foreign addon load state")
 O:Stop();questieLoaded=false

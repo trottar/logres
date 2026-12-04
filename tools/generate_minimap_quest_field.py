@@ -70,8 +70,25 @@ def build_droplet_asset():
     return struct.pack('<BBBHHBHHHHBB', 0,0,2,0,0,0,0,0,size,size,32,0x28) + data
 
 
+def build_diamond_asset():
+    """Original neutral faceted diamond, tinted only by owned vertex color."""
+    size=64
+    data=bytearray()
+    for y in range(size):
+        for x in range(size):
+            u,v=(x+.5)/size-.5,(y+.5)/size-.5
+            d=abs(u)/.43+abs(v)/.46
+            alpha=1-smooth(.96,1.02,d)
+            shade=(.98 if u<0 and v<0 else .83 if u>0 and v>0 else .91)
+            shade*=.62+.38*(1-smooth(.77,.95,d))
+            g=round(255*shade)
+            data.extend((g,g,g,round(255*alpha)))
+    return struct.pack('<BBBHHBHHHHBB',0,0,2,0,0,0,0,0,size,size,32,0x28)+data
+
+
 if __name__ == '__main__':
     target = Path(__file__).resolve().parents[1] / 'Logres/Media/Compass/minimap_quest_field.tga'
     target.write_bytes(build_asset())
     target.with_name("minimap_quest_field_pigment.tga").write_bytes(build_asset(pigment_palette))
     target.with_name("minimap_quest_field_droplet.tga").write_bytes(build_droplet_asset())
+    target.with_name("minimap_quest_field_diamond.tga").write_bytes(build_diamond_asset())

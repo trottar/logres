@@ -1,5 +1,5 @@
 # P0486: q35 PASS; P0487 docs; L-030 PARTIAL.
-# L-075/076 OPEN;P0566 R1 pending;P0565 FAIL;P0566 R0 REFUSED;P0564/63 FAIL;P0562 combat FAIL/OOC PASS;P0561 PARTIAL;P0560 PASS/PARTIAL;P0559 FAIL;P0557/58 BLOCKED;P0556 PARTIAL;P0555 FAIL;P0554 pending;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
+# L-075/076 OPEN;P0567;P0566 PARTIAL;P0565 FAIL;P0566 R0 REFUSED;P0564/63 FAIL;P0562 combat FAIL/OOC PASS;P0561 PARTIAL;P0560 PASS/PARTIAL;P0559 FAIL;P0557/58 BLOCKED;P0556 PARTIAL;P0555 FAIL;P0554 pending;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
 # P0490 hover PASS/combat FAIL; P0491 reveal PASS/fade FAIL.
 # P0492 fade; P0493 sibling, P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -96,7 +96,7 @@ P0356 XP/P0355 primary stock ownership: evidence/handoffs. P0321/L-019 BLOCKED, 
 
 P0321 GossipFrame restoration FIRST contingent in-client gate; L-022 focused-quest artifact, L-027 native popup, L-028 target debuffs OPEN; L-019 public distribution BLOCKED; L-031 natural compass validation DEFERRED. WoW runtime remains UNVERIFIED. P0354 R0 Git SHA guard, P0354 R1 check_checker_version_policy.py, P0354 R2 check_memory_health.py: REFUSED with zero tracked writes; P0354 R3 passed. P0355 R0 handoff assertion REFUSED before shadow checks, zero tracked writes. P0355 R1 historical P0354 checker REFUSED at 191/226 because check_memory_health.py marker missing; zero tracked writes. P0353 R0 checker refusal preserved. See `docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md`, `docs/memory/handoffs/P0353_FULL_HANDOFF_ARCHIVE.md`, and P0355 evidence. P0337 `cfdc07af` and D-046 preview-first, D-047 frozen camera, D-048 offline only preserved.
 
-## Next action and historical continuity
+## Next action
 
 226/226 PREWRITE/POSTWRITE STATIC, diff check, manifest; commit/push then verify main.
 

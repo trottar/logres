@@ -1,3 +1,7 @@
+## P0567 — Graded diamond opportunity perimeter (2026-12-03)
+
+P0566 `dce5996` verified, Forever 71139 session329 #39425/27/29/31/33: user readability PASS, gradient FAIL, native duplication OPEN. P0567 user-approved independent diamonds, bronze-to-gold size/opacity gradient and connected perimeter only; bounded world lattice, no interior links or native mutations. L-074 PARTIAL, combat freeze/closure/taint and L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0567_MINIMAP_DIAMOND_PERIMETER.md.
+
 ## P0566 R1 — Minimap opportunity droplets (2026-12-03)
 
 P0565 `3b511621` verified; #39337/39/41/43/45 field rendered but user reports no visible change: visual FAIL. P0566 R0 was delivered without required full audit; user PREWRITE rejected CURRENT >9800 and interrupted, clean HEAD/no manifest confirmed. R1 replaces wash with sparse gold seeds, derived from unchanged merged Gaussian mesh and absolute staggered lattice; same projection, clipping, pool, cadence, native fallback, hatches and pennons. Combat freeze/closure/taint and native duplication remain OPEN, L-074 PARTIAL. Client UNVERIFIED. docs/memory/evidence/P0566_MINIMAP_OPPORTUNITY_DROPLETS.md.

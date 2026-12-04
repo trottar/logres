@@ -346,7 +346,7 @@ theme.minimapQuestRegion = {
 
 -- P0548: palette applied to the combined geographic field, not per pin.
 theme.minimapQuestField = {
-    texture = MEDIA_ROOT .. "Compass\\minimap_quest_field_droplet.tga",
+    texture = MEDIA_ROOT .. "Compass\\minimap_quest_field_diamond.tga",
 }
 
 theme.compass = {

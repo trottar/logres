@@ -1249,13 +1249,18 @@ do
         if p and math.abs(p.x)<=view.width*FIELD_PAD/FIELD_GRID
             and math.abs(p.y)<=view.height*FIELD_PAD/FIELD_GRID then return p end
     end
-    -- P0566 R1: separate material planner. Retain the merged samples and
-    -- run-length tiles for density, then place sparse geographic seeds.
-    -- Lattice phase is absolute in the mesh basis, not viewport-relative.
-    local function dropletDensity(code)
+    -- P0567: grade the same quantized field on a fixed geographic lattice.
+    -- Connect only adjacent samples at the admitted region's boundary. No
+    -- hull across disjoint clusters, no interior lattice, no overlapping art.
+    local DIAMOND_THRESHOLD, DIAMOND_STEP, PERIMETER_CAP = 0.15,2,2592
+    local function diamondDensity(code)
         return (code%16+math.floor(code/16)%16+math.floor(code/256)%16+math.floor(code/4096)%16)/60
     end
-    function Regions:Droplets(mesh)
+    function Regions:DiamondStyle(code)
+        local q=diamondDensity(code)
+        return .35+.65*q,.56+.44*q,.35+.51*q,.17+.35*q,.36+.27*q
+    end
+    function Regions:Diamonds(mesh)
         local v=mesh.view
         local n=v.grid
         local sx,sy=v.width/n,v.height/n
@@ -1264,29 +1269,78 @@ do
         if v.rotating then c,s=math.cos(v.facing),math.sin(v.facing) end
         local x0=math.floor((v.x*c-v.y*s)/step+0.5)-n/2
         local y0=math.floor((v.x*s+v.y*c)/step+0.5)-n/2
-        local marks={}
+        local nodes,marks,edges,boundary,seen={},{},{},{},{}
         for i,tile in pairs(mesh.tiles) do
             local col,row=(i-1)%n,math.floor((i-1)/n)
-            local q=dropletDensity(tile.code)
-            for k=0,tile.span-1 do
-                local gx,gy=x0+col+k,y0+row
-                -- Stagger every second row. Deterministic thinning makes
-                -- weak regions sparse, and never rerolls during movement.
-                if q>0 and gy%2==0 and (gx+math.floor(gy/2))%2==0 then
-                    local h=((gx%4093)*197+(gy%4093)*269)%4093
-                    if h/4093<0.45+0.55*math.min(1,q*2) then
-                        local scale=0.78+0.22*q
-                        local w=math.min(7.5,sx*1.55)*scale
-                        local hgt=math.min(9.5,sy*1.8)*scale
-                        local x=-v.width/2+(col+k+0.5)*sx
-                        local y=v.height/2-(row+0.5)*sy
-                        marks[row*n+col+k+1]={code=tile.code,left=x-w/2,right=x+w/2,
-                            top=y+hgt/2,bottom=y-hgt/2,u0=0,u1=1,v0=0,v1=1}
+            if diamondDensity(tile.code)>=DIAMOND_THRESHOLD and (y0+row)%DIAMOND_STEP==0 then
+                for k=0,tile.span-1 do
+                    local gx=x0+col+k
+                    if gx%DIAMOND_STEP==0 then
+                        local id=row*n+col+k+1
+                        nodes[id]={code=tile.code,x=-v.width/2+(col+k+0.5)*sx,
+                            y=v.height/2-(row+0.5)*sy,gx=gx,gy=y0+row}
                     end
                 end
             end
         end
-        return marks
+        local function link(a,b)
+            if a>b then a,b=b,a end
+            local key=a*n*n+b
+            if seen[key] then return end
+            assert(#edges<PERIMETER_CAP)
+            seen[key]=true;boundary[a]=true;boundary[b]=true
+            local p,q=nodes[a],nodes[b]
+            edges[#edges+1]={a=a,b=b,x1=p.x,y1=p.y,x2=q.x,y2=q.y}
+        end
+        -- Visit complete 2x2 lattice squares. A 3-of-4 square joins the
+        -- neighbors of its missing corner; adjacent 2-of-4 joins the pair.
+        -- Diagonal-only pairs never bridge a saddle/disconnected islands.
+        -- Full squares have no outline. Ignore mesh-edge partial squares.
+        for row=0,n-1-DIAMOND_STEP do
+            if (y0+row)%DIAMOND_STEP==0 then
+                for col=0,n-1-DIAMOND_STEP do
+                    if (x0+col)%DIAMOND_STEP==0 then
+                        local a=row*n+col+1
+                        local ids={a,a+DIAMOND_STEP,a+DIAMOND_STEP*n+DIAMOND_STEP,a+DIAMOND_STEP*n}
+                        local count,missing=0,nil
+                        for j,id in ipairs(ids) do if nodes[id] then count=count+1 else missing=j end end
+                        if count==3 then link(ids[(missing+2)%4+1],ids[missing%4+1])
+                        elseif count==2 then
+                            for j=1,4 do local k=j%4+1;if nodes[ids[j]] and nodes[ids[k]] then link(ids[j],ids[k]) end end
+                        end
+                    end
+                end
+            end
+        end
+        for id,p in pairs(nodes) do
+            local q=diamondDensity(p.code)
+            -- Boundary samples remain present so every edge terminates at a
+            -- diamond. Interior marks thin deterministically, with no reroll.
+            local h=((p.gx%4093)*197+(p.gy%4093)*269+(p.gx%97)*(p.gy%89)*53)%4093
+            if boundary[id] or h/4093<q^1.35 then
+                local scale=self:DiamondStyle(p.code)
+                local w=math.min(7.5,sx*1.35)*scale
+                local hgt=math.min(9.5,sy*1.60)*scale
+                marks[id]={code=p.code,left=p.x-w/2,right=p.x+w/2,
+                    top=p.y+hgt/2,bottom=p.y-hgt/2,u0=0,u1=1,v0=0,v1=1}
+            end
+        end
+        return marks,edges
+    end
+    -- Liang-Barsky segment clipping in translated mesh coordinates.
+    function Regions:ClipPerimeter(edge,l,r,b,t)
+        local x,y,dx,dy=edge.x1,edge.y1,edge.x2-edge.x1,edge.y2-edge.y1
+        local u,v=0,1
+        local function clip(p,q)
+            if p==0 then return q>=0 end
+            local a=q/p
+            if p<0 then if a>v then return false end;u=math.max(u,a)
+            else if a<u then return false end;v=math.min(v,a) end
+            return true
+        end
+        if clip(-dx,x-l) and clip(dx,r-x) and clip(-dy,y-b) and clip(dy,t-y) and v>u then
+            return x+u*dx,y+u*dy,x+v*dx,y+v*dy
+        end
     end
     function Regions:PrepareMesh(model,view)
         local mesh=self:MeshView(view)
@@ -1506,7 +1560,7 @@ do
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil;self.lastClickable=false
         self.turnInDirections=nil;self.offsetMarkers=0
-        self:ClearTerritory()
+        self:ClearTerritory();self:ClearPerimeter()
         if not self.presented then return end
         self.presented=false
         if self.root then self.root:Hide() end
@@ -1615,7 +1669,7 @@ do
         root:SetFrameLevel(FIELD_LEVEL)
         if type(root.SetFixedFrameLevel)=="function" then root:SetFixedFrameLevel(true) end
         self.layerPolicy="independent-high-terrain-anchor"
-        self.field={};self.fieldActive={};self.fieldFree={};self.buttons={}
+        self.field={};self.fieldActive={};self.fieldFree={};self.buttons={};self.perimeterLines={}
         self.fieldReady=pcall(function()
             local artPolicy=Logres.Theme.minimapQuestField
             assert(type(artPolicy)=="table" and type(artPolicy.texture)=="string")
@@ -1631,6 +1685,7 @@ do
             -- lazily acquire an owned texture, at most FIELD_CAP in total.
             self.fieldFree[1]=self:NewFieldArt()
         end)
+        self.perimeterReady=self.fieldReady and type(self.fieldRoot.CreateLine)=="function"
         self.markerClickReady=true
         self.markerReady=pcall(function()
         for i=1,PIN_CAP do
@@ -1763,13 +1818,43 @@ do
         if type(art.SetSnapToPixelGrid)=="function" then art:SetSnapToPixelGrid(false) end
         return art
     end
+    function Overlay:ClearPerimeter()
+        for _,line in ipairs(self.perimeterLines or {}) do line:Hide() end
+        self.perimeterSegments=0
+    end
+    function Overlay:DrawPerimeter(mesh,l,r,b,t)
+        local count=0
+        for _,edge in ipairs(mesh.perimeter) do
+            local x1,y1,x2,y2=Regions:ClipPerimeter(edge,l+1,r-1,b+1,t-1)
+            if x1 then
+                count=count+1;assert(count<=PERIMETER_CAP)
+                local line=self.perimeterLines[count]
+                if not line then
+                    line=self.fieldRoot:CreateLine(nil,"ARTWORK")
+                    self.perimeterLines[count]=line;line:Hide()
+                    if type(line.EnableMouse)=="function" then line:EnableMouse(false) end
+                    if type(line.EnableMouseWheel)=="function" then line:EnableMouseWheel(false) end
+                    line:SetHitRectThickness(0);line:SetThickness(.8)
+                    line:SetColorTexture(.76,.56,.29,.44)
+                end
+                if line.fieldX1~=x1 or line.fieldY1~=y1 or line.fieldX2~=x2 or line.fieldY2~=y2 then
+                    line:SetStartPoint("CENTER",self.fieldRoot,x1,y1)
+                    line:SetEndPoint("CENTER",self.fieldRoot,x2,y2)
+                    line.fieldX1,line.fieldY1,line.fieldX2,line.fieldY2=x1,y1,x2,y2
+                end
+                line:Show()
+            end
+        end
+        for i=count+1,#self.perimeterLines do self.perimeterLines[i]:Hide() end
+        self.perimeterSegments=count
+    end
     function Overlay:DrawField(view,cache)
         local mesh=self.fieldMesh
         local offset=mesh and Regions:MeshOffset(mesh.view,view)
         if not offset then
             mesh=Regions:PrepareMesh(cache.model,view)
             offset=assert(Regions:MeshOffset(mesh.view,view))
-            mesh.droplets=Regions:Droplets(mesh)
+            mesh.diamonds,mesh.perimeter=Regions:Diamonds(mesh)
             self.fieldMesh=mesh
             self.fieldRoot:SetSize(mesh.view.width,mesh.view.height)
             self.fieldRebuilds=(self.fieldRebuilds or 0)+1
@@ -1783,7 +1868,7 @@ do
         local l,r=-view.width/2-offset.x,view.width/2-offset.x
         local b,t=-view.height/2-offset.y,view.height/2-offset.y
         local tiles={}
-        for i,tile in pairs(mesh.droplets) do tiles[i]=Regions:ClipTile(tile,l,r,b,t) end
+        for i,tile in pairs(mesh.diamonds) do tiles[i]=Regions:ClipTile(tile,l,r,b,t) end
         local count,writes=0,0
         -- Release before acquire. The padded samples do not allocate art
         -- outside the visible square; only the clipped spans own textures.
@@ -1808,12 +1893,17 @@ do
             if art.fieldCode~=tile.code or art.fieldU0~=tile.u0 or art.fieldU1~=tile.u1
                 or art.fieldV0~=tile.v0 or art.fieldV1~=tile.v1 then
                 art:SetTexCoord(tile.u0,tile.u1,tile.v0,tile.v1)
-                art:SetAlpha(0.46+0.16*dropletDensity(tile.code))
+                local _,red,green,blue,alpha=Regions:DiamondStyle(tile.code)
+                art:SetVertexColor(red,green,blue);art:SetAlpha(alpha)
                 art.fieldCode=tile.code;art.fieldU0,art.fieldU1,art.fieldV0,art.fieldV1=tile.u0,tile.u1,tile.v0,tile.v1
                 art:Show();writes=writes+1
             end
             count=count+1
         end
+        if self.perimeterReady then
+            local ok=pcall(self.DrawPerimeter,self,mesh,l,r,b,t)
+            if not ok then self.perimeterReady=false;self.perimeterFailures=(self.perimeterFailures or 0)+1;self:ClearPerimeter() end
+        else self:ClearPerimeter() end
         local plans,cropped=Regions:Plan(cache.model,view)
         self.regions,self.peakDensity,self.croppedRegions,self.tiles=#plans,mesh.peak,cropped,count
         self.fieldTileWrites=(self.fieldTileWrites or 0)+writes
@@ -1905,7 +1995,7 @@ do
                 for _,art in ipairs(self.field) do art.fieldCode=nil;art:Hide() end
                 self.fieldActive={};self.fieldFree={}
                 for _,art in ipairs(self.field) do self.fieldFree[#self.fieldFree+1]=art end
-                self.fieldMesh=nil
+                self.fieldMesh=nil;self:ClearPerimeter()
                 self.regions,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0
             end
             self.lastDraw=view
@@ -2019,7 +2109,9 @@ do
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
                 or self.markerClickReady==false and "right-click-pass-through-unavailable" or "native-accepted-source",
             markerClickReady=self.markerClickReady==true,
-            renderPolicy="merged-gaussian-droplet-field",
+            renderPolicy="merged-gaussian-diamond-perimeter",
+            perimeterReady=self.perimeterReady==true,perimeterSegments=self.perimeterSegments or 0,
+            perimeterFailures=self.perimeterFailures or 0,perimeterPool=#(self.perimeterLines or {}),
             layerPolicy=self.layerPolicy,
             overlayStrata=self.root and read(self.root.GetFrameStrata,self.root),
             overlayLevel=self.root and read(self.root.GetFrameLevel,self.root),

@@ -15,7 +15,7 @@ for token in ('local FIELD_GRID, ATLAS_SIZE = 64,1024','local FIELD_CAP = (FIELD
               'art:SetTexCoord(tile.u0,tile.u1,tile.v0,tile.v1)','assert(#self.field<FIELD_CAP)',
               'self.fieldFree[#self.fieldFree+1]=art','table.remove(self.fieldFree) or self:NewFieldArt()',
               'local ok=pcall(self.DrawField,self,view,cache)','if not ok then self.fieldReady=false;',
-              'renderPolicy="merged-gaussian-droplet-field"'):
+              'renderPolicy="merged-gaussian-diamond-perimeter"'):
     assert token in s,token
 # P0554 permits only the independently owned connector Line color call.
 # Density remains atlas-only; all other presentation/native guards apply
@@ -34,14 +34,18 @@ territory,post=rest.split(territory_end,1)
 assert territory.count('SetColorTexture(')==1
 assert 'line:SetColorTexture(0.86,0.73,0.48,s.focus and 0.72 or 0.42)' in territory
 assert 'self.territoryRoot:CreateLine(nil,"ARTWORK")' in territory
-assert 'SetColorTexture(' not in pre+post+after
+outline,rest=(pre+post+after).split('    function Overlay:DrawPerimeter(mesh,l,r,b,t)',1)
+perimeter,rest=rest.split('    function Overlay:DrawField(view,cache)',1)
+assert perimeter.count('SetColorTexture(')==1 and 'self.fieldRoot:CreateLine(nil,"ARTWORK")' in perimeter
+assert 'line:SetColorTexture(.76,.56,.29,.44)' in perimeter
+assert 'SetColorTexture(' not in outline+rest
 for token in ('Minimap:Set', 'GetChildren(', 'GetRegions(', 'SetParent(',
               'SetMinimapObject', 'QuestieLoader','C_Timer','hooksecurefunc','pin.art:SetVertexColor'):
     assert token not in s,token
 assert s.count('probe:CaptureQuestDensityEvidence(')==1 and s.count('OnUpdate')==2
 # P0566 changes the active material, not the merged density/atlas reference.
 # All historical palette/geometry invariants below remain intact.
-assert 'Compass\\\\minimap_quest_field_droplet.tga' in read('Logres/Media/Theme.lua')
+assert 'Compass\\\\minimap_quest_field_diamond.tga' in read('Logres/Media/Theme.lua')
 for field in ('peakDensity','fieldGrid','fieldPool','fieldFailures','renderPolicy'):
     assert '"'+field+'"' in read('Logres/Dev/Panel.lua'),field
 asset=(R/'Logres/Media/Compass/minimap_quest_field.tga').read_bytes()

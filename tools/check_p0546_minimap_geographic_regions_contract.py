@@ -15,7 +15,7 @@ for token in ('local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64',
               'pin:SetFixedFrameLevel(true)', 'art:SetBlendMode("BLEND")',
               'pcall(button.SetPassThroughButtons,button,"RightButton")',
               'self.markerClickReady~=true', 'art.fieldCode=nil;art:Hide()',
-              'renderPolicy="merged-gaussian-droplet-field"'):
+              'renderPolicy="merged-gaussian-diamond-perimeter"'):
     assert token in s,token
 # P0554 permits only the independently owned connector Line color call.
 # Density remains atlas-only; all other presentation/native guards apply
@@ -34,7 +34,11 @@ territory,post=rest.split(territory_end,1)
 assert territory.count('SetColorTexture(')==1
 assert 'line:SetColorTexture(0.86,0.73,0.48,s.focus and 0.72 or 0.42)' in territory
 assert 'self.territoryRoot:CreateLine(nil,"ARTWORK")' in territory
-assert 'SetColorTexture(' not in pre+post+after
+outline,rest=(pre+post+after).split('    function Overlay:DrawPerimeter(mesh,l,r,b,t)',1)
+perimeter,rest=rest.split('    function Overlay:DrawField(view,cache)',1)
+assert perimeter.count('SetColorTexture(')==1 and 'self.fieldRoot:CreateLine(nil,"ARTWORK")' in perimeter
+assert 'line:SetColorTexture(.76,.56,.29,.44)' in perimeter
+assert 'SetColorTexture(' not in outline+rest
 for token in ('SetMinimapObject', 'QuestieLoader',
               'GetChildren(', 'GetRegions(', 'Minimap:Set', 'SetParent(', 'hooksecurefunc', 'C_Timer'):
     assert token not in s,token
