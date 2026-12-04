@@ -1,3 +1,9 @@
+## P0571 R1 — Objective X-hatching (2026-12-04)
+
+P0570 `ffe105d` verified; Forever session334 user reports suppression/zoom and close/reopen restoration PASS scoped. Diamond field and connected border accepted as final design. P0571 R1 replaces objective slashes with independent graded X marks on a world-phased lattice, focused priority, coarsening within existing 384 physical-line cap. Historical source/coverage, diamond/perimeter, native trial and fallback unchanged. R0 handoff WITHDRAWN unaudited; no apply reported. L-074 PARTIAL; combat/taint, L-075/076 OPEN; client UNVERIFIED. docs/memory/evidence/P0571_OBJECTIVE_X_HATCH.md.
+
+Audit: R0 prior assistant package bypassed canonical builder/full suite, exceeded CURRENT and handoff budgets (9877/8013), omitted apply/stage/deploy and was withdrawn without user-reported application. R1 reconstructed exact remote P0570 tree 0f29ab2d05cf57556d776ef9d7fb4bb4faf41455. Reviewed P0546/48/59/60/63/67/68/69/70 contracts; supersede only old diagonal interval representation and strengthen actual-source geometry checks. Retain physical line cap, focus palette, source refusal, native fallback and input lifecycle. Require full exact candidate suite, Lua parse, canonical archive/readback/refusal/rollback before delivery. Client UNVERIFIED.
+
 ## P0570 — Restore trial zoom (2026-12-04)
 
 P0569 `04b8b4a` verified, Forever 71139 session333 #39783–39797: scale suppression/terrain/overlay/normal-1 restoration scoped PASS; user reports wheel zoom FAIL during trial, PASS after restore. P0570 retains native click/motion gate and leaves original wheel state/handler untouched; explicit OOC trial only. L-074 PARTIAL, L-075/076 OPEN; client UNVERIFIED. docs/memory/evidence/P0570_NATIVE_BLIP_ZOOM.md.

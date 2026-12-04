@@ -609,18 +609,47 @@ local bad={};for k,value in pairs(v)do bad[k]=value end;bad.generation=nil
 empty,reason,stats=T:Plan({r1},bad,101)
 assert(#empty==0 and reason=='projection-rejected' and stats.rejected==2)
 assert(O.territoryProjection.visible==4 and O.territoryProjection.rejected==0)
-local last,high,low=nil,0,0
-for _,s in ipairs(strokes) do
-    assert(s.l<s.r and s.l>=-139 and s.r<=139 and s.l+s.k>=-139-1e-9 and s.r+s.k<=139+1e-9)
-    if last and last.k==s.k then assert(last.r<=s.l+1e-7,'overlap accumulated') end
-    if s.focus then high=high+1 else low=low+1 end
-    last=s
+local high,low=0,0
+local function validateCrosses(lines,view)
+    assert(#lines%2==0 and #lines<=384)
+    local centers={}
+    for i=1,#lines,2 do
+        local a,b=lines[i],lines[i+1]
+        local x,y=(a.x1+a.x2)/2,(a.y1+a.y2)/2
+        local radius=(a.x2-a.x1)/2
+        assert(radius>=1-1e-8 and radius<=3.2+1e-8 and a.focus==b.focus)
+        assert(math.abs(a.y2-a.y1-2*radius)<1e-8 and math.abs(b.y1-b.y2-2*radius)<1e-8)
+        assert(a.x1==b.x1 and a.x2==b.x2 and a.y1==b.y2 and a.y2==b.y1)
+        for _,l in ipairs({a,b}) do
+            assert(math.abs(l.x1)<=view.width/2-1+1e-8 and math.abs(l.x2)<=view.width/2-1+1e-8)
+            assert(math.abs(l.y1)<=view.height/2-1+1e-8 and math.abs(l.y2)<=view.height/2-1+1e-8)
+        end
+        for _,c in ipairs(centers) do assert(math.abs(x-c.x)>=radius+c.r or math.abs(y-c.y)>=radius+c.r,"cross footprints overlap") end
+        centers[#centers+1]={x=x,y=y,r=radius}
+    end
+    return centers
 end
-assert(high>0 and low>0)
+local centers=validateCrosses(strokes,v)
+for _,s in ipairs(strokes) do if s.focus then high=high+1 else low=low+1 end end
+assert(high>0 and low>0 and O.territoryStrokes==#strokes)
 for _,line in ipairs(O.territoryLines) do assert(line.mouse==false and line.wheel==false and line.hitThickness==0) end
--- Duplicate footprints produce identical strokes (not additive opacity).
+-- Duplicate and reversed support order leave the same non-additive marks.
 local a=T:Plan({r1},v,101);local c=T:Plan({r1,r1},v,101);assert(#a==#c)
-for i=1,#a do assert(math.abs(a[i].l-c[i].l)<1e-7 and math.abs(a[i].r-c[i].r)<1e-7)end
+local function equal(a,b) assert(#a==#b);for i=1,#a do for _,k in ipairs({'x1','y1','x2','y2'}) do assert(math.abs(a[i][k]-b[i][k])<1e-7) end;assert(a[i].focus==b[i].focus) end end
+equal(a,c);equal(strokes,T:Plan({r2,r1},v,101))
+-- World-phase translation keeps shared samples in place relative to terrain.
+local moved={};for k,value in pairs(v)do moved[k]=value end;moved.x=v.x+1
+local shifted=validateCrosses(T:Plan(territories,moved,101),moved)
+local dx=v.width/(2*v.radius)
+local shared=0
+for _,a in ipairs(centers) do for _,b in ipairs(shifted) do if math.abs(a.x-dx-b.x)<1e-7 and math.abs(a.y-b.y)<1e-7 then shared=shared+1 end end end
+assert(shared>0)
+-- Dense entire-map coverage must coarsen, not exceed the physical line cap.
+local dense={questID=101,points={}}
+for ix=0,10 do for iy=0,10 do dense.points[#dense.points+1]={x=.4+ix*.02,y=.4+iy*.02} end end
+local full,why=T:Plan({dense},v,101);assert(why=='historical-hatch' and #full>100 and #full<=384)
+validateCrosses(full,v)
+print('P0571 world-phased separated X marks, focus priority, duplicate/reorder invariance, viewport bounds and dense coarsening PASS')
 focused=202;O:Tick();assert(not O.buttons[1].focusHalo.shown and O.buttons[2].focusHalo.shown and territoryReads==1)
 px=.501;O:Tick();assert(territoryReads==1 and O.territoryStrokes>0)
 locked=true;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_DISABLED");O:Tick()

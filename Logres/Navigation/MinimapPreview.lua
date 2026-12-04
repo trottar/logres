@@ -1367,24 +1367,52 @@ do
             u0=tile.u0+du*(left-tile.left)/w,u1=tile.u0+du*(right-tile.left)/w,
             v0=tile.v0+dv*(tile.top-top)/h,v1=tile.v0+dv*(tile.top-bottom)/h}
     end
-    -- P0559: a separate objective territory layer. Screen-space hatch strokes
-    -- sample the union of bounded historical spawn neighborhoods. Never infer
-    -- a Blizzard blob polygon, and never sum opacity where territories overlap.
+    -- P0571: separate, world-phased x-hatching over the same historical
+    -- spawn neighborhoods. One mark per lattice node, never additive overlap.
     local Territory={}
     Logres.MinimapObjectiveTerritory=Territory
-    local TERRITORY_RADIUS, HATCH_SPACING, HATCH_CAP = 24,6,384
-    local function hatchInterval(cx,cy,rx,ry,k,hw,hh)
-        -- y=x+k; solve ellipse intersection in x, then clip to chart interior.
-        local a=1/(rx*rx)+1/(ry*ry)
-        local delta=k+cx-cy
-        local b=2*delta/(ry*ry)
-        local c=delta*delta/(ry*ry)-1
-        local discriminant=b*b-4*a*c
-        if discriminant<=0 then return end
-        local d=math.sqrt(discriminant)
-        local l=math.max(-hw,-hh-k,cx+(-b-d)/(2*a))
-        local r=math.min(hw,hh-k,cx+(-b+d)/(2*a))
-        if r-l>0.25 then return l,r end
+    local TERRITORY_RADIUS, HATCH_SPACING, HATCH_CAP = 24,10,384
+    local HATCH_RADIUS=3.2
+    local function hatchMarks(points,origin,hw,hh,rx,ry,spacing)
+        local ox,oy=origin.x%spacing,origin.y%spacing
+        local marks,count={},0
+        for _,p in ipairs(points) do
+            local i0=math.ceil((math.max(-hw,p.x-rx)-ox)/spacing)
+            local i1=math.floor((math.min(hw,p.x+rx)-ox)/spacing)
+            local j0=math.ceil((math.max(-hh,p.y-ry)-oy)/spacing)
+            local j1=math.floor((math.min(hh,p.y+ry)-oy)/spacing)
+            for j=j0,j1 do
+                local y=oy+j*spacing
+                local dy=(y-p.y)/ry
+                for i=i0,i1 do
+                    local x=ox+i*spacing
+                    local dx=(x-p.x)/rx
+                    local d2=dx*dx+dy*dy
+                    if d2<1 then
+                        local q=1-math.sqrt(d2)
+                        -- Entire glyph fits in one admitted ellipse and chart.
+                        -- Distance-based grading is not a spawn probability.
+                        local radius=math.min(HATCH_RADIUS,1.25+2*q+(p.focus and .35 or 0),
+                            q*math.min(rx,ry)/math.sqrt(2),hw-math.abs(x),hh-math.abs(y))
+                        if radius>=1 then
+                            local key=i..":"..j
+                            local prev=marks[key]
+                            if not prev then
+                                if count>=HATCH_CAP/2 then return nil end
+                                count=count+1
+                            end
+                            if not prev or (p.focus and not prev.focus) or (p.focus==prev.focus and radius>prev.radius) then
+                                marks[key]={x=x,y=y,radius=radius,focus=p.focus,i=i,j=j}
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local ordered={}
+        for _,mark in pairs(marks) do ordered[#ordered+1]=mark end
+        table.sort(ordered,function(a,b) return a.j<b.j or (a.j==b.j and a.i<b.i) end)
+        return ordered
     end
     function Territory:Plan(regions,view,focused)
         local strokes,points={},{}
@@ -1409,30 +1437,23 @@ do
             end
         end
         if #points==0 then return strokes,stats.rejected>0 and "projection-rejected" or stats.offscreen>0 and "offscreen-territory" or "no-admitted-territory",stats end
-        local spacing=math.max(HATCH_SPACING,(2*(hw+hh))/128)
-        for i=math.ceil((-hw-hh)/spacing),math.floor((hw+hh)/spacing) do
-            local k=i*spacing
-            local events={}
-            for _,p in ipairs(points) do
-                local l,r=hatchInterval(p.x,p.y,rx,ry,k,hw,hh)
-                if l then
-                    events[#events+1]={x=l,n=1,f=p.focus and 1 or 0}
-                    events[#events+1]={x=r,n=-1,f=p.focus and -1 or 0}
-                end
-            end
-            table.sort(events,function(a,b)return a.x<b.x end)
-            local n,f,previous=0,0,nil
-            for _,e in ipairs(events) do
-                if previous and n>0 and e.x-previous>1e-7 then
-                    local strong=f>0
-                    local last=strokes[#strokes]
-                    if last and last.k==k and last.focus==strong and math.abs(last.r-previous)<1e-7 then last.r=e.x
-                    else
-                        if #strokes>=HATCH_CAP then return {},"stroke-cap",stats end
-                        strokes[#strokes+1]={l=previous,r=e.x,k=k,focus=strong}
-                    end
-                end
-                n=n+e.n;f=f+e.f;previous=e.x
+        local origin=Logres.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
+            floorKey=view.floorKey,generation=view.generation,x=0,y=0})
+        if not origin then return strokes,"projection-rejected",stats end
+        -- Coarsen the entire lattice only when the original physical line
+        -- budget would be exceeded; never truncate the map in scan order.
+        local spacing=math.max(HATCH_SPACING,view.width/32,view.height/32)
+        local marks
+        for _=1,4 do
+            marks=hatchMarks(points,origin,hw,hh,rx,ry,spacing)
+            if marks then break end
+            spacing=spacing*1.5
+        end
+        if not marks then return {},"stroke-cap",stats end
+        for _,mark in ipairs(marks) do
+            local x,y,r=mark.x,mark.y,mark.radius
+            for _,d in ipairs({1,-1}) do
+                strokes[#strokes+1]={x1=x-r,y1=y-d*r,x2=x+r,y2=y+d*r,focus=mark.focus}
             end
         end
         return strokes,#strokes>0 and "historical-hatch" or "hatch-no-intersection",stats
@@ -1456,8 +1477,8 @@ do
             end
             line:SetThickness(s.focus and 1.4 or 1)
             line:SetColorTexture(0.86,0.73,0.48,s.focus and 0.72 or 0.42)
-            line:SetStartPoint("CENTER",self.root,s.l,s.l+s.k)
-            line:SetEndPoint("CENTER",self.root,s.r,s.r+s.k)
+            line:SetStartPoint("CENTER",self.root,s.x1,s.y1)
+            line:SetEndPoint("CENTER",self.root,s.x2,s.y2)
             line:Show()
         end
         for i=#strokes+1,#self.territoryLines do self.territoryLines[i]:Hide() end

@@ -1,0 +1,27 @@
+P0571 Objective X-hatching R1
+Verified baseline: ffe105da4565fa889316bbea0a9e7460e42ea94a
+Candidate runtime version: 0.0.428-dev
+PREWRITE: 421/421 STATIC PASS
+POSTWRITE: 421/421 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0571_OBJECTIVE_X_HATCH.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0559_objective_territory_contract.py
+tools/check_p0571_objective_x_hatch_contract.py
+tools/test_p0544_live_minimap_quests.lua
+P0571_MANIFEST.txt
