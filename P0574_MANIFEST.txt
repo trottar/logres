@@ -1,0 +1,16 @@
+P0574 add shared minimap tracking controls
+Verified baseline: 2526217be0374007ef8139c33fbdd4ea8a81d04d
+Candidate runtime version: 0.0.431-dev
+PREWRITE: 423/423 STATIC PASS
+POSTWRITE: 423/423 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/memory/CURRENT.md
+docs/memory/evidence/P0574_SHARED_CHART_TRACKING.md
+P0574_MANIFEST.txt

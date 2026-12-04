@@ -698,6 +698,52 @@ function Preview:BuildCleanBlipControls(owner)
         function() owner:ToggleCleanBlips() end)
     self.cleanBlipButton=button;button:Hide()
     self.cleanBlipLabel=label
+    -- The chart edits the existing Navigation preferences. The native
+    -- tracking menu remains the authority for stock-only categories.
+    if type(Logres.GetPreference) == "function" and type(Logres.SetPreference) == "function" then
+        local categories = {
+            {"auction", "Auctioneer"}, {"banker", "Banker"},
+            {"battle", "Battlemaster"}, {"inn", "Innkeeper"},
+            {"trainer", "Trainers"}, {"repair", "Repair"},
+            {"stable", "Stable Master"}, {"flight", "Flight Master"},
+        }
+        local menu = CreateFrame("Frame", nil, host)
+        menu:SetSize(158, 248)
+        menu:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -23)
+        menu:SetFrameStrata("HIGH")
+        menu:SetFrameLevel(40)
+        menu:EnableMouse(true)
+        local backing = menu:CreateTexture(nil, "BACKGROUND")
+        backing:SetAllPoints(menu)
+        backing:SetColorTexture(.11, .075, .04, .97)
+        menu:Hide()
+        local rows = {}
+        local function refresh()
+            for _, row in ipairs(rows) do
+                row.label:SetText((Logres:GetPreference(row.key) and "[x] " or "[ ] ") .. row.title)
+            end
+        end
+        for index, category in ipairs(categories) do
+            local key = "ambientNPC_" .. category[1]
+            local title = category[2]
+            local _, caption = addControl(menu, title, 150, "TOP", menu, "TOP", 0, -4-(index-1)*24,
+                function()
+                    Logres:SetPreference(key, not Logres:GetPreference(key), "minimap-tracking")
+                    refresh()
+                end)
+            rows[index] = {key=key, title=title, label=caption}
+        end
+        addControl(menu, "Close", 150, "TOP", menu, "TOP", 0, -196, function() menu:Hide() end)
+        local _, notice = addControl(menu, "Other types: Stock blips", 150, "TOP", menu, "TOP", 0, -220,
+            function() menu:Hide() end)
+        notice:SetFontObject("GameFontNormalSmall")
+        local trigger = addControl(host, "Tracking", 96, "TOP", host, "BOTTOM", 0, 0,
+            function()
+                if menu:IsShown() then menu:Hide() else refresh(); menu:Show() end
+            end)
+        trigger:SetFrameLevel(25)
+        host:SetScript("OnHide", function() menu:Hide() end)
+    end
     button:SetFrameStrata("HIGH");button:SetFrameLevel(24)
     if type(button.SetFixedFrameStrata)=="function" then button:SetFixedFrameStrata(true) end
     button:EnableMouse(true);button:EnableMouseWheel(false)

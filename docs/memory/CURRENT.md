@@ -68,7 +68,7 @@ P0409 R1/P0404 PASS;P0403 UNVERIFIED.
 P0321/P0329,camera,secure actions,q237. No polling/secret reads.
 
 ## Relevant References
-- docs/memory/evidence/P0573_CHART_DETAILS.md
+- docs/memory/evidence/P0574_SHARED_CHART_TRACKING.md
 - docs/memory/evidence/P0564_MAP_MENU_PET_CONTINUITY.md
 - docs/memory/evidence/P0563_MINIMAP_COMBAT_CONTINUITY.md
 - docs/memory/evidence/P0562_OBJECTIVE_ALIAS_AND_BLOB_CAPABILITY.md
