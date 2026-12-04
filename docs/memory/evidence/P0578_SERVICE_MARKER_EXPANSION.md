@@ -17,3 +17,7 @@ Keep P0577 eleven approved SVG strings and their exact original rendered 100x80 
 ## Validation
 
 Actual-source all-19 coverage, missing-map and texture/UV refusal fallback, slot reuse, near-player offset and leader continuity, unchanged live semantics. Full static suite, Lua syntax, exact payload/byte guards, rollback simulation and diff hygiene required before release; actual client remains UNVERIFIED. Verify naturally visible V/T and other new symbols, previous artwork, zoom and stock/clean; no contrived travel. Keep new silhouette review and remaining foreground layering and NPC clustering separate.
+
+## Runtime follow-up (P0579)
+
+P0578 `01c9cb4` Forever71139 session346 #41326–41340 user visual PASS scoped; all rendered services art, 11/18 counts, zero art fallback/query/field/perimeter/density failures; cap reached seven of eight. P0579 extends existing bounded leader placement to service-only collisions, direct anchors before deferred hints; preserve player/quest/live priority, cap18/24, unchanged atlas/source/lease. Optional saturation omission is intentional. Client UNVERIFIED; L-025/072/074 PARTIAL, L-075/076 OPEN; see docs/memory/evidence/P0579_SERVICE_COLLISIONS.md. See full intake in `docs/memory/evidence/P0579_SERVICE_COLLISIONS.md`.

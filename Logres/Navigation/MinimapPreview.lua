@@ -2301,6 +2301,8 @@ do
             detailServiceCount=self.detailServiceCount or 0,detailEdgeCount=self.detailEdgeCount or 0,
             detailMailboxCount=self.detailMailboxCount or 0,detailMailboxOffsetCount=self.detailMailboxOffsetCount or 0,
             detailArtCount=self.detailArtCount or 0,detailArtFallbackCount=self.detailArtFallbackCount or 0,
+            detailServiceCollisionOffsetCount=self.detailServiceCollisionOffsetCount or 0,
+            detailServiceCollisionOmittedCount=self.detailServiceCollisionOmittedCount or 0,
             detailReason=self.detailReason or "inactive",detailServiceReason=self.detailServiceReason or "inactive"}
     end
     -- P0573: independent detail layer, shared geographic projection and
@@ -2405,6 +2407,7 @@ do
         self.detailCount=0;self.detailLiveCount=0;self.detailServiceCount=0;self.detailEdgeCount=0
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
+        self.detailServiceCollisionOffsetCount=0;self.detailServiceCollisionOmittedCount=0
         self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
     end
     function Overlay:InvalidateDetails()
@@ -2479,6 +2482,7 @@ do
             used[#used+1]={x=point.x,y=point.y,w=20,h=20}
         end
         local result,liveCount,serviceCount,edges,missing={},0,0,0,0
+        local deferred,collisionOffsets,collisionOmitted={},0,0
         local hw,hh=view.width/2-11,view.height/2-9
         if hw<=0 or hh<=0 then return result,0,0,0,#live end
         local function overlaps(p,x,y)
@@ -2491,8 +2495,8 @@ do
             end
             return true
         end
-        local function add(row,kind,label)
-            if #result>=DETAIL_CAP then return end
+        local function add(row,kind,label,retry)
+            if #result>=DETAIL_CAP then return false end
             local p=Logres.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
                 floorKey=view.floorKey,generation=view.generation,x=row.x*view.mapWidth,y=row.y*view.mapHeight})
             if not p then if kind~="service" then missing=missing+1 end;return end
@@ -2505,11 +2509,19 @@ do
             end
             local x,y=ax,ay
             if not free(x,y) then
-                -- P0576: a fixed service approaching the player cue must not
-                -- vanish merely because the central reservation is occupied.
-                -- Use the existing bounded leader placement only for that
-                -- collision; retain ordinary service-to-service decluttering.
-                if kind=="service" and not overlaps(used[1],ax,ay) then return end
+                -- P0576 retains immediate central-cue displacement. P0579
+                -- defers service-only conflicts until all direct anchors have
+                -- had a chance. Quest/live reservations still veto optional
+                -- noncentral hints; never move a higher-priority marker.
+                if kind=="service" and not overlaps(used[1],ax,ay) then
+                    for _,reservation in ipairs(used) do
+                        if reservation.kind~="service" and overlaps(reservation,ax,ay) then return false end
+                    end
+                    if not retry then
+                        deferred[#deferred+1]={row=row,label=label}
+                        return false
+                    end
+                end
                 local found=false
                 for _,offset in ipairs({{0,24},{24,0},{0,-24},{-24,0},{24,24},{24,-24},{-24,24},{-24,-24}}) do
                     local dx,dy=ax+offset[1],ay+offset[2]
@@ -2520,10 +2532,11 @@ do
                     return
                 end
             end
-            used[#used+1]={x=x,y=y,w=20,h=16}
+            used[#used+1]={x=x,y=y,w=20,h=16,kind=kind}
             result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge}
             if kind=="service" then serviceCount=serviceCount+1 else liveCount=liveCount+1 end
             if edge then edges=edges+1 end
+            return true
         end
         for _,row in ipairs(live) do add(row,row.kind,row.label) end
         for _,row in ipairs(services) do
@@ -2531,7 +2544,17 @@ do
             local label=SERVICE_LABEL[row.kind]
             if label then add(row,"service",label) end
         end
-        return result,liveCount,serviceCount,edges,missing
+        -- Provider order is deterministic within its cached result. Keep the
+        -- same eight offsets and cap; deferred hints cannot crowd out direct
+        -- placements or turn a full optional pool into a live failure.
+        for _,candidate in ipairs(deferred) do
+            if serviceCount<SERVICE_CAP and add(candidate.row,"service",candidate.label,true) then
+                collisionOffsets=collisionOffsets+1
+            else
+                collisionOmitted=collisionOmitted+1
+            end
+        end
+        return result,liveCount,serviceCount,edges,missing,collisionOffsets,collisionOmitted
     end
     function Overlay:UpdateDetails(view,force)
         if not self:BuildDetails() then return false,"detail-art-unavailable" end
@@ -2549,7 +2572,7 @@ do
             and last.radius==view.radius and last.width==view.width and last.height==view.height
             and last.rotating==view.rotating and (not view.rotating or last.facing==view.facing)
             and self.detailDrawReservations==self.detailReservations then return true,self.detailReason end
-        local plan,nLive,nService,nEdge,missing=self:PlanDetails(view,self.detailLive,self.detailServices or {})
+        local plan,nLive,nService,nEdge,missing,nCollision,nOmitted=self:PlanDetails(view,self.detailLive,self.detailServices or {})
         if missing>0 then self:ClearDetails("detail-live-placement-unavailable");return false,self.detailReason end
         local ok=pcall(function()
             for i,pin in ipairs(self.detailPins) do
@@ -2575,6 +2598,7 @@ do
             rotating=view.rotating,facing=view.facing}
         self.detailDrawReservations=self.detailReservations
         self.detailCount=#plan;self.detailLiveCount=nLive;self.detailServiceCount=nService;self.detailEdgeCount=nEdge
+        self.detailServiceCollisionOffsetCount=nCollision or 0;self.detailServiceCollisionOmittedCount=nOmitted or 0
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
         for i,row in ipairs(plan) do

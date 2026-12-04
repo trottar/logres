@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0579 — Bounded service collision placement (2026-12-04)
+
+P0578 `01c9cb4` Forever71139 session346 #41326–41340 user visual PASS scoped; all rendered services art, 11/18 counts, zero art fallback/query/field/perimeter/density failures; cap reached seven of eight. P0579 extends existing bounded leader placement to service-only collisions, direct anchors before deferred hints; preserve player/quest/live priority, cap18/24, unchanged atlas/source/lease. Optional saturation omission is intentional. Client UNVERIFIED; L-025/072/074 PARTIAL, L-075/076 OPEN; see docs/memory/evidence/P0579_SERVICE_COLLISIONS.md.
+
 ## P0578 R1 — Expanded chart service marker family (2026-12-04)
 
 P0577 `25dbc5a` Forever71139 session344 #41106–41128 sampled illustrated markers PASS; 11 incident snapshots, art 1–14, fallback/query/field/perimeter failures zero; V/T etc remain lettering by design, user requests full family. P0578 R0 PREWRITE REFUSED: handoff 8293 bytes, missing P0360/P0362 continuity; user confirms clean P0577 HEAD. R1 adds eight supplemental symbols, retains all eleven approved RGBA cells exactly, fixes invalid texture path escape, restores memory/guards and version. Art-only; geometry, data, quest art, live labels, native lease unchanged. New artwork client UNVERIFIED; L-025 overlap OPEN/PARTIAL; NPC clustering deferred, L-074 PARTIAL; L-075/076 OPEN. docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md.

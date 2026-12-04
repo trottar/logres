@@ -715,13 +715,14 @@ function provider:QueryChartServices(m,x,y,w,h,r,enabled)
     assert(m==map and enabled.flight and r>=radius);serviceCalls=serviceCalls+1
     return {status="historical-service-index",rows={{x=.47,y=.46,kind="flight"},{x=.47,y=.46,kind="inn"},{x=.9,y=.9,kind="repair"}}}
 end
-assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==2 and O.detailEdgeCount==1 and O.detailServiceCount==1)
+assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==2 and O.detailEdgeCount==1 and O.detailServiceCount==2)
 assert(calls==1 and serviceCalls==1 and #O.detailPins==24)
 assert(O.detailPins[1].label.text=="W" and O.detailPins[2].label.text=="P1" and O.detailPins[3].label.text=="F")
 assert(O.detailPins[1].label.shown and O.detailPins[2].bg.shown)
 assert(O.detailPins[3].art.shown and not O.detailPins[3].label.shown and not O.detailPins[3].bg.shown)
-assert(O.detailArtCount==1 and O.detailArtFallbackCount==0)
-for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and pin.shown==(i<=3) and not pin.leader.mouse and not pin.leader.wheel)end
+assert(O.detailArtCount==2 and O.detailArtFallbackCount==0 and O.detailServiceCollisionOffsetCount==1)
+assert(O.detailPins[4].label.text=="I" and O.detailPins[4].leader.shown)
+for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and pin.shown==(i<=4) and not pin.leader.mouse and not pin.leader.wheel)end
 -- Stationary samples don't rescan the service index, moving units resample on the existing cadence.
 for i=1,5 do assert(O:UpdateDetails(O.view,false)) end;assert(calls==1 and serviceCalls==1)
 pos=vec(.54,.46);assert(O:UpdateDetails(O.view,false));assert(calls==2 and serviceCalls==1)
@@ -755,9 +756,37 @@ do
     local mark=p[1]
     assert(math.abs(mark.ax)<1e-7 and math.abs(mark.ay)<1e-7)
     assert(math.abs(mark.x)>=24 or math.abs(mark.y)>=22)
-    -- No broad overlap relaxation for services away from the heading cue.
+    -- P0579: service-only collisions retain both locations via bounded
+    -- displacement, but direct anchors have priority over deferred hints.
     local overlap={x=far.x,y=far.y,kind="inn"}
-    p,_,serviceN,_,missing=O:PlanDetails(v,{}, {far,overlap});assert(serviceN==1 and missing==0)
+    do
+    local nCollision,nOmitted
+    p,_,serviceN,_,missing,nCollision,nOmitted=O:PlanDetails(v,{}, {far,overlap})
+    assert(serviceN==2 and missing==0 and nCollision==1 and nOmitted==0)
+    assert(p[1].label=="M" and p[2].label=="I" and p[2].ax==p[1].ax and p[2].ay==p[1].ay)
+    assert(math.abs(p[2].x-p[2].ax)<=24 and math.abs(p[2].y-p[2].ay)<=24)
+    local function at(dx,dy,kind)
+        return {x=v.playerX+dx*v.radius/(v.width/2)/v.mapWidth,
+            y=v.playerY-dy*v.radius/(v.height/2)/v.mapHeight,kind=kind}
+    end
+    local direct=at(30,24,"banker")
+    p,_,serviceN,_,missing,nCollision=O:PlanDetails(v,{}, {far,overlap,direct})
+    assert(serviceN==3 and missing==0 and nCollision==1 and p[2].label=="B" and p[2].x==p[2].ax and p[2].y==p[2].ay)
+    for i=1,#p do for j=i+1,#p do
+        assert(math.abs(p[i].x-p[j].x)>=22 or math.abs(p[i].y-p[j].y)>=18)
+    end end
+    local repeatPlan=O:PlanDetails(v,{}, {far,overlap,direct})
+    for i,row in ipairs(p) do assert(repeatPlan[i].x==row.x and repeatPlan[i].y==row.y) end
+    -- Higher priority reservations still veto noncentral optional hints.
+    O.detailReservations={{x=p[1].ax,y=p[1].ay}}
+    p,_,serviceN,_,missing,nCollision=O:PlanDetails(v,{}, {far,overlap})
+    assert(serviceN==0 and missing==0 and nCollision==0)
+    O.detailReservations={}
+    local crowd={far};for i=1,30 do crowd[#crowd+1]=overlap end
+    p,_,serviceN,_,missing,nCollision,nOmitted=O:PlanDetails(v,{},crowd)
+    assert(serviceN<=9 and missing==0 and nCollision==serviceN-1 and nOmitted==31-serviceN and nOmitted>0)
+    print("P0579 service collision offsets, direct priority, bounded saturation and deterministic plan PASS")
+    end
     -- A saturated reservation set does not convert optional hints into a
     -- required-live-data failure or cover a higher-priority destination.
     for _,xy in ipairs({{0,24},{24,0},{0,-24},{-24,0},{24,24},{24,-24},{-24,24},{-24,-24}}) do
@@ -766,6 +795,14 @@ do
     p,_,serviceN,_,missing=O:PlanDetails(v,{}, {mailbox});assert(serviceN==0 and missing==0)
     O.detailReservations={}
     local query=provider.QueryChartServices
+    function provider:QueryChartServices()return {status="historical-service-index",rows={far,overlap}}end
+    rev=rev+1;assert(O:UpdateDetails(v,true))
+    assert(O.detailServiceCollisionOffsetCount==1 and O.detailServiceCollisionOmittedCount==0)
+    do
+    local pin2=O.detailPins[2];assert(pin2.art.shown and pin2.leader.shown)
+    assert(pin2.leader.start[3]==pin2.detailRow.ax and pin2.leader.start[4]==pin2.detailRow.ay)
+    O:ClearDetails();assert(O.detailServiceCollisionOffsetCount==0 and O.detailServiceCollisionOmittedCount==0 and not pin2.leader.shown)
+    end
     local target=mailbox
     function provider:QueryChartServices()return {status="historical-service-index",rows={target}}end
     rev=rev+1;assert(O:UpdateDetails(v,true))

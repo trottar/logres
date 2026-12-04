@@ -51,7 +51,7 @@ for token in ('pin:SetSize(20,16)', 'pin:EnableMouse(false);pin:EnableMouseWheel
               'pin.bg:Hide();pin.label:Hide()', 'pin.bg:Show();pin.label:Show()',
               'if pin.art then pin.art:Hide() end', 'pin.artAvailable=false',
               'pin.leader:SetStartPoint("CENTER",self.root,row.ax,row.ay)',
-              'if kind=="service" and not overlaps(used[1],ax,ay) then return end',
+              'if reservation.kind~="service" and overlaps(reservation,ax,ay) then return false end',
               'DETAIL_CAP, SERVICE_CAP, DETAIL_SAMPLE_TICKS=24,18,6'):
     assert token in a,token
 for token in ('SetIconScale','SetTracking','SetUserWaypoint','C_Timer','OnUpdate','SetScript(','SetParent('):
