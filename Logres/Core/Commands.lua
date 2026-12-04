@@ -3713,6 +3713,7 @@ local function printHelp()
     emit("  /logres worldtargetprobe")
     emit("  /logres ambientnpc [radius 10–200|category on/off]")
     emit("  /logres minimapartpreview | minimapcapability | nativeui minimap")
+    emit("  /logres bliptrial [next|refresh|restore] (developer trial; normal scale 1 reset if no getter)")
     emit("  /logres questiedbprobe")
     emit("  /logres navigationsourceprobe")
     emit("  /logres classpetspecialprobe")
@@ -3807,6 +3808,19 @@ local function handleCommand(message)
 
     if command == "chartauraprobe" then
         Logres.AdventurersChart:ProbeHearth(emit)
+        return
+    end
+
+    if command == "bliptrial" then
+        local native=Logres:GetModule("NativeAccess")
+        local ok,reason
+        if argument=="next" then ok,reason=native:StepBlipTrial()
+        elseif argument=="refresh" then ok,reason=native:RefreshBlipTrial()
+        elseif argument=="restore" then ok,reason=native:RestoreBlipTrial("manual")
+        else emit("Blip trial: next, refresh, or restore.");return end
+        local s=native:GetBlipTrialStatus()
+        emit("Blip trial: "..reason.."; requested scale="..tostring(s.requestedScale).."; restore="..tostring(s.restorePolicy))
+        if not ok then emit("Trial refused/deferred; restore before leaving map. Reload out of combat if restoration fails.") end
         return
     end
 

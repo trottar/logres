@@ -1,0 +1,28 @@
+P0569 Native blip-scale trial
+Verified baseline: f3bd1eb72aa4b56760c310c5be0e15adb79c960c
+Candidate runtime version: 0.0.426-dev
+PREWRITE: 419/419 STATIC PASS
+POSTWRITE: 419/419 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Commands.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0569_NATIVE_BLIP_TRIAL.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0569_native_blip_trial_contract.py
+tools/test_p0525_live_minimap.lua
+P0569_MANIFEST.txt

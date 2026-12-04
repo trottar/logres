@@ -987,3 +987,57 @@ native:OnNativeEvent("CVAR_UPDATE","rotateMinimap")
 assert(not native:GetLiveProjectionIntent() and not native:CanRetainDeferredMinimap() and stops==before+1)
 locked=false;location="Dun Morogh";native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532()
 print("P0564 deferred close, independent intent, invalidation and exact restore PASS")
+
+-- P0569 exact live-lease trial: explicit steps, native input off before scale
+-- writes, no setter on routine map use, exact captured restoration or normal reset.
+local click,motion,wheel=true,false,true
+local scale,scaleWrites,refreshes=1.25,0,0
+local failScale,failReset,failInput=false,false,false
+function Minimap:IsMouseClickEnabled() return click end
+function Minimap:IsMouseMotionEnabled() return motion end
+function Minimap:IsMouseWheelEnabled() return wheel end
+function Minimap:SetMouseClickEnabled(v) assert(not locked);click=v end
+function Minimap:SetMouseMotionEnabled(v) assert(not locked);motion=v;if failInput then failInput=false;error("partial input failure") end end
+function Minimap:EnableMouseWheel(v) assert(not locked);wheel=v end
+function Minimap:GetIconScale() return scale end
+function Minimap:SetIconScale(v)
+    assert(not locked and not click and not motion and not wheel)
+    scaleWrites=scaleWrites+1;scale=v
+    if failScale and v<1 then error("partial scale failure") end
+    if failReset and v>=1 then error("restore failure") end
+end
+function Minimap:UpdateBlips() assert(not locked);refreshes=refreshes+1 end
+assert(not native:StepBlipTrial());assert(scaleWrites==0)
+open532();assert(scaleWrites==0)
+for i,v in ipairs({1,0.1,0.01,0}) do
+    assert(native:StepBlipTrial());assert(scale==v and not click and not motion and not wheel)
+    local status=native:GetBlipTrialStatus()
+    assert(status.active and status.step==i and status.requestedScale==v and status.restorePolicy=="captured")
+end
+assert(native:RefreshBlipTrial() and refreshes==1)
+assert(native:StepBlipTrial() and scale==1.25 and click and not motion and wheel)
+assert(not native:GetBlipTrialStatus().active)
+assert(native:StepBlipTrial());assert(native:StepBlipTrial());assert(native:ToggleLiveMinimap("binding"));restored532()
+assert(scale==1.25 and click and not motion and wheel)
+-- Combat defers the restore and never performs a setter. Regen restores before close.
+open532();assert(native:StepBlipTrial());assert(native:StepBlipTrial());locked=true
+local before=scaleWrites;native:OnNativeEvent("PLAYER_REGEN_DISABLED")
+assert(not native:StepBlipTrial() and not native:RestoreBlipTrial("manual") and scaleWrites==before)
+assert(native:GetBlipTrialStatus().pending and not click)
+assert(not native:ToggleLiveMinimap("binding"));locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532()
+assert(scale==1.25 and click and wheel and not native:GetBlipTrialStatus().active)
+-- Setter failure after a mutation rolls back; failed reset retains the input gate and lease.
+open532();assert(native:StepBlipTrial());failScale=true;assert(not native:StepBlipTrial());failScale=false
+assert(scale==1.25 and click and wheel and not native:GetBlipTrialStatus().active)
+assert(native:StepBlipTrial());assert(native:StepBlipTrial());failReset=true
+assert(not native:ToggleLiveMinimap("binding") and native.liveMapLease and not click and native:GetBlipTrialStatus().pending)
+failReset=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(click and wheel and scale==1.25)
+-- Missing/secret captures refuse before writes; no getter explicitly resets normal scale 1.
+open532();local getter=Minimap.GetIconScale;Minimap.GetIconScale=function()return secret end
+before=scaleWrites;assert(not native:StepBlipTrial() and scaleWrites==before and click and wheel)
+Minimap.GetIconScale=getter;failInput=true;assert(not native:StepBlipTrial() and scaleWrites==before and click and wheel and not motion)
+Minimap.GetIconScale=nil;assert(native:StepBlipTrial());assert(native:GetBlipTrialStatus().restorePolicy=="normal-1-reset")
+assert(native:StepBlipTrial());assert(native:RestoreBlipTrial("manual") and scale==1 and click and wheel)
+Minimap.GetIconScale=getter
+assert(native:ToggleLiveMinimap("binding"));restored532()
+print("P0569 explicit scale trial, input guard, exact or explicit normal restoration, failure, combat, lease release PASS")

@@ -65,6 +65,9 @@ local WORLD_TRIAL_PANEL_ACTIONS = {
     {id = "worldEnemyPanelOn", label = "World Enemy ON", command = "worldenemy on"},
     {id = "worldEnemyPanelOff", label = "World Enemy OFF", command = "worldenemy off"},
     {id = "worldEnemyPanelStatus", label = "World Enemy Status", command = "worldenemy status"},
+    {id = "blipScaleTrial", label = "Blip Trial (reset 1)", command = "bliptrial next"},
+    {id = "blipScaleRefresh", label = "Refresh Native Blips", command = "bliptrial refresh"},
+    {id = "blipScaleRestore", label = "Restore Blips", command = "bliptrial restore"},
 }
 
 local function ensureDiagnosticsDB()
@@ -384,6 +387,9 @@ function Logres:CaptureBugIncident()
     incident.snapshot.nativeQuestBlobCapability=pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("NativeAccess"):ProbeQuestBlobCapability()
     end), {"status","enabled","locked","secure","readOnly","setterPresent"})
+    incident.snapshot.nativeBlipTrial=pickTraceStatus(ownedTraceStatus(function()
+        return self:GetModule("NativeAccess"):GetBlipTrialStatus()
+    end), {"active","step","pending","requestedScale","restorePolicy","reason"})
     incident.snapshot.liveMinimapProgression=pickTraceStatus(ownedTraceStatus(function()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and shell:GetLiveProgressionStatus()

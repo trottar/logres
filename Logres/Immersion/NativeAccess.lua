@@ -1508,6 +1508,7 @@ function NativeAccess:UpdateLiveMapMoveMode()
     local direct=self.liveMapLease and self.liveMapLease.directDrag
     -- Never switch input planes halfway through a native terrain gesture.
     if direct and direct.gesture and not direct.gesture.finished then active=false end
+    if self.blipTrial then active=false end
     shell:SetMoveMode(active)
 end
 
@@ -1540,6 +1541,111 @@ function NativeAccess:SetLiveMinimapZoom(level)
     self:RefreshLiveMinimapZoom()
 end
 
+-- P0569: explicit, session-only developer trial. No automatic suppression.
+-- The exact Forever API documents no icon-scale getter. The button explicitly
+-- establishes normal scale 1 if a readable getter is absent; this is a reset,
+-- not an assertion about a pre-existing foreign icon-scale preference.
+local BLIP_TRIAL_SCALES={1,0.1,0.01,0}
+local BLIP_INPUT={{"IsMouseClickEnabled","SetMouseClickEnabled"},
+    {"IsMouseMotionEnabled","SetMouseMotionEnabled"},{"IsMouseWheelEnabled","EnableMouseWheel"}}
+local function blipUnlocked()
+    local ok,locked=pcall(InCombatLockdown)
+    return ok and mapOrdinary(locked) and locked==false
+end
+local function blipWrite(map,method,value)
+    local ok,result=pcall(map[method],map,value)
+    return ok and mapOrdinary(result) and result~=false
+end
+local function blipOwner(t)
+    return blipUnlocked() and mapOrdinary(Minimap) and t.map==Minimap
+        and mapLeaseParentSafe(t.map,t.parent)
+end
+function NativeAccess:RestoreBlipTrial(reason)
+    local t=self.blipTrial
+    if not t then return true,"no-trial" end
+    if not blipOwner(t) then
+        t.pending=true;self.blipTrialReason="restore-deferred";return false,self.blipTrialReason
+    end
+    -- Restore icon visibility before enabling native input, even if the
+    -- original setter threw after a partial mutation. Retain failed tokens.
+    if t.scaleTouched then
+        if not blipWrite(t.map,"SetIconScale",t.restoreScale) then
+            t.pending=true;self.blipTrialReason="scale-restore-failed";return false,self.blipTrialReason
+        end
+        t.scaleTouched=false
+    end
+    local restored=true
+    for i,token in ipairs(t.input) do
+        if token.touched then
+            if blipWrite(t.map,BLIP_INPUT[i][2],token.value) then token.touched=false
+            else restored=false end
+        end
+    end
+    if not restored then t.pending=true;self.blipTrialReason="input-restore-failed";return false,self.blipTrialReason end
+    self.blipTrial=nil;self.blipTrialReason="restored-"..reason
+    self.blipTrialLastScale=t.restoreScale
+    return true,self.blipTrialReason
+end
+function NativeAccess:StepBlipTrial()
+    local lease=self.liveMapLease
+    if not blipUnlocked() or not lease or not self.liveMapRequested or self.liveMapClosePending
+        or Logres:GetPreference("immersionEnabled")~=true or not mapOrdinary(Minimap)
+        or lease.map~=Minimap or not mapFrameSafe(lease.map) then return false,"open-live-map-out-of-combat" end
+    local t=self.blipTrial
+    if t and t.pending then return false,"restore-required" end
+    if t and t.step==#BLIP_TRIAL_SCALES then return self:RestoreBlipTrial("cycle") end
+    if not t then
+        local map=lease.map
+        if type(map.SetIconScale)~="function" then return false,"icon-scale-api-unavailable" end
+        local ok,parent=pcall(map.GetParent,map)
+        if not ok or not mapOrdinary(parent) or not mapLeaseParentSafe(map,parent) then return false,"native-owner-unavailable" end
+        t={map=map,parent=parent,input={},step=0,restoreScale=1,restorePolicy="normal-1-reset"}
+        if type(map.GetIconScale)=="function" then
+            local read,scale=pcall(map.GetIconScale,map)
+            if not read or not mapNumber(scale,0.001,100) then return false,"prior-scale-unverified" end
+            t.restoreScale=scale;t.restorePolicy="captured"
+        end
+        for i,pair in ipairs(BLIP_INPUT) do
+            if type(map[pair[1]])~="function" or type(map[pair[2]])~="function" then return false,"input-api-unavailable" end
+            local read,value=pcall(map[pair[1]],map)
+            if not read or not mapOrdinary(value) or type(value)~="boolean" then return false,"input-state-unverified" end
+            t.input[i]={value=value}
+        end
+        cancelMapDirectDrag(lease.directDrag,self.liveMapShell)
+        self.liveMapShell:CancelMoveMode()
+        self.blipTrial=t;self.blipTrialRestorePolicy=t.restorePolicy
+        for i,token in ipairs(t.input) do
+            token.touched=true
+            if not blipWrite(map,BLIP_INPUT[i][2],false) then
+                self:RestoreBlipTrial("setup-failed");return false,"input-disable-failed"
+            end
+        end
+    end
+    if not blipOwner(t) then return false,"native-owner-unavailable" end
+    local scale=BLIP_TRIAL_SCALES[t.step+1]
+    t.scaleTouched=true
+    if not blipWrite(t.map,"SetIconScale",scale) then
+        self:RestoreBlipTrial("setter-failed");return false,"scale-setter-failed"
+    end
+    t.step=t.step+1;self.blipTrialLastScale=scale;self.blipTrialReason="scale-requested-visual-unverified"
+    return true,self.blipTrialReason
+end
+function NativeAccess:RefreshBlipTrial()
+    local t=self.blipTrial
+    if not t or t.pending or not blipOwner(t) then return false,"no-active-trial" end
+    if type(t.map.UpdateBlips)~="function" then return false,"refresh-api-unavailable" end
+    local ok,result=pcall(t.map.UpdateBlips,t.map)
+    if not ok or not mapOrdinary(result) or result==false then return false,"refresh-failed" end
+    self.blipTrialReason="refresh-requested-visual-unverified"
+    return true,self.blipTrialReason
+end
+function NativeAccess:GetBlipTrialStatus()
+    local t=self.blipTrial
+    return {active=t~=nil,step=t and t.step or 0,pending=t and t.pending==true or false,
+        requestedScale=self.blipTrialLastScale,restorePolicy=self.blipTrialRestorePolicy,
+        reason=self.blipTrialReason or "not-requested"}
+end
+
 -- Only a deferred close of the still-valid lease may keep its read-only
 -- geography. Rotation, OFF, native transitions and unknown state fail open.
 function NativeAccess:CanRetainDeferredMinimap()
@@ -1552,6 +1658,9 @@ function NativeAccess:CanRetainDeferredMinimap()
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
+    if self.blipTrial and not self:RestoreBlipTrial("lease-release") then
+        self.liveMapReason="blip-restore-deferred";return false
+    end
     if reason=="closed" and self:CanRetainDeferredMinimap() then
         self.liveMapReason="restore-deferred"
         return false
@@ -1946,6 +2055,10 @@ function NativeAccess:Toggle(key)
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
         self.liveMapCloseSource = "native-access-requested"
+        if self.blipTrial and not self:RestoreBlipTrial("stock-request") then
+            self.liveMapClosePending=true;self.liveMapStockPending=key=="navigation"
+            self.liveMapReason="blip-restore-deferred";return false,self.liveMapReason
+        end
         if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Stop,Logres.LiveMinimapQuests,"native-access-requested") end
         if self.liveMapShell then
             cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
@@ -2003,12 +2116,14 @@ function NativeAccess:OnNativeEvent(event, arg)
     if event == "MODIFIER_STATE_CHANGED" then self:UpdateLiveMapMoveMode(); return end
     if event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" then self:RefreshLiveMapLocation(); return end
     if event == "PLAYER_REGEN_DISABLED" then
+        if self.blipTrial then self.blipTrial.pending=true;self.blipTrialReason="combat-restore-deferred" end
         if self.liveMapShell then
             cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
             pcall(self.liveMapShell.CancelMoveMode, self.liveMapShell)
         end
         return
     end
+    if event=="PLAYER_REGEN_ENABLED" and self.blipTrial then self:RestoreBlipTrial("combat-ended") end
     if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and self.liveMapLease then
         self.liveMapRequested = false
         self:ReleaseLiveMinimap("native-layout-transition")

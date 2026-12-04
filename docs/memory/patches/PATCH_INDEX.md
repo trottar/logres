@@ -1,3 +1,7 @@
+## P0569 — Native blip-scale trial (2026-12-03)
+
+P0568 `f3bd1eb` verified, Forever 71139 session331 #39601/03/05/07/09/11 visual PASS per user; native yellow icons remain. User permits broad blip suppression with stock fallback. P0569 explicit OOC icon-scale trial (1/.1/.01/0, manual refresh, restore), no automatic suppression. Native input gated during trial; exact readable scale or explicitly normal-1 reset, no tracking writes. Client UNVERIFIED; L-074 PARTIAL, L-075/076 and combat/taint OPEN. docs/memory/evidence/P0569_NATIVE_BLIP_TRIAL.md.
+
 ## P0568 — Fill graded diamond interiors (2026-12-03)
 
 P0567 `950fdd2` verified; user reports improved design, requests filled interior and clearer size gradient (incident #39521 referenced, raw capture unavailable). P0568 removes density thinning, enlarges high-density diamonds within lattice gap, preserves contour/native behavior and interactions. L-074 PARTIAL; native duplication, combat/taint and L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0568_MINIMAP_DIAMOND_FILL.md.
