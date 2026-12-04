@@ -48,7 +48,30 @@ def build_asset(palette_fn=palette):
     return struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 0x28) + data
 
 
+
+def build_droplet_asset():
+    """Original antialiased gold seed, bronze edge, transparent exterior."""
+    size = 64
+    data = bytearray()
+    # Rounded upper body with a tapered lower tip. A bronze rim supplies
+    # contrast on light terrain; no luminous background or additive blend.
+    for y in range(size):
+        for x in range(size):
+            u, v = (x + .5) / size, (y + .5) / size
+            d = math.hypot((u - .5) / .36, (v - .37) / .32)
+            t = (v - .37) / .54
+            if 0 <= t <= 1:
+                d = min(d, abs(u - .5) / max(.36 * (1 - t) ** .85, .00001))
+            alpha = (1 - smooth(.92, 1.03, d)) * (1 - smooth(.88, .94, v))
+            fill = 1 - smooth(.72, .90, d)
+            bronze, gold = (.28, .18, .09), (.96, .79, .43)
+            rgb = [a + (b-a)*fill for a,b in zip(bronze,gold)]
+            data.extend(round(255*z) for z in (*rgb[::-1], alpha))
+    return struct.pack('<BBBHHBHHHHBB', 0,0,2,0,0,0,0,0,size,size,32,0x28) + data
+
+
 if __name__ == '__main__':
     target = Path(__file__).resolve().parents[1] / 'Logres/Media/Compass/minimap_quest_field.tga'
     target.write_bytes(build_asset())
     target.with_name("minimap_quest_field_pigment.tga").write_bytes(build_asset(pigment_palette))
+    target.with_name("minimap_quest_field_droplet.tga").write_bytes(build_droplet_asset())

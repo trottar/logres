@@ -1249,6 +1249,45 @@ do
         if p and math.abs(p.x)<=view.width*FIELD_PAD/FIELD_GRID
             and math.abs(p.y)<=view.height*FIELD_PAD/FIELD_GRID then return p end
     end
+    -- P0566 R1: separate material planner. Retain the merged samples and
+    -- run-length tiles for density, then place sparse geographic seeds.
+    -- Lattice phase is absolute in the mesh basis, not viewport-relative.
+    local function dropletDensity(code)
+        return (code%16+math.floor(code/16)%16+math.floor(code/256)%16+math.floor(code/4096)%16)/60
+    end
+    function Regions:Droplets(mesh)
+        local v=mesh.view
+        local n=v.grid
+        local sx,sy=v.width/n,v.height/n
+        local step=2*v.radius/n
+        local c,s=1,0
+        if v.rotating then c,s=math.cos(v.facing),math.sin(v.facing) end
+        local x0=math.floor((v.x*c-v.y*s)/step+0.5)-n/2
+        local y0=math.floor((v.x*s+v.y*c)/step+0.5)-n/2
+        local marks={}
+        for i,tile in pairs(mesh.tiles) do
+            local col,row=(i-1)%n,math.floor((i-1)/n)
+            local q=dropletDensity(tile.code)
+            for k=0,tile.span-1 do
+                local gx,gy=x0+col+k,y0+row
+                -- Stagger every second row. Deterministic thinning makes
+                -- weak regions sparse, and never rerolls during movement.
+                if q>0 and gy%2==0 and (gx+math.floor(gy/2))%2==0 then
+                    local h=((gx%4093)*197+(gy%4093)*269)%4093
+                    if h/4093<0.45+0.55*math.min(1,q*2) then
+                        local scale=0.78+0.22*q
+                        local w=math.min(7.5,sx*1.55)*scale
+                        local hgt=math.min(9.5,sy*1.8)*scale
+                        local x=-v.width/2+(col+k+0.5)*sx
+                        local y=v.height/2-(row+0.5)*sy
+                        marks[row*n+col+k+1]={code=tile.code,left=x-w/2,right=x+w/2,
+                            top=y+hgt/2,bottom=y-hgt/2,u0=0,u1=1,v0=0,v1=1}
+                    end
+                end
+            end
+        end
+        return marks
+    end
     function Regions:PrepareMesh(model,view)
         local mesh=self:MeshView(view)
         local plans=self:Plan(model,mesh)
@@ -1730,6 +1769,7 @@ do
         if not offset then
             mesh=Regions:PrepareMesh(cache.model,view)
             offset=assert(Regions:MeshOffset(mesh.view,view))
+            mesh.droplets=Regions:Droplets(mesh)
             self.fieldMesh=mesh
             self.fieldRoot:SetSize(mesh.view.width,mesh.view.height)
             self.fieldRebuilds=(self.fieldRebuilds or 0)+1
@@ -1743,7 +1783,7 @@ do
         local l,r=-view.width/2-offset.x,view.width/2-offset.x
         local b,t=-view.height/2-offset.y,view.height/2-offset.y
         local tiles={}
-        for i,tile in pairs(mesh.tiles) do tiles[i]=Regions:ClipTile(tile,l,r,b,t) end
+        for i,tile in pairs(mesh.droplets) do tiles[i]=Regions:ClipTile(tile,l,r,b,t) end
         local count,writes=0,0
         -- Release before acquire. The padded samples do not allocate art
         -- outside the visible square; only the clipped spans own textures.
@@ -1768,6 +1808,7 @@ do
             if art.fieldCode~=tile.code or art.fieldU0~=tile.u0 or art.fieldU1~=tile.u1
                 or art.fieldV0~=tile.v0 or art.fieldV1~=tile.v1 then
                 art:SetTexCoord(tile.u0,tile.u1,tile.v0,tile.v1)
+                art:SetAlpha(0.46+0.16*dropletDensity(tile.code))
                 art.fieldCode=tile.code;art.fieldU0,art.fieldU1,art.fieldV0,art.fieldV1=tile.u0,tile.u1,tile.v0,tile.v1
                 art:Show();writes=writes+1
             end
@@ -1978,7 +2019,7 @@ do
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
                 or self.markerClickReady==false and "right-click-pass-through-unavailable" or "native-accepted-source",
             markerClickReady=self.markerClickReady==true,
-            renderPolicy="merged-gaussian-palette-field",
+            renderPolicy="merged-gaussian-droplet-field",
             layerPolicy=self.layerPolicy,
             overlayStrata=self.root and read(self.root.GetFrameStrata,self.root),
             overlayLevel=self.root and read(self.root.GetFrameLevel,self.root),

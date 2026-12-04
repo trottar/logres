@@ -3,7 +3,7 @@
 local root=assert(arg[1])
 local modules={}
 local L={Theme={mediaRoot="Interface\\AddOns\\Logres\\Media\\",
-    minimapQuestField={texture="original-field.tga"}},MinimapLiveActive=true}
+    minimapQuestField={texture="droplet-field.tga"}},MinimapLiveActive=true}
 function L:RegisterModule(name,options)
     local m={enabled=true};function m:IsEnabled() return self.enabled end
     modules[name]=m;return m
@@ -43,11 +43,11 @@ function frameMethods:SetStartPoint(...) if refusedEndpoint then error("line den
 function frameMethods:SetEndPoint(...) self.finish={...} end
 function frameMethods:SetColorTexture(...) if refusedTiles then error("tile denied") end;self.color={...} end
 function frameMethods:SetTexture(texture)
-    if refusedTiles and texture=="original-field.tga" then return false end
+    if refusedTiles and texture=="droplet-field.tga" then return false end
     self.texture=texture;return true
 end
 function frameMethods:SetBlendMode(mode) self.blend=mode end
-function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="original-field.tga" then error("field UV denied") end;self.coords={...} end
+function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="droplet-field.tga" then error("field UV denied") end;self.coords={...} end
 function frameMethods:SetFixedFrameLevel(on) self.fixedLevel=on end
 function frameMethods:SetTexelSnappingBias(n) self.snapBias=n end
 function frameMethods:SetSnapToPixelGrid(on) self.snap=on end
@@ -118,7 +118,7 @@ assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==f
 assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
 assert(d.markerStrata=="HIGH" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
 local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2 and first.passThrough=="RightButton")
-assert(#O.field<=4356 and d.renderPolicy=="merged-gaussian-palette-field")
+assert(#O.field<=4356 and d.renderPolicy=="merged-gaussian-droplet-field")
 assert(O.fieldRoot.alpha==.65 and O.fieldRoot.parent==O.root and O.fieldRoot.mouse==false and O.fieldRoot.wheel==false and O.fieldRoot.level==21)
 local R=L.MinimapQuestRegions
 local function assertPlan(p,view)
@@ -137,14 +137,15 @@ local function verifyVisible(O)
     local dx,dy=O.fieldRoot.point[4],O.fieldRoot.point[5]
     for i,art in pairs(O.fieldActive) do
         assert(art.shown and art.parent==O.fieldRoot and art.point[1]=="TOPLEFT" and art.point[2]==O.fieldRoot and art.point[3]=="CENTER")
-        assert(art.drawLayer=="OVERLAY" and art.texture=="original-field.tga" and art.blend=="BLEND")
+        assert(art.drawLayer=="OVERLAY" and art.texture=="droplet-field.tga" and art.blend=="BLEND")
         local l,t=art.point[4]+dx,art.point[5]+dy
         assert(art.width>0 and art.height>0 and l>=-O.lastDraw.width/2-1e-9 and l+art.width<=O.lastDraw.width/2+1e-9)
         assert(t<=O.lastDraw.height/2+1e-9 and t-art.height>=-O.lastDraw.height/2-1e-9)
-        local u0,u1,v0,v1=R:UV(art.fieldCode)
+        local u0,u1,v0,v1=0,1,0,1
+        assert(art.alpha>=.46 and art.alpha<=.62 and art.alpha*O.fieldRoot.alpha<.42)
         assert(art.coords[1]>=u0-1e-12 and art.coords[2]<=u1+1e-12 and art.coords[1]<art.coords[2])
         assert(art.coords[3]>=v0-1e-12 and art.coords[4]<=v1+1e-12 and art.coords[3]<art.coords[4])
-        local tile=assert(O.fieldMesh.tiles[i]);local w,h=tile.right-tile.left,tile.top-tile.bottom
+        local tile=assert(O.fieldMesh.droplets[i]);local w,h=tile.right-tile.left,tile.top-tile.bottom
         assert(math.abs(art.coords[1]-(u0+(u1-u0)*(art.point[4]-tile.left)/w))<1e-12)
         assert(math.abs(art.coords[2]-(u0+(u1-u0)*(art.point[4]+art.width-tile.left)/w))<1e-12)
         assert(math.abs(art.coords[3]-(v0+(v1-v0)*(tile.top-art.point[5])/h))<1e-12)
@@ -282,6 +283,36 @@ for _,theta in ipairs({0,0.73}) do
     local a,b=sampleCorners(m1),sampleCorners(m2);local matched=0
     for k,q in pairs(a) do if b[k]~=nil then assert(q==b[k],"world sample changed on recenter");matched=matched+1 end end
     assert(matched>100)
+    local function globalMarks(m)
+        local out={};local v=m.view;local step=2*v.radius/v.grid
+        local c,s=1,0;if v.rotating then c,s=math.cos(v.facing),math.sin(v.facing) end
+        local x0=math.floor((v.x*c-v.y*s)/step+0.5)-v.grid/2
+        local y0=math.floor((v.x*s+v.y*c)/step+0.5)-v.grid/2
+        local count=0
+        for i,tile in pairs(R:Droplets(m)) do
+            local x,y=x0+(i-1)%v.grid,y0+math.floor((i-1)/v.grid)
+            assert(y%2==0 and (x+math.floor(y/2))%2==0)
+            assert(tile.right>tile.left and tile.top>tile.bottom and tile.u0==0 and tile.u1==1)
+            assert(tile.right-tile.left<=7.5 and tile.top-tile.bottom<=9.5)
+            out[string.format("%d:%d",x,y)]=tile.code;count=count+1
+        end
+        assert(count>0 and count<=1296)
+        return out,x0,y0,v.grid
+    end
+    local marks1,x1,y1,n1=globalMarks(m1)
+    local marks2,x2,y2,n2=globalMarks(m2)
+    local shared=0
+    for key,code in pairs(marks1) do
+        local x,y=key:match("^(-?%d+):(-?%d+)$");x,y=tonumber(x),tonumber(y)
+        if x>=x2 and x<x2+n2 and y>=y2 and y<y2+n2 then
+            assert(marks2[key]==code,"droplet phase changed after recenter");shared=shared+1
+        end
+    end
+    for key,code in pairs(marks2) do
+        local x,y=key:match("^(-?%d+):(-?%d+)$");x,y=tonumber(x),tonumber(y)
+        if x>=x1 and x<x1+n1 and y>=y1 and y<y1+n1 then assert(marks1[key]==code) end
+    end
+    assert(shared>0)
     u.facing=u.facing+0.1;if v.rotating then assert(not R:MeshOffset(m2.view,u)) end
 end
 -- Original driver now samples at 30 Hz while leased. No catch-up loop.

@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0566 R1 — Minimap opportunity droplets (2026-12-03)
+
+P0565 `3b511621` verified; #39337/39/41/43/45 field rendered but user reports no visible change: visual FAIL. P0566 R0 was delivered without required full audit; user PREWRITE rejected CURRENT >9800 and interrupted, clean HEAD/no manifest confirmed. R1 replaces wash with sparse gold seeds, derived from unchanged merged Gaussian mesh and absolute staggered lattice; same projection, clipping, pool, cadence, native fallback, hatches and pennons. Combat freeze/closure/taint and native duplication remain OPEN, L-074 PARTIAL. Client UNVERIFIED. docs/memory/evidence/P0566_MINIMAP_OPPORTUNITY_DROPLETS.md.
+
 ## P0565 — Translucent quest opportunity pigment (2026-12-03)
 
 P0564 `7785476` verified, #39083–39099: aura contrast FAIL, combat retained but frozen/closed FAIL, protected-action warning owner unknown; native icons remain, P0554 displacement visible scoped. P0565 user-approved hatch-family gold/bronze pigment derivative, lower alpha; unchanged Gaussian, mesh, markers, native lease. Combat/suppression remain OPEN; client UNVERIFIED. docs/memory/evidence/P0565_MINIMAP_OPPORTUNITY_PIGMENT.md.

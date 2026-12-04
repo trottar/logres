@@ -28,7 +28,8 @@ s=(R/'Logres/Navigation/MinimapPreview.lua').read_text()
 assert 'local REGION_SIGMA = 28' in s and 'local FIELD_OPACITY = 0.65' in s
 assert 'math.floor(15*(1-math.exp(-math.max(0,value-.10)))+0.5)' in s
 assert 'line:SetColorTexture(0.86,0.73,0.48,s.focus and 0.72 or 0.42)' in s
-assert 'minimap_quest_field_pigment.tga' in (R/'Logres/Media/Theme.lua').read_text()
+# P0565 pigment is a preserved historical asset; P0566 supersedes its selection.
+assert 'minimap_quest_field_droplet.tga' in (R/'Logres/Media/Theme.lua').read_text()
 assert 'P0565' in (R/'docs/memory/CURRENT.md').read_text()
 assert (R/'docs/memory/evidence/P0565_MINIMAP_OPPORTUNITY_PIGMENT.md').is_file()
 print('P0565 deterministic pigment derivative, lower opacity, original atlas and geometry STATIC PASS; client UNVERIFIED')
