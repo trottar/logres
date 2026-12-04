@@ -687,6 +687,89 @@ function Preview:GetLiveProgressionStatus()
         hearthState=h.state or "unknown",hearthReason=h.reason or "not-sampled",hearthSpellID=h.spellID,hearthDuration=h.duration,hearthExpiration=h.expiration}
 end
 
+-- P0572: a visible stock-blip fallback and minimal player cue, owned by the
+-- live shell. No native frame is a parent, and no native input is installed here.
+function Preview:BuildCleanBlipControls(owner)
+    if not self.liveGeometry or not self.root or self.cleanBlipButton then return false end
+    local host=CreateFrame("Frame",nil,self.root)
+    host:Hide();host:SetSize(96,24);host:SetPoint("TOPLEFT",self.viewport,"TOPRIGHT",8,-4)
+    host:EnableMouse(false);host:EnableMouseWheel(false)
+    local button,label=addControl(host,"Clean map",96,"CENTER",host,"CENTER",0,0,
+        function() owner:ToggleCleanBlips() end)
+    self.cleanBlipButton=button;button:Hide()
+    self.cleanBlipLabel=label
+    button:SetFrameStrata("HIGH");button:SetFrameLevel(24)
+    if type(button.SetFixedFrameStrata)=="function" then button:SetFixedFrameStrata(true) end
+    button:EnableMouse(true);button:EnableMouseWheel(false)
+    button:SetScript("OnEnter",function()
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(button,"ANCHOR_BOTTOMLEFT")
+        GameTooltip:SetText("Chart blips")
+        GameTooltip:AddLine("Clean map hides ALL native blips, not just quests.",1,0.88,0.65,true)
+        GameTooltip:AddLine("Click to switch between clean and stock markers. Stock is restored on close.",0.94,0.84,0.62,true)
+        GameTooltip:AddLine("Without a scale getter, restore uses normal scale 1.",0.94,0.84,0.62,true)
+        if owner.cleanBlipReason=="chart-replacement-unavailable" or owner.cleanBlipReason=="player-cue-unavailable" then
+            GameTooltip:AddLine("Stock markers retained: chart or heading unavailable.",1,0.88,0.65,true)
+        end
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+    local cue=CreateFrame("Frame",nil,self.root)
+    self.cleanBlipCue=cue;cue:Hide();cue:SetSize(1,1)
+    cue:SetFrameStrata("HIGH");cue:SetFrameLevel(25)
+    if type(cue.SetFixedFrameStrata)=="function" then cue:SetFixedFrameStrata(true) end
+    if type(cue.SetFixedFrameLevel)=="function" then cue:SetFixedFrameLevel(true) end
+    cue:EnableMouse(false);cue:EnableMouseWheel(false)
+    local function ink(w,h,r,g,b,layer)
+        local t=cue:CreateTexture(nil,layer)
+        local result=t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        assert(ordinary(result) and result~=false)
+        t:SetSize(w,h);t:SetVertexColor(r,g,b,1);return t
+    end
+    local rim=ink(11,11,0.14,0.11,0.08,"ARTWORK")
+    rim:SetRotation(math.pi/4);rim:SetPoint("CENTER",cue,"CENTER",0,0)
+    local dot=ink(7,7,1,0.96,0.81,"OVERLAY")
+    dot:SetRotation(math.pi/4);dot:SetPoint("CENTER",cue,"CENTER",0,0)
+    self.cleanBlipHeading=ink(2.5,11,1,0.96,0.81,"OVERLAY")
+    self.cleanBlipHeading:Hide()
+    button:Show();host:Show();self.cleanBlipReady=true
+    return true
+end
+
+function Preview:RenderCleanBlipState(active,pending,clean)
+    if not self.cleanBlipReady then return end
+    self.cleanBlipLabel:SetText(pending and "Restore blips" or active and "Stock blips" or "Clean map")
+    if not clean then
+        self.cleanBlipCue:Hide();self.cleanBlipHeading:Hide();self.cleanBlipAngle=nil
+    end
+end
+
+function Preview:RenderCleanBlipCue(view,map)
+    if not self.cleanBlipReady then return false end
+    local cue,heading=self.cleanBlipCue,self.cleanBlipHeading
+    if map then
+        cue:ClearAllPoints();cue:SetPoint("CENTER",map,"CENTER",0,0)
+    end
+    local angle
+    if ordinary(view) and type(view)=="table" and ordinary(view.rotating) and type(view.rotating)=="boolean" then
+        if view.rotating then angle=0
+        elseif ordinary(view.facing) and type(view.facing)=="number"
+            and view.facing==view.facing and math.abs(view.facing)<=2*math.pi+0.001 then angle=view.facing end
+    end
+    if angle==nil then
+        heading:Hide();self.cleanBlipAngle=nil
+        return false
+    end
+    if self.cleanBlipAngle~=angle then
+        heading:ClearAllPoints()
+        heading:SetPoint("CENTER",cue,"CENTER",-math.sin(angle)*10,math.cos(angle)*10)
+        heading:SetRotation(angle);heading:Show();self.cleanBlipAngle=angle
+    end
+    if not cue:IsShown() then cue:Show() end
+    local visible,shown=pcall(cue.IsVisible,cue)
+    return visible and ordinary(shown) and shown==true
+end
+
 -- P0535: isolated, explicitly opened geographic snapshot. This controller
 -- shares the loaded preview file, not the native shell, state or input lease.
 -- North-up; no marker placement, pin suppression or fictional terrain.
@@ -1574,6 +1657,7 @@ do
         return true
     end
     function Overlay:Clear(reason)
+        if reason=="shell-hidden" and self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
         self.reason=reason or "withdrawn"
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil;self.lastClickable=false
@@ -1592,6 +1676,7 @@ do
         end
     end
     function Overlay:Stop(reason)
+        if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
         self.running=false;self.cache=nil;self.view=nil;self.shellRoot=nil;self.dirty=true
         self:Clear(reason or "closed")
         if self.driver then
@@ -2072,11 +2157,15 @@ do
     function Overlay:Tick()
         local ok=pcall(function()
             local view,why=self:Context()
-            if not view then self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return end
+            if not view then
+                if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
+                self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return
+            end
             if self.view and self.view.combat and not view.combat then self.dirty=true end
             self.view=view
             local cache=self:RefreshCache(view)
             self:Draw(view,cache)
+            if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(view) end
         end)
         if not ok then
             self.queryFailures=(self.queryFailures or 0)+1

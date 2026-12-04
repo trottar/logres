@@ -666,3 +666,20 @@ locked=false;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_ENABLED");O:Tick();
 refusedEndpoint=true;O.markerDirty=true;O:Tick();assert(O.running and not O.territoryReady and O.territoryStrokes==0 and O.tiles>0 and O.markers==2 and O.buttons[1].mouse)
 refusedEndpoint=false;O:Stop();for _,line in ipairs(O.territoryLines)do assert(not line.shown)end
 print('P0559 actual owned hatching, capped overlap, focus halo, source cache, combat/close and independent failure PASS')
+
+-- P0572: the existing finite renderer driver reports its ordinary view to
+-- the clean-mode owner, including actual invalidation; transient zoom/source
+-- redraws do not request withdrawal. No new native writes in the renderer.
+locked=false;basis="ordinary-world-basis-candidate";outdoors=true;inInstance=false
+O=fresh();O:Start(shell);assert(O.running and O.view)
+local seen,lost=0,0
+local owner={UpdateCleanBlipView=function(_,view)
+    if view then assert(view.mapID==map);seen=seen+1 else lost=lost+1 end
+end}
+O.cleanBlipOwner=owner
+O:Tick();assert(seen==1 and lost==0)
+O:Clear("zoom-transition");assert(lost==0)
+O:Tick();assert(seen==2 and lost==0)
+basis="player-world-unavailable";O:Tick();assert(lost==1)
+O.cleanBlipOwner=nil;O:Stop()
+print("P0572 actual leased view callback and context-loss path PASS")

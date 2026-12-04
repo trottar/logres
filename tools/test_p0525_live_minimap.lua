@@ -1065,3 +1065,82 @@ initialWheel=true;wheel=true
 assert(native:ToggleLiveMinimap("binding"));restored532()
 print("P0569 explicit scale trial, input guard, exact or explicit normal restoration, failure, combat, lease release PASS")
 print("P0570 native wheel unchanged, modeled bidirectional zoom, disabled/missing wheel API, restoration PASS")
+
+-- P0572: the live chart defaults to clean only with the tested-build
+-- replacement and visible stock fallback. Use the actual shell/lease, mock
+-- ordinary overlay readiness (the renderer has separate actual-source tests).
+local o={}
+local ready=true;local facing=0;local build="71139"
+function o:Start()
+    self.nativeMap=Minimap;self.running=true;self.presented=ready
+    self.fieldReady=true;self.markerReady=true;self.territoryReady=true
+    self.view={combat=false,build=build,rotating=false,facing=facing}
+    self.cache={result={densityMapStatus="ordinary-list"}}
+end
+function o:Stop() self.running=false;self.presented=false;assert(not self.cleanBlipOwner) end
+Logres.LiveMinimapQuests=o
+local button,cue,heading=s.cleanBlipButton,s.cleanBlipCue,s.cleanBlipHeading
+assert(s.cleanBlipReady and button and cue and heading and not cue.mouse and not cue.wheel)
+scale=1.25;local writes=scaleWrites
+open532();assert(native:GetBlipTrialStatus().clean and scale==0 and scaleWrites==writes+1)
+assert(button:IsVisible() and s.cleanBlipLabel.text=="Stock blips" and cue:IsVisible() and heading:IsVisible())
+assert(cue.point[2]==Minimap and heading.point[4]==0 and heading.point[5]==10)
+assert(not click and not motion and wheel and wheelReads==0 and wheelWrites==0)
+assert(o.cleanBlipOwner==native)
+o.view.facing=math.pi/2;native:UpdateCleanBlipView(o.view)
+assert(math.abs(heading.point[4]+10)<1e-9 and math.abs(heading.point[5])<1e-9)
+o.view.rotating=true;native:UpdateCleanBlipView(o.view);assert(heading.point[4]==0 and heading.point[5]==10)
+Minimap.z=2;zin:Click();native:RefreshLiveMinimapZoom();zout:Click();native:Reconcile("routine")
+assert(scale==0 and scaleWrites==writes+1 and Minimap.z==2)
+button.scripts.OnClick();assert(scale==1.25 and click and not motion and wheel and not cue.shown and not o.cleanBlipOwner)
+assert(s.cleanBlipLabel.text=="Clean map" and not native:GetBlipTrialStatus().cleanWanted)
+assert(native:ToggleLiveMinimap("binding"));restored532();writes=scaleWrites
+open532();assert(scaleWrites==writes and scale==1.25 and not native:GetBlipTrialStatus().active)
+button.scripts.OnClick();assert(scale==0 and scaleWrites==writes+1)
+assert(native:ToggleLiveMinimap("binding"));restored532();assert(scale==1.25 and not cue.shown)
+open532();assert(scale==0 and native:GetBlipTrialStatus().clean)
+-- Explicit developer trial starts by releasing a clean lease; no double owner.
+assert(native:StepBlipTrial() and not native:GetBlipTrialStatus().active and scale==1.25)
+assert(native:StepBlipTrial() and scale==1 and not native:GetBlipTrialStatus().clean)
+assert(native:RestoreBlipTrial("manual") and scale==1.25)
+button.scripts.OnClick();assert(scale==0)
+-- Missing ordinary heading restores once, without a stale directional cue.
+o.view.facing=secret;native:UpdateCleanBlipView(o.view)
+assert(scale==1.25 and not cue.shown and not o.cleanBlipOwner and not native:GetBlipTrialStatus().active)
+writes=scaleWrites;native:UpdateCleanBlipView(nil);assert(scaleWrites==writes)
+o.view.facing=0;button.scripts.OnClick();assert(scale==0)
+button:Hide();native:UpdateCleanBlipView(o.view);assert(scale==1.25 and not cue.shown)
+button:Show();button.scripts.OnClick();assert(scale==0)
+o.cache.result.densityMapStatus="unknown";native:UpdateCleanBlipView(o.view);assert(scale==1.25 and not cue.shown)
+o.cache.result.densityMapStatus="ordinary-list";button.scripts.OnClick();assert(scale==0)
+-- Failed restore preserves the lease/input/cue; repeated draw notifications
+-- must not reassert either direction. Explicit restoration can retry.
+failReset=true;native:UpdateCleanBlipView(nil);writes=scaleWrites
+assert(native:GetBlipTrialStatus().pending and cue.shown and not heading.shown and not click)
+native:UpdateCleanBlipView(nil);assert(scaleWrites==writes)
+failReset=false;button.scripts.OnClick();assert(scale==1.25 and click and not cue.shown)
+assert(native:ToggleLiveMinimap("binding"));restored532()
+-- Refuse on unavailable renderer, unsupported build, hidden stock fallback,
+-- or restricted heading. No native mutation before readiness is established.
+native.cleanBlipsWanted=true;ready=false;writes=scaleWrites;open532();assert(scaleWrites==writes)
+button.scripts.OnClick();assert(scaleWrites==writes);assert(native:ToggleLiveMinimap("binding"));restored532()
+ready=true;build="99999";open532();assert(scaleWrites==writes);assert(native:ToggleLiveMinimap("binding"));restored532()
+build="71139";facing=secret;open532();assert(scaleWrites==writes and not cue.shown)
+facing=0;o.view.facing=0;button:Hide();button.scripts.OnClick();assert(scaleWrites==writes)
+button:Show();button.scripts.OnClick();assert(scale==0)
+-- Combat uses the historical deferred restoration; no automatic reacquire
+-- on regen in the same lease, even while the chart stays open.
+locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");writes=scaleWrites
+assert(native:GetBlipTrialStatus().pending and s.cleanBlipLabel.text=="Restore blips")
+button.scripts.OnClick();assert(scaleWrites==writes and cue.shown and not click)
+locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED")
+assert(scale==1.25 and click and not cue.shown and not native:GetBlipTrialStatus().active)
+writes=scaleWrites;native:Reconcile("ordinary");assert(scaleWrites==writes)
+-- Known-build normal-1 reset with no getter, exact getter refusal, OFF.
+Minimap.GetIconScale=nil;button.scripts.OnClick();assert(scale==0 and native:GetBlipTrialStatus().restorePolicy=="normal-1-reset")
+immersion=false;native:Reconcile("preference");restored532();assert(scale==1 and click and not cue.shown)
+immersion=true;native:Reconcile("preference");Minimap.GetIconScale=function()return secret end;writes=scaleWrites
+open532();assert(scaleWrites==writes and not cue.shown);assert(native:ToggleLiveMinimap("binding"));restored532()
+Minimap.GetIconScale=getter
+assert(wheelReads==0 and wheelWrites==0)
+print("P0572 clean chart one-write entry, heading, stock fallback, reopen, capability refusal, failed restore, combat/OFF and wheel preservation PASS")

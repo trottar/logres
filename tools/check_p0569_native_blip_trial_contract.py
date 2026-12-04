@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit diagnostic-only blip scaling, not production suppression."""
+"""One blip lease, explicit trial and P0572 clean chart entry."""
 from pathlib import Path
 import os,shutil,subprocess
 R=Path(__file__).resolve().parents[1]
@@ -11,9 +11,9 @@ assert 'local BLIP_TRIAL_SCALES={1,0.1,0.01,0}' in trial
 assert 'locked==false' in trial and 'mapLeaseParentSafe(t.map,t.parent)' in trial
 assert 'restoreScale=1,restorePolicy="normal-1-reset"' in trial and 'map.GetIconScale' in trial
 assert 'not read or not mapOrdinary(value) or type(value)~="boolean"' in trial
-restore=trial.split('function NativeAccess:RestoreBlipTrial(reason)',1)[1].split('function NativeAccess:StepBlipTrial()',1)[0]
+restore=trial.split('function NativeAccess:RestoreBlipTrial(reason)',1)[1].split('function NativeAccess:StepBlipTrial(clean)',1)[0]
 assert restore.index('"SetIconScale",t.restoreScale')<restore.index('BLIP_INPUT[i][2],token.value')<restore.index('self.blipTrial=nil')
-step=trial.split('function NativeAccess:StepBlipTrial()',1)[1].split('function NativeAccess:RefreshBlipTrial()',1)[0]
+step=trial.split('function NativeAccess:StepBlipTrial(clean)',1)[1].split('function NativeAccess:RefreshBlipTrial()',1)[0]
 assert step.index('BLIP_INPUT[i][2],false')<step.index('"SetIconScale",scale')
 assert 'self:RestoreBlipTrial("setter-failed")' in step and 'self:RestoreBlipTrial("setup-failed")' in step
 release=n.split('function NativeAccess:ReleaseLiveMinimap(reason)',1)[1].split('function NativeAccess:OpenLiveMinimap()',1)[0]
