@@ -1546,8 +1546,11 @@ end
 -- establishes normal scale 1 if a readable getter is absent; this is a reset,
 -- not an assertion about a pre-existing foreign icon-scale preference.
 local BLIP_TRIAL_SCALES={1,0.1,0.01,0}
+-- P0570: native wheel zoom is independent of click/hover. Leave the
+-- original wheel channel and its stock handler untouched at every scale.
+-- Native click and motion still remain gated until scale restoration.
 local BLIP_INPUT={{"IsMouseClickEnabled","SetMouseClickEnabled"},
-    {"IsMouseMotionEnabled","SetMouseMotionEnabled"},{"IsMouseWheelEnabled","EnableMouseWheel"}}
+    {"IsMouseMotionEnabled","SetMouseMotionEnabled"}}
 local function blipUnlocked()
     local ok,locked=pcall(InCombatLockdown)
     return ok and mapOrdinary(locked) and locked==false
@@ -1643,7 +1646,7 @@ function NativeAccess:GetBlipTrialStatus()
     local t=self.blipTrial
     return {active=t~=nil,step=t and t.step or 0,pending=t and t.pending==true or false,
         requestedScale=self.blipTrialLastScale,restorePolicy=self.blipTrialRestorePolicy,
-        reason=self.blipTrialReason or "not-requested"}
+        wheelPolicy="native-unchanged",reason=self.blipTrialReason or "not-requested"}
 end
 
 -- Only a deferred close of the still-valid lease may keep its read-only

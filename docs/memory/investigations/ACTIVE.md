@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0570 — Restore trial zoom (2026-12-04)
+
+P0569 `04b8b4a` verified, Forever 71139 session333 #39783–39797: scale suppression/terrain/overlay/normal-1 restoration scoped PASS; user reports wheel zoom FAIL during trial, PASS after restore. P0570 retains native click/motion gate and leaves original wheel state/handler untouched; explicit OOC trial only. L-074 PARTIAL, L-075/076 OPEN; client UNVERIFIED. docs/memory/evidence/P0570_NATIVE_BLIP_ZOOM.md.
+
 ## P0569 — Native blip-scale trial (2026-12-03)
 
 P0568 `f3bd1eb` verified, Forever 71139 session331 #39601/03/05/07/09/11 visual PASS per user; native yellow icons remain. User permits broad blip suppression with stock fallback. P0569 explicit OOC icon-scale trial (1/.1/.01/0, manual refresh, restore), no automatic suppression. Native input gated during trial; exact readable scale or explicitly normal-1 reset, no tracking writes. Client UNVERIFIED; L-074 PARTIAL, L-075/076 and combat/taint OPEN. docs/memory/evidence/P0569_NATIVE_BLIP_TRIAL.md.

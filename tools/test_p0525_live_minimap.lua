@@ -988,20 +988,22 @@ assert(not native:GetLiveProjectionIntent() and not native:CanRetainDeferredMini
 locked=false;location="Dun Morogh";native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532()
 print("P0564 deferred close, independent intent, invalidation and exact restore PASS")
 
--- P0569 exact live-lease trial: explicit steps, native input off before scale
+-- P0569 exact live-lease trial: explicit steps, native click/motion off before scale
 -- writes, no setter on routine map use, exact captured restoration or normal reset.
 local click,motion,wheel=true,false,true
 local scale,scaleWrites,refreshes=1.25,0,0
+local wheelWrites,wheelReads=0,0
+local initialWheel=true
 local failScale,failReset,failInput=false,false,false
 function Minimap:IsMouseClickEnabled() return click end
 function Minimap:IsMouseMotionEnabled() return motion end
-function Minimap:IsMouseWheelEnabled() return wheel end
+function Minimap:IsMouseWheelEnabled() wheelReads=wheelReads+1;return wheel end
 function Minimap:SetMouseClickEnabled(v) assert(not locked);click=v end
 function Minimap:SetMouseMotionEnabled(v) assert(not locked);motion=v;if failInput then failInput=false;error("partial input failure") end end
-function Minimap:EnableMouseWheel(v) assert(not locked);wheel=v end
+function Minimap:EnableMouseWheel(v) assert(not locked);wheelWrites=wheelWrites+1;wheel=v end
 function Minimap:GetIconScale() return scale end
 function Minimap:SetIconScale(v)
-    assert(not locked and not click and not motion and not wheel)
+    assert(not locked and not click and not motion and wheel==initialWheel)
     scaleWrites=scaleWrites+1;scale=v
     if failScale and v<1 then error("partial scale failure") end
     if failReset and v>=1 then error("restore failure") end
@@ -1010,8 +1012,17 @@ function Minimap:UpdateBlips() assert(not locked);refreshes=refreshes+1 end
 assert(not native:StepBlipTrial());assert(scaleWrites==0)
 open532();assert(scaleWrites==0)
 for i,v in ipairs({1,0.1,0.01,0}) do
-    assert(native:StepBlipTrial());assert(scale==v and not click and not motion and not wheel)
+    assert(native:StepBlipTrial());assert(scale==v and not click and not motion and wheel==initialWheel)
+    -- Model the stock OnMouseWheel -> zoom button route from P0532;
+    -- not a claim about client mouse hit testing. Zoom both directions.
+    Minimap.z=2
+    if wheel then zin:Click() end;assert(Minimap.z==3)
+    if wheel then zout:Click() end;assert(Minimap.z==2)
+    native:RefreshLiveMinimapZoom()
+    assert(s.zoomLabel.text=="3/6")
+    assert(wheelWrites==0 and wheelReads==0)
     local status=native:GetBlipTrialStatus()
+    assert(status.wheelPolicy=="native-unchanged")
     assert(status.active and status.step==i and status.requestedScale==v and status.restorePolicy=="captured")
 end
 assert(native:RefreshBlipTrial() and refreshes==1)
@@ -1039,5 +1050,18 @@ Minimap.GetIconScale=getter;failInput=true;assert(not native:StepBlipTrial() and
 Minimap.GetIconScale=nil;assert(native:StepBlipTrial());assert(native:GetBlipTrialStatus().restorePolicy=="normal-1-reset")
 assert(native:StepBlipTrial());assert(native:RestoreBlipTrial("manual") and scale==1 and click and wheel)
 Minimap.GetIconScale=getter
+-- Preserve even an originally disabled wheel. A missing wheel API is not
+-- a reason to refuse the trial: wheel is outside the mutation lease.
+initialWheel=false;wheel=false
+local wheelGetter,wheelSetter=Minimap.IsMouseWheelEnabled,Minimap.EnableMouseWheel
+Minimap.IsMouseWheelEnabled=nil;Minimap.EnableMouseWheel=nil
+for _,v in ipairs({1,0.1,0.01,0}) do
+    assert(native:StepBlipTrial() and scale==v and not click and not motion and not wheel)
+end
+assert(native:RestoreBlipTrial("manual") and not wheel and click and not motion)
+Minimap.IsMouseWheelEnabled=wheelGetter;Minimap.EnableMouseWheel=wheelSetter
+assert(wheelWrites==0 and wheelReads==0)
+initialWheel=true;wheel=true
 assert(native:ToggleLiveMinimap("binding"));restored532()
 print("P0569 explicit scale trial, input guard, exact or explicit normal restoration, failure, combat, lease release PASS")
+print("P0570 native wheel unchanged, modeled bidirectional zoom, disabled/missing wheel API, restoration PASS")
