@@ -1,0 +1,31 @@
+P0578 R1 expanded engraved ink chart service markers
+Verified baseline: 25dbc5a667f1fc68d1d12afa9953b14d93aa3d4c
+Candidate runtime version: 0.0.435-dev
+PREWRITE: 426/426 STATIC PASS
+POSTWRITE: 426/426 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Media/Compass/chart_service_markers.tga
+Logres/Media/README.md
+Logres/Media/Theme.lua
+docs/ROADMAP.md
+docs/design/navigation/P0578_SERVICE_MARKER_SOURCE.json
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0577_service_marker_art_contract.py
+tools/check_p0578_service_marker_expansion_contract.py
+tools/render_p0578_service_markers.py
+tools/test_p0544_live_minimap_quests.lua
+P0578_MANIFEST.txt

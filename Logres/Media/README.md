@@ -255,3 +255,7 @@ P0548: `Compass/minimap_quest_field.tga` is an original 1024x1024 BGRA atlas for
 ## P0577 chart service symbols
 
 `Compass/chart_service_markers.tga` is the transparent 512x512 atlas derived from the user-approved engraved-ink SVG family. Exact sources: `docs/design/navigation/P0577_SERVICE_MARKER_SOURCE.json`; regenerate with `tools/render_p0577_service_markers.py` (authoring-only CairoSVG/Pillow). Theme owns UVs; existing detail pool uses a 20x16 footprint, text fallback and unchanged placement.
+
+## P0578 R1 expanded chart service symbols
+
+P0578 expands that same family to 19 roles (V, T, H, Tb, Pe, Ba, Rf, Tm added); the 1024x512 atlas preserves all eleven original 100x80 RGBA cells byte-for-byte. Current generator: `tools/render_p0578_service_markers.py`; source: `docs/design/navigation/P0578_SERVICE_MARKER_SOURCE.json`. P0577 generator is historical only. New artwork follows the approved palette; the individual additional silhouettes remain subject to user visual review. Existing 20x16 footprint, fallback, placement and navigation semantics unchanged.

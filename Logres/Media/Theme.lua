@@ -349,21 +349,29 @@ theme.minimapQuestField = {
     texture = MEDIA_ROOT .. "Compass\\minimap_quest_field_diamond.tga",
 }
 
--- P0577: approved engraved-ink service art, independent of geographic placement.
+-- P0578: expanded engraved-ink service art, independent of geographic placement.
 theme.minimapServiceArt = {
     texture = MEDIA_ROOT .. "Compass\\chart_service_markers.tga",
     coords = {
-        A = { 14/512, 114/512, 24/512, 104/512 }, -- auctioneer
-        B = { 142/512, 242/512, 24/512, 104/512 }, -- banker
-        Pv = { 270/512, 370/512, 24/512, 104/512 }, -- battlemaster
-        I = { 398/512, 498/512, 24/512, 104/512 }, -- innkeeper
-        M = { 14/512, 114/512, 152/512, 232/512 }, -- mailbox
-        Ct = { 142/512, 242/512, 152/512, 232/512 }, -- class_trainer
-        Pt = { 270/512, 370/512, 152/512, 232/512 }, -- profession_trainer
-        R = { 398/512, 498/512, 152/512, 232/512 }, -- repair_armorer
-        St = { 14/512, 114/512, 280/512, 360/512 }, -- stable_master
-        F = { 142/512, 242/512, 280/512, 360/512 }, -- flight_master
-        G = { 270/512, 370/512, 280/512, 360/512 }, -- other_services
+        A = { 14/1024, 114/1024, 24/512, 104/512 }, -- auctioneer
+        B = { 142/1024, 242/1024, 24/512, 104/512 }, -- banker
+        Pv = { 270/1024, 370/1024, 24/512, 104/512 }, -- battlemaster
+        I = { 398/1024, 498/1024, 24/512, 104/512 }, -- innkeeper
+        M = { 526/1024, 626/1024, 24/512, 104/512 }, -- mailbox
+        Ct = { 654/1024, 754/1024, 24/512, 104/512 }, -- class_trainer
+        Pt = { 782/1024, 882/1024, 24/512, 104/512 }, -- profession_trainer
+        R = { 910/1024, 1010/1024, 24/512, 104/512 }, -- repair_armorer
+        St = { 14/1024, 114/1024, 152/512, 232/512 }, -- stable_master
+        F = { 142/1024, 242/1024, 152/512, 232/512 }, -- flight_master
+        G = { 270/1024, 370/1024, 152/512, 232/512 }, -- guide
+        V = { 398/1024, 498/1024, 152/512, 232/512 }, -- vendor
+        T = { 526/1024, 626/1024, 152/512, 232/512 }, -- trainer
+        H = { 654/1024, 754/1024, 152/512, 232/512 }, -- healer
+        Tb = { 782/1024, 882/1024, 152/512, 232/512 }, -- tabard
+        Pe = { 910/1024, 1010/1024, 152/512, 232/512 }, -- petition
+        Ba = { 14/1024, 114/1024, 280/512, 360/512 }, -- barber
+        Rf = { 142/1024, 242/1024, 280/512, 360/512 }, -- reforge
+        Tm = { 270/1024, 370/1024, 280/512, 360/512 }, -- transmog
     },
 }
 

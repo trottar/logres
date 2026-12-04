@@ -776,17 +776,24 @@ do
     assert(O.detailMailboxCount==1 and O.detailMailboxOffsetCount==0 and not O.detailPins[1].leader.shown)
     assert(O.detailPins[1].art.shown and not O.detailPins[1].label.shown and O.detailArtCount==1)
     O:ClearDetails();assert(O.detailMailboxCount==0 and O.detailMailboxOffsetCount==0 and O.detailArtCount==0)
-    -- Reuse same owned slot across every approved role, then a supplemental
-    -- distinct abbreviation and a live label; no stale art or plate.
+    -- Reuse same owned slot across every approved role and a live label;
+    -- no stale art or plate when switching between service categories.
     local cases={{"auction","A"},{"banker","B"},{"battle","Pv"},{"inn","I"},{"mailbox","M"},
-        {"classTrainer","Ct"},{"professionTrainer","Pt"},{"repair","R"},{"stable","St"},{"flight","F"},{"guide","G"}}
+        {"classTrainer","Ct"},{"professionTrainer","Pt"},{"repair","R"},{"stable","St"},{"flight","F"},{"guide","G"},
+        {"vendor","V"},{"trainer","T"},{"healer","H"},{"tabard","Tb"},{"petition","Pe"},{"barber","Ba"},{"reforge","Rf"},{"transmog","Tm"}}
     for _,case in ipairs(cases) do
         target={x=far.x,y=far.y,kind=case[1]};rev=rev+1;assert(O:UpdateDetails(v,true))
         local pin=O.detailPins[1];assert(pin.art.shown and not pin.label.shown and not pin.bg.shown and pin.label.text==case[2])
         for i,uv in ipairs(L.Theme.minimapServiceArt.coords[case[2]]) do assert(pin.art.coords[i]==uv) end
     end
+    -- Test a missing role mapping explicitly, not a formerly unmapped role.
+    local savedVendor=L.Theme.minimapServiceArt.coords.V
+    L.Theme.minimapServiceArt.coords.V=nil
     target={x=far.x,y=far.y,kind="vendor"};rev=rev+1;assert(O:UpdateDetails(v,true))
     local pin=O.detailPins[1];assert(not pin.art.shown and pin.label.shown and pin.bg.shown and pin.label.text=="V" and O.detailArtCount==0)
+    L.Theme.minimapServiceArt.coords.V=savedVendor
+    O:ClearDetails() -- fresh slot binding; policy is not hot-reloaded in production
+    rev=rev+1;assert(O:UpdateDetails(v,true));assert(pin.art.shown and not pin.label.shown and not pin.bg.shown)
     target=mailbox;rev=rev+1;refusedServiceUV=true;assert(O:UpdateDetails(v,true))
     assert(not pin.art.shown and pin.label.shown and pin.bg.shown and O.detailArtCount==0 and O.detailArtFallbackCount==1 and pin.leader.shown)
     refusedServiceUV=false
@@ -795,7 +802,7 @@ do
     rev=rev+1;assert(O:UpdateDetails(v,true));refusedServiceArt=false
     pin=O.detailPins[1];assert(not pin.art.shown and pin.bg.shown and pin.label.shown and pin.label.text=="M" and O.detailArtFallbackCount==1)
     O:ClearDetails();assert(O.detailArtCount==0 and O.detailArtFallbackCount==0)
-    print("P0577 all 11 approved UVs, transparent art, role reuse, label fallback and owned leader PASS")
+    print("P0578 all 19 service UVs, transparent art, role reuse, label fallback and owned leader PASS")
     provider.QueryChartServices=query
     print("P0576 mailbox approach, bounded displacement, saturated fallback and leader withdrawal PASS")
 end

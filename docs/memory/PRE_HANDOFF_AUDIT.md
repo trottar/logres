@@ -1,3 +1,9 @@
+## P0578 R1 — Expanded chart service marker family (2026-12-04)
+
+P0577 `25dbc5a` Forever71139 session344 #41106–41128 sampled illustrated markers PASS; 11 incident snapshots, art 1–14, fallback/query/field/perimeter failures zero; V/T etc remain lettering by design, user requests full family. P0578 R0 PREWRITE REFUSED: handoff 8293 bytes, missing P0360/P0362 continuity; user confirms clean P0577 HEAD. R1 adds eight supplemental symbols, retains all eleven approved RGBA cells exactly, fixes invalid texture path escape, restores memory/guards and version. Art-only; geometry, data, quest art, live labels, native lease unchanged. New artwork client UNVERIFIED; L-025 overlap OPEN/PARTIAL; NPC clustering deferred, L-074 PARTIAL; L-075/076 OPEN. docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md.
+
+Audit: exact P0577 tree verified. R0 unaudited package superseded; R1 canonical binary packer, memory continuity/size preflight, version, alpha and UV preservation, actual-source all-19/label fallback tests, full historical suite, Lua parse, diff and simulated applier rollback required. No runtime PASS for R1.
+
 ## P0577 — Approved engraved ink chart service art (2026-12-04)
 
 P0576 `46cb179` verified; Forever71139 session343 #41020/22/24/26 mailbox continuity scoped PASS (visible 4/4/3/3, displaced 0/1/1/1); L-077 PASS scoped. P0577 integrates approved eleven engraved-ink SVG derivatives with 20x16 transparent atlas art, original labels on texture failure; G signpost, unapproved supplementary categories retain distinct abbreviations. Placement, quest art, source, native lease and live labels unchanged. NPC-to-NPC offset design deferred. Client UNVERIFIED; L-074 PARTIAL; L-075/076 OPEN. docs/memory/evidence/P0577_SERVICE_MARKER_ART.md.

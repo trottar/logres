@@ -1,5 +1,5 @@
 # P0486:q35 PASS;P0487;L-030 PARTIAL.
-# L-075/076 OPEN;P0573;P0574;P0575 PARTIAL;P0576;P0577;P0572 PASS;P0571;P0570 PASS;P0569 PARTIAL;P0568 PASS;P0567 PARTIAL;P0566 PARTIAL;P0565 FAIL;P0566 R0 REFUSED;P0564/63 FAIL;P0562 combat FAIL/OOC PASS;P0561 PARTIAL;P0560 PASS/PARTIAL;P0559 FAIL;P0557/58 BLOCKED;P0556 PARTIAL;P0555 FAIL;P0554;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
+# L-075/076 OPEN;P0573;P0574;P0575 PARTIAL;P0576 PASS;P0577 PARTIAL;P0578 R1;P0572 PASS;P0571;P0570 PASS;P0569 PARTIAL;P0568 PASS;P0567 PARTIAL;P0566 PARTIAL;P0565 FAIL;P0566 R0 REFUSED;P0564/63 FAIL;P0562 combat FAIL/OOC PASS;P0561 PARTIAL;P0560 PASS/PARTIAL;P0559 FAIL;P0557/58 BLOCKED;P0556 PARTIAL;P0555 FAIL;P0554;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
 # P0490 hover PASS/combat FAIL;P0491 PASS/fade FAIL.
 # P0492 fade;P0493 sibling,P0494 tags.
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
@@ -81,13 +81,13 @@ P0360 `8963fb1d` 231/231 STATIC; WoW UNVERIFIED. P0361 moves read-only immersion
 P0359 `6ec4b5a` 230/230 STATIC, WoW UNVERIFIED. Read-only D-026 TargetFrame check moves to TargetFrameReplacement; Commands, target auras and native target-of-target/focus/boss/party unchanged. Historical target checker rehomes diagnostic-only assertions; P0359 #230 ceiling becomes floor. Candidate `0.0.249-dev`, #231, 94 Lua, 120 actions/38 previews; schema3, D-046, D-047 camera and D-048 selectors unchanged. No runtime frame mutation, secret inspection, event or polling. P0321 GossipFrame restore FIRST contingent client gate; L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refused with zero writes and remain preserved. P0337 `cfdc07af` retained. WoW unverified.
 # P0359 — D-026 PlayerFrame diagnostic seam; CURRENT.md authoritative
 
-P0359 moved read-only PlayerFrame diagnostics; native unchanged. P0358 R1 229 STATIC, WoW UNVERIFIED; P0321 gate, L-019/L-022/L-027/L-028/L-031 unresolved; see evidence.
+P0359 read-only PlayerFrame diagnostics; native unchanged. P0358 R1 229 STATIC, WoW UNVERIFIED; P0321 gate, L-019/L-022/L-027/L-028/L-031 unresolved; see evidence.
 # P0358 — D.3 Quiet Mode diagnostic; CURRENT.md authoritative
 
-P0358 moved only Quiet Mode diagnostics while retaining chat restoration and outbound chat. P0358 R0 REFUSED; R1 STATIC, WoW UNVERIFIED. Negative evidence: P0358; P0321 and L-019 remain blocked.
+P0358 Quiet Mode diagnostics only; chat restoration/outbound retained. P0358 R0 REFUSED; R1 STATIC, WoW UNVERIFIED. Negative evidence: P0358; P0321 and L-019 remain blocked.
 # P0357 — F.6 read-only objective-progress diagnostic; CURRENT.md authoritative
 
-P0357 moved only objective-progress diagnostics to the quest module; P0356 227 STATIC, WoW UNVERIFIED. No quest/native/camera mutation; P0321/L-019/L-022/L-027/L-028 still unresolved. See evidence.
+P0357 objective-progress diagnostics to quest module; P0356 227 STATIC, WoW UNVERIFIED. No quest/native/camera mutation; P0321/L-019/L-022/L-027/L-028 still unresolved. See evidence.
 # P0356/P0355 diagnostic seam history (archived)
 
 P0356 XP/P0355 primary stock ownership: evidence/handoffs. P0321/L-019 BLOCKED, L-022/L-027/L-028 OPEN; refusals below.
