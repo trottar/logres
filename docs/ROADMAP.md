@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0576 — Near-player service marker continuity (2026-12-04)
+
+P0575 `4f4098e` verified; Forever71139 session342 #40924–40942: stock/clean, mailbox and split trainer symbols/menu sampled PASS; user reports mailbox disappears on approach (visual FAIL), L-077 OPEN. P0576 reuses bounded leader placement for fixed service labels colliding with player cue only; other decluttering, live priorities, data, quest art and native lease unchanged. Exact in-client withdrawal reason inferred, not instrumented in P0575. Client UNVERIFIED; L-074 PARTIAL; L-075/076 OPEN. docs/memory/evidence/P0576_MAILBOX_APPROACH.md.
+
 ## P0575 — Chart tracking completion (2026-12-04)
 
 P0574 `451a4e9` verified; Forever71139 session339 #40677/80/84 at 0.0.431-dev: trainer/stable toggle scoped PASS (7/3/6 service labels); repair events only. P0575 completes requested menu with bounded historical mailboxes, flag-gated exact-title class/profession trainers, chart-only subtype preferences, atomic Uncheck All and native trivial classification of already-qualified opportunities. Shared seven service controls and compass policy preserved; Other Services toggle retains supplementary/unknown trainers. Native suppression, art and stock fallback unchanged; unsupported live tracking, incomplete source coverage and combat/taint OPEN; L-074 PARTIAL, L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0575_CHART_TRACKING.md.

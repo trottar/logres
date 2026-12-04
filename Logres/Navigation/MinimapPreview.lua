@@ -2299,6 +2299,7 @@ do
             focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult,
             detailReady=self.detailReady==true,detailCount=self.detailCount or 0,detailLiveCount=self.detailLiveCount or 0,
             detailServiceCount=self.detailServiceCount or 0,detailEdgeCount=self.detailEdgeCount or 0,
+            detailMailboxCount=self.detailMailboxCount or 0,detailMailboxOffsetCount=self.detailMailboxOffsetCount or 0,
             detailReason=self.detailReason or "inactive",detailServiceReason=self.detailServiceReason or "inactive"}
     end
     -- P0573: independent detail layer, shared geographic projection and
@@ -2401,6 +2402,7 @@ do
         self.detailLive=nil;self.detailServiceCache=nil;self.detailServices=nil;self.detailSampleTicks=0
         self.detailDrawView=nil;self.detailDrawReservations=nil
         self.detailCount=0;self.detailLiveCount=0;self.detailServiceCount=0;self.detailEdgeCount=0
+        self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
     end
     function Overlay:InvalidateDetails()
@@ -2441,10 +2443,13 @@ do
         local result,liveCount,serviceCount,edges,missing={},0,0,0,0
         local hw,hh=view.width/2-11,view.height/2-9
         if hw<=0 or hh<=0 then return result,0,0,0,#live end
+        local function overlaps(p,x,y)
+            return math.abs(p.x-x)<(p.w+20)/2+2 and math.abs(p.y-y)<(p.h+16)/2+2
+        end
         local function free(x,y)
             if math.abs(x)>hw or math.abs(y)>hh then return false end
             for _,p in ipairs(used) do
-                if math.abs(p.x-x)<(p.w+20)/2+2 and math.abs(p.y-y)<(p.h+16)/2+2 then return false end
+                if overlaps(p,x,y) then return false end
             end
             return true
         end
@@ -2462,13 +2467,20 @@ do
             end
             local x,y=ax,ay
             if not free(x,y) then
-                if kind=="service" then return end
+                -- P0576: a fixed service approaching the player cue must not
+                -- vanish merely because the central reservation is occupied.
+                -- Use the existing bounded leader placement only for that
+                -- collision; retain ordinary service-to-service decluttering.
+                if kind=="service" and not overlaps(used[1],ax,ay) then return end
                 local found=false
                 for _,offset in ipairs({{0,24},{24,0},{0,-24},{-24,0},{24,24},{24,-24},{-24,24},{-24,-24}}) do
                     local dx,dy=ax+offset[1],ay+offset[2]
                     if free(dx,dy) then x,y,found=dx,dy,true;break end
                 end
-                if not found then missing=missing+1;return end
+                if not found then
+                    if kind~="service" then missing=missing+1 end
+                    return
+                end
             end
             used[#used+1]={x=x,y=y,w=20,h=16}
             result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge}
@@ -2524,6 +2536,13 @@ do
             rotating=view.rotating,facing=view.facing}
         self.detailDrawReservations=self.detailReservations
         self.detailCount=#plan;self.detailLiveCount=nLive;self.detailServiceCount=nService;self.detailEdgeCount=nEdge
+        self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
+        for _,row in ipairs(plan) do
+            if row.kind=="service" and row.label==SERVICE_LABEL.mailbox then
+                self.detailMailboxCount=self.detailMailboxCount+1
+                if row.ax~=row.x or row.ay~=row.y then self.detailMailboxOffsetCount=self.detailMailboxOffsetCount+1 end
+            end
+        end
         self.detailReason="ordinary-live-details"
         return true,self.detailReason
     end

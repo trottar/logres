@@ -732,5 +732,43 @@ end
 otherMap=map+1;assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==1)
 waypoint=nil;grouped=false;assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==0)
 O.driver.scripts.OnEvent(O.driver,"GROUP_ROSTER_UPDATE");assert(O.detailCount==0)
+-- P0576: a historical mailbox remains visible on approach to the player.
+-- The underlying geographic point stays fixed, and the owned leader is
+-- withdrawn when the label can return to its true position.
+do
+    local v=O.view
+    local mailbox={x=v.playerX,y=v.playerY,kind="mailbox",objectID=142075}
+    local far={x=v.playerX+30*v.radius/(v.width/2)/v.mapWidth,y=v.playerY,kind="mailbox",objectID=142075}
+    O.detailReservations={}
+    local p,liveN,serviceN,_,missing=O:PlanDetails(v,{}, {far})
+    assert(serviceN==1 and liveN==0 and missing==0 and p[1].x==p[1].ax and p[1].y==p[1].ay)
+    p,liveN,serviceN,_,missing=O:PlanDetails(v,{}, {mailbox})
+    assert(serviceN==1 and missing==0 and p[1].label=="M")
+    local mark=p[1]
+    assert(math.abs(mark.ax)<1e-7 and math.abs(mark.ay)<1e-7)
+    assert(math.abs(mark.x)>=24 or math.abs(mark.y)>=22)
+    -- No broad overlap relaxation for services away from the heading cue.
+    local overlap={x=far.x,y=far.y,kind="inn"}
+    p,_,serviceN,_,missing=O:PlanDetails(v,{}, {far,overlap});assert(serviceN==1 and missing==0)
+    -- A saturated reservation set does not convert optional hints into a
+    -- required-live-data failure or cover a higher-priority destination.
+    for _,xy in ipairs({{0,24},{24,0},{0,-24},{-24,0},{24,24},{24,-24},{-24,24},{-24,-24}}) do
+        O.detailReservations[#O.detailReservations+1]={x=xy[1],y=xy[2]}
+    end
+    p,_,serviceN,_,missing=O:PlanDetails(v,{}, {mailbox});assert(serviceN==0 and missing==0)
+    O.detailReservations={}
+    local query=provider.QueryChartServices
+    local target=mailbox
+    function provider:QueryChartServices()return {status="historical-service-index",rows={target}}end
+    rev=rev+1;assert(O:UpdateDetails(v,true))
+    assert(O.detailMailboxCount==1 and O.detailMailboxOffsetCount==1)
+    assert(O.detailPins[1].label.text=="M" and O.detailPins[1].leader.shown)
+    assert(math.abs(O.detailPins[1].leader.start[3])<1e-7 and math.abs(O.detailPins[1].leader.start[4])<1e-7)
+    target=far;rev=rev+1;assert(O:UpdateDetails(v,true))
+    assert(O.detailMailboxCount==1 and O.detailMailboxOffsetCount==0 and not O.detailPins[1].leader.shown)
+    O:ClearDetails();assert(O.detailMailboxCount==0 and O.detailMailboxOffsetCount==0)
+    provider.QueryChartServices=query
+    print("P0576 mailbox approach, bounded displacement, saturated fallback and leader withdrawal PASS")
+end
 O:Stop();for _,pin in ipairs(O.detailPins)do assert(not pin.shown and not pin.leader.shown)end
 print("P0573 actual live/edge/service detail rendering, secret/raid refusal, bounded cadence, collisions, and clear PASS")
