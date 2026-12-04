@@ -1,0 +1,71 @@
+{
+  "approval": "2026-12-04 approved consolidated engraved ink family; exact SVG source bytes preserved as strings",
+  "source_zip_sha256": "f1357089cc0ee9d9baf1aae8689741b5ba4ccfc219584503056d95890b8169c1",
+  "atlas_size": 512,
+  "cell_size": 128,
+  "rect_size": [
+    100,
+    80
+  ],
+  "glyph_max_size": [
+    98,
+    78
+  ],
+  "entries": [
+    {
+      "label": "A",
+      "name": "auctioneer",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M4 28Q4 26 7 26H16Q19 26 19 28V30H4Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><g transform=\"translate(0 2) rotate(-43 13 12)\"><path d=\"M11.5 10H14.5L14.2 24Q13 27 11.8 24Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 8Q5 7 6 5H9V4H17V5H20Q21 7 20 9H17V10H9V9H6Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9 6V10M17 6V10\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g></svg>"
+    },
+    {
+      "label": "B",
+      "name": "banker",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M3 12Q3 5 10 4H22Q29 5 29 12V27H3Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 13H29M9 5V27M23 5V27M5 24H8M24 24H27\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 11H20V20H12Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 14V17\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "Pv",
+      "name": "battlemaster",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M16 1.8 L19 7 L18.2 20 H22 V22 H18 V28 L19 29.5 L16 31 L13 29.5 L14 28 V22 H10 V20 H13.8 L13 7 Z\" transform=\"rotate(-42 16 16)\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 5V18\" transform=\"rotate(-42 16 16)\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 1.8 L19 7 L18.2 20 H22 V22 H18 V28 L19 29.5 L16 31 L13 29.5 L14 28 V22 H10 V20 H13.8 L13 7 Z\" transform=\"rotate(42 16 16)\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 5V18\" transform=\"rotate(42 16 16)\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "I",
+      "name": "innkeeper",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M3 5H6V14H12Q12 10 16 10H24Q29 10 29 15V27H26V22H6V27H3Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 13V10Q6 8 9 8Q12 8 12 10V14H6Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 17H29M15 12V17M6 21H26\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "M",
+      "name": "mailbox",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M3 7Q3 6 5 6H27Q29 6 29 8V24Q29 25 27 25H5Q3 25 3 23Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 8L14 16Q16 18 18 16L28 8M4 23L12 15M28 23L20 15\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 14L16 12L18 14L17 17H15Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "Ct",
+      "name": "class_trainer",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M3 6Q10 3 16 8Q22 3 29 6V25Q22 22 16 27Q10 22 3 25Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16 8V27M7 10Q10 9 13 12M7 15Q10 14 13 17M19 12Q23 9 26 10M19 17Q23 14 26 15\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20 6L20 15L23 13L26 15V5\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "Pt",
+      "name": "profession_trainer",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M3 6L8 3L15 10L12 13L27 26L24 29L9 16L6 19L1 13Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M24 2L29 6L25 12L21 11L9 28Q7 30 5 27L18 9L17 5L21 2L21 7L25 8Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "R",
+      "name": "repair_armorer",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M2 8H30Q27 13 22 15L20 17V22L24 25V28H8V25L12 22V17Q5 15 2 11Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M4 11H27M12 24H20M10 27H22\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "St",
+      "name": "stable_master",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M6 3L12 6Q7 13 10 20Q12 24 16 24Q20 24 22 20Q25 13 20 6L26 3Q33 18 25 26Q16 34 7 26Q-1 18 6 3Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 10L9 11M5 16L8 16M8 23L11 21M24 10L27 9M24 16H27M21 21L24 23\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "F",
+      "name": "flight_master",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M3 29L10 20Q8 11 19 5Q25 2 30 2L26 10L21 13L24 13L19 19L13 23L7 25L5 30Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5 27L25 6M12 19L12 13M17 14L18 8M16 17L22 16\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "label": "G",
+      "name": "other_services",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-5 -4 44 40\"><path d=\"M14 2H18V30H14Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 6L23 5L29 10L23 15L3 14Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M29 18L9 17L3 22L9 27L29 26Z\" transform=\"\" fill=\"#38291c\" stroke=\"#dfc28d\" stroke-width=\"1.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 10L21 10M11 22L25 22\" transform=\"\" fill=\"none\" stroke=\"#dfc28d\" stroke-width=\"1.05\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    }
+  ]
+}

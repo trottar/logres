@@ -16,6 +16,7 @@ local refusedClicks,refusedTiles,refusedEvent=false,false,nil
 local refusedPassThrough=false
 local refusedConnector,refusedEndpoint=false,false
 local refusedFieldUV=false
+local refusedServiceArt,refusedServiceUV=false,false
 local questieLoaded=false
 local refuseLayer=false
 local unknownQuestie=false
@@ -47,10 +48,11 @@ function frameMethods:SetEndPoint(...) self.finish={...} end
 function frameMethods:SetColorTexture(...) if refusedTiles then error("tile denied") end;self.color={...} end
 function frameMethods:SetTexture(texture)
     if refusedTiles and texture=="diamond-field.tga" then return false end
+    if refusedServiceArt and texture:find("chart_service_markers.tga",1,true) then return false end
     self.texture=texture;return true
 end
 function frameMethods:SetBlendMode(mode) self.blend=mode end
-function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="diamond-field.tga" then error("field UV denied") end;self.coords={...} end
+function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="diamond-field.tga" then error("field UV denied") end;if refusedServiceUV and self.texture and self.texture:find("chart_service_markers.tga",1,true) then error("service UV denied") end;self.coords={...} end
 function frameMethods:SetFixedFrameLevel(on) self.fixedLevel=on end
 function frameMethods:SetTexelSnappingBias(n) self.snapBias=n end
 function frameMethods:SetSnapToPixelGrid(on) self.snap=on end
@@ -85,6 +87,9 @@ assert(loadfile(root..'/Logres/Navigation/NavigationSourceProbe.lua','t',env))(n
 assert(loadfile(root..'/Logres/Navigation/MinimapPreview.lua','t',env))(nil,L)
 assert(loadfile(root..'/Logres/Quest/Progress.lua','t',env))(nil,L)
 assert(loadfile(root..'/Logres/Quest/ActiveQuest.lua','t',env))(nil,L)
+local authored={}
+assert(loadfile(root.."/Logres/Media/Theme.lua"))(nil,authored)
+L.Theme.minimapServiceArt=authored.Theme.minimapServiceArt
 local O=L.LiveMinimapQuests
 local probe=modules.NavigationSourceProbe
 local provider={rows={},state="ready",questGeographyRevision=1}
@@ -713,6 +718,9 @@ end
 assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==2 and O.detailEdgeCount==1 and O.detailServiceCount==1)
 assert(calls==1 and serviceCalls==1 and #O.detailPins==24)
 assert(O.detailPins[1].label.text=="W" and O.detailPins[2].label.text=="P1" and O.detailPins[3].label.text=="F")
+assert(O.detailPins[1].label.shown and O.detailPins[2].bg.shown)
+assert(O.detailPins[3].art.shown and not O.detailPins[3].label.shown and not O.detailPins[3].bg.shown)
+assert(O.detailArtCount==1 and O.detailArtFallbackCount==0)
 for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and pin.shown==(i<=3) and not pin.leader.mouse and not pin.leader.wheel)end
 -- Stationary samples don't rescan the service index, moving units resample on the existing cadence.
 for i=1,5 do assert(O:UpdateDetails(O.view,false)) end;assert(calls==1 and serviceCalls==1)
@@ -766,7 +774,28 @@ do
     assert(math.abs(O.detailPins[1].leader.start[3])<1e-7 and math.abs(O.detailPins[1].leader.start[4])<1e-7)
     target=far;rev=rev+1;assert(O:UpdateDetails(v,true))
     assert(O.detailMailboxCount==1 and O.detailMailboxOffsetCount==0 and not O.detailPins[1].leader.shown)
-    O:ClearDetails();assert(O.detailMailboxCount==0 and O.detailMailboxOffsetCount==0)
+    assert(O.detailPins[1].art.shown and not O.detailPins[1].label.shown and O.detailArtCount==1)
+    O:ClearDetails();assert(O.detailMailboxCount==0 and O.detailMailboxOffsetCount==0 and O.detailArtCount==0)
+    -- Reuse same owned slot across every approved role, then a supplemental
+    -- distinct abbreviation and a live label; no stale art or plate.
+    local cases={{"auction","A"},{"banker","B"},{"battle","Pv"},{"inn","I"},{"mailbox","M"},
+        {"classTrainer","Ct"},{"professionTrainer","Pt"},{"repair","R"},{"stable","St"},{"flight","F"},{"guide","G"}}
+    for _,case in ipairs(cases) do
+        target={x=far.x,y=far.y,kind=case[1]};rev=rev+1;assert(O:UpdateDetails(v,true))
+        local pin=O.detailPins[1];assert(pin.art.shown and not pin.label.shown and not pin.bg.shown and pin.label.text==case[2])
+        for i,uv in ipairs(L.Theme.minimapServiceArt.coords[case[2]]) do assert(pin.art.coords[i]==uv) end
+    end
+    target={x=far.x,y=far.y,kind="vendor"};rev=rev+1;assert(O:UpdateDetails(v,true))
+    local pin=O.detailPins[1];assert(not pin.art.shown and pin.label.shown and pin.bg.shown and pin.label.text=="V" and O.detailArtCount==0)
+    target=mailbox;rev=rev+1;refusedServiceUV=true;assert(O:UpdateDetails(v,true))
+    assert(not pin.art.shown and pin.label.shown and pin.bg.shown and O.detailArtCount==0 and O.detailArtFallbackCount==1 and pin.leader.shown)
+    refusedServiceUV=false
+    -- Simulate an unavailable atlas for a fresh bounded pool, not a native write.
+    O:ClearDetails();O.detailReady=nil;O.detailPins=nil;refusedServiceArt=true
+    rev=rev+1;assert(O:UpdateDetails(v,true));refusedServiceArt=false
+    pin=O.detailPins[1];assert(not pin.art.shown and pin.bg.shown and pin.label.shown and pin.label.text=="M" and O.detailArtFallbackCount==1)
+    O:ClearDetails();assert(O.detailArtCount==0 and O.detailArtFallbackCount==0)
+    print("P0577 all 11 approved UVs, transparent art, role reuse, label fallback and owned leader PASS")
     provider.QueryChartServices=query
     print("P0576 mailbox approach, bounded displacement, saturated fallback and leader withdrawal PASS")
 end

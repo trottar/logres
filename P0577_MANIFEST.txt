@@ -1,0 +1,32 @@
+P0577 Approved engraved ink chart service art
+Verified baseline: 46cb1796f695cdf3d9ae63366e34f4479cc89409
+Candidate runtime version: 0.0.434-dev
+PREWRITE: 425/425 STATIC PASS
+POSTWRITE: 425/425 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Media/Compass/chart_service_markers.tga
+Logres/Media/README.md
+Logres/Media/Theme.lua
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/design/navigation/P0577_SERVICE_MARKER_SOURCE.json
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0577_SERVICE_MARKER_ART.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0577_service_marker_art_contract.py
+tools/render_p0577_service_markers.py
+tools/test_p0544_live_minimap_quests.lua
+P0577_MANIFEST.txt

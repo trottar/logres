@@ -349,6 +349,24 @@ theme.minimapQuestField = {
     texture = MEDIA_ROOT .. "Compass\\minimap_quest_field_diamond.tga",
 }
 
+-- P0577: approved engraved-ink service art, independent of geographic placement.
+theme.minimapServiceArt = {
+    texture = MEDIA_ROOT .. "Compass\\chart_service_markers.tga",
+    coords = {
+        A = { 14/512, 114/512, 24/512, 104/512 }, -- auctioneer
+        B = { 142/512, 242/512, 24/512, 104/512 }, -- banker
+        Pv = { 270/512, 370/512, 24/512, 104/512 }, -- battlemaster
+        I = { 398/512, 498/512, 24/512, 104/512 }, -- innkeeper
+        M = { 14/512, 114/512, 152/512, 232/512 }, -- mailbox
+        Ct = { 142/512, 242/512, 152/512, 232/512 }, -- class_trainer
+        Pt = { 270/512, 370/512, 152/512, 232/512 }, -- profession_trainer
+        R = { 398/512, 498/512, 152/512, 232/512 }, -- repair_armorer
+        St = { 14/512, 114/512, 280/512, 360/512 }, -- stable_master
+        F = { 142/512, 242/512, 280/512, 360/512 }, -- flight_master
+        G = { 270/512, 370/512, 280/512, 360/512 }, -- other_services
+    },
+}
+
 theme.compass = {
     width = 400,
     height = 54,

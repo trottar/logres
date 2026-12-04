@@ -2300,6 +2300,7 @@ do
             detailReady=self.detailReady==true,detailCount=self.detailCount or 0,detailLiveCount=self.detailLiveCount or 0,
             detailServiceCount=self.detailServiceCount or 0,detailEdgeCount=self.detailEdgeCount or 0,
             detailMailboxCount=self.detailMailboxCount or 0,detailMailboxOffsetCount=self.detailMailboxOffsetCount or 0,
+            detailArtCount=self.detailArtCount or 0,detailArtFallbackCount=self.detailArtFallbackCount or 0,
             detailReason=self.detailReason or "inactive",detailServiceReason=self.detailServiceReason or "inactive"}
     end
     -- P0573: independent detail layer, shared geographic projection and
@@ -2403,6 +2404,7 @@ do
         self.detailDrawView=nil;self.detailDrawReservations=nil
         self.detailCount=0;self.detailLiveCount=0;self.detailServiceCount=0;self.detailEdgeCount=0
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
+        self.detailArtCount=0;self.detailArtFallbackCount=0
         self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
     end
     function Overlay:InvalidateDetails()
@@ -2423,6 +2425,19 @@ do
                 local ok=bg:SetTexture("Interface\\Buttons\\WHITE8X8")
                 assert(ordinary(ok) and ok~=false)
                 bg:SetAllPoints(pin);bg:SetVertexColor(.16,.13,.09,.86)
+                pin.bg=bg
+                -- Optional authored art. An unavailable asset must not remove
+                -- a previously usable abbreviation or fail the live lease.
+                local policy=Logres.Theme.minimapServiceArt
+                if policy then
+                    pin.artAvailable=pcall(function()
+                        pin.art=pin:CreateTexture(nil,"ARTWORK",nil,1)
+                        pin.art:Hide();pin.art:SetAllPoints(pin)
+                        local loaded=pin.art:SetTexture(policy.texture)
+                        assert(ordinary(loaded) and loaded~=false)
+                        assert(type(pin.art.SetTexCoord)=="function")
+                    end)
+                end
                 pin.label=pin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
                 pin.label:SetAllPoints(pin)
                 pin.leader=self.root:CreateLine(nil,"ARTWORK")
@@ -2434,6 +2449,29 @@ do
         end)
         if not self.detailReady then self:ClearDetails("detail-art-unavailable") end
         return self.detailReady
+    end
+    -- Presentation only: the row label remains the existing semantic token.
+    -- On failure keep the previous text/plate; never claim a missing symbol
+    -- as a successfully rendered art replacement.
+    function Overlay:ApplyDetailArt(pin,row)
+        local policy=Logres.Theme.minimapServiceArt
+        local coords=row.kind=="service" and policy and policy.coords[row.label]
+        local shown=false
+        if coords and pin.artAvailable then
+            local ok=pcall(function()
+                pin.art:SetTexCoord(coords[1],coords[2],coords[3],coords[4])
+                pin.art:Show()
+            end)
+            if ok then shown=true else pin.artAvailable=false end
+        end
+        if shown then
+            pin.bg:Hide();pin.label:Hide()
+        else
+            if pin.art then pin.art:Hide() end
+            pin.bg:Show();pin.label:Show()
+        end
+        pin.detailArtShown=shown
+        pin.detailArtFallback=not shown and coords~=nil and coords~=false
     end
     function Overlay:PlanDetails(view,live,services)
         local used={{x=0,y=0,w=24,h=24}}
@@ -2522,6 +2560,7 @@ do
                     local c=DETAIL_STYLE[row.kind]
                     pin:ClearAllPoints();pin:SetPoint("CENTER",self.root,"CENTER",row.x,row.y)
                     pin.label:SetText(row.label);pin.label:SetTextColor(c[1],c[2],c[3],1)
+                    if not prior or prior.kind~=row.kind or prior.label~=row.label then self:ApplyDetailArt(pin,row) end
                     if row.ax~=row.x or row.ay~=row.y then
                         pin.leader:SetColorTexture(c[1],c[2],c[3],.85)
                         pin.leader:SetStartPoint("CENTER",self.root,row.ax,row.ay)
@@ -2537,7 +2576,11 @@ do
         self.detailDrawReservations=self.detailReservations
         self.detailCount=#plan;self.detailLiveCount=nLive;self.detailServiceCount=nService;self.detailEdgeCount=nEdge
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
-        for _,row in ipairs(plan) do
+        self.detailArtCount=0;self.detailArtFallbackCount=0
+        for i,row in ipairs(plan) do
+            local pin=self.detailPins[i]
+            if pin.detailArtShown then self.detailArtCount=self.detailArtCount+1 end
+            if pin.detailArtFallback then self.detailArtFallbackCount=self.detailArtFallbackCount+1 end
             if row.kind=="service" and row.label==SERVICE_LABEL.mailbox then
                 self.detailMailboxCount=self.detailMailboxCount+1
                 if row.ax~=row.x or row.ay~=row.y then self.detailMailboxOffsetCount=self.detailMailboxOffsetCount+1 end
