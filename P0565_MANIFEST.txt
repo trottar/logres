@@ -1,0 +1,28 @@
+P0565 Translucent quest opportunity pigment
+Verified baseline: 7785476d22b8445dee310db279e76f3b7e2ec863
+Candidate runtime version: 0.0.422-dev
+PREWRITE: 415/415 STATIC PASS
+POSTWRITE: 415/415 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Media/Compass/minimap_quest_field_pigment.tga
+Logres/Media/Theme.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0565_MINIMAP_OPPORTUNITY_PIGMENT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0548_minimap_merged_field_contract.py
+tools/check_p0565_minimap_opportunity_pigment_contract.py
+tools/generate_minimap_quest_field.py
+P0565_MANIFEST.txt

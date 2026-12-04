@@ -39,7 +39,9 @@ for token in ('Minimap:Set', 'GetChildren(', 'GetRegions(', 'SetParent(',
               'SetMinimapObject', 'QuestieLoader','C_Timer','hooksecurefunc','pin.art:SetVertexColor'):
     assert token not in s,token
 assert s.count('probe:CaptureQuestDensityEvidence(')==1 and s.count('OnUpdate')==2
-assert 'Compass\\\\minimap_quest_field.tga' in read('Logres/Media/Theme.lua')
+# P0565 explicitly selects a translucent derivative; the original atlas and
+# all its historical palette/geometry invariants below remain intact.
+assert 'Compass\\\\minimap_quest_field_pigment.tga' in read('Logres/Media/Theme.lua')
 for field in ('peakDensity','fieldGrid','fieldPool','fieldFailures','renderPolicy'):
     assert '"'+field+'"' in read('Logres/Dev/Panel.lua'),field
 asset=(R/'Logres/Media/Compass/minimap_quest_field.tga').read_bytes()
