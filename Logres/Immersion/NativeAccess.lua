@@ -1682,6 +1682,10 @@ function NativeAccess:TryCleanBlips()
     end
     local visible,shown=pcall(s.cleanBlipButton.IsVisible,s.cleanBlipButton)
     if not visible or not mapOrdinary(shown) or shown~=true then return refuse("stock-control-unavailable") end
+    local detailed,detailReady,detailReason=pcall(o.UpdateDetails,o,o.view,true)
+    if not detailed or detailReady~=true then
+        return refuse(detailed and detailReason or "chart-details-unavailable")
+    end
     local prepared,ready=pcall(s.RenderCleanBlipCue,s,o.view,l.map)
     if not prepared or ready~=true then return refuse("player-cue-unavailable") end
     local labeled=pcall(s.RenderCleanBlipState,s,true,false,true)
@@ -1718,6 +1722,12 @@ function NativeAccess:UpdateCleanBlipView(view)
     valid=valid and visible and mapOrdinary(shown) and shown==true
     local called,ready=false,false
     if s then called,ready=pcall(s.RenderCleanBlipCue,s,valid and view or nil) end
+    if called and ready==true and valid then
+        local detailCalled,detailReady,detailReason=pcall(o.UpdateDetails,o,view,false)
+        if not detailCalled or detailReady~=true then
+            ready=false;self.cleanBlipReason=detailCalled and detailReason or "chart-details-unavailable"
+        end
+    end
     if not called or ready~=true then
         -- Context loss is a single release request, not repeated native writes.
         -- If locked or restore fails, retain the visible cue/fallback and tokens

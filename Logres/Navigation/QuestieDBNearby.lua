@@ -1340,6 +1340,51 @@ function Nearby:GetQuestGeographySnapshot(map)
     return result
 end
 
+-- P0573: chart-specific historical service geography. Reuse the completed
+-- provider index, never the compass's short-radius or role-quota selection.
+-- These are historical service locations, not live units or tracked resources.
+function Nearby:QueryChartServices(map, cx, cy, width, height, reach, enabled)
+    local result={status="service-index-unavailable",rows={}}
+    map,cx,cy,width,height,reach=number(map),number(cx),number(cy),number(width),number(height),number(reach)
+    if not map or not cx or not cy or not width or not height or not reach
+        or width<=0 or height<=0 or reach<=0 or type(enabled)~="table" then return result end
+    if not self.moduleEnabled or not self.complete or not self.areaMapping or not self.serviceEnabled
+        or (self.serviceStatus~="ready" and self.serviceStatus~="ready-partial") then return result end
+    local current,area,_,leaf=getCurrentZone(self.areaMapping)
+    if current~=map or leaf~=map or current~=self.mapID or area~=self.areaID then
+        result.status="service-map-unverified";return result
+    end
+    local hits={}
+    local reach2=2*reach*reach -- include rotating square corners
+    for i=1,math.min(#self.serviceRows,MAX_SERVICE_CACHED_SPAWNS) do
+        local row=self.serviceRows[i] -- ordinary addon-owned index
+        local kind
+        for _,role in ipairs(row.serviceKinds or {row.serviceKind}) do
+            if enabled[role]==true then kind=role;break end
+        end
+        if kind then
+            local d2=(row.x*width-cx)^2+(row.y*height-cy)^2
+            if d2<=reach2 then hits[#hits+1]={x=row.x,y=row.y,npcID=row.npcID,kind=kind,distance=d2} end
+        end
+    end
+    table.sort(hits,function(a,b)
+        if a.distance~=b.distance then return a.distance<b.distance end
+        if a.npcID~=b.npcID then return a.npcID<b.npcID end
+        if a.x~=b.x then return a.x<b.x end
+        return a.y<b.y
+    end)
+    local seen,limited={},false
+    for _,row in ipairs(hits) do
+        if not seen[row.npcID] then
+            if #result.rows>=64 then limited=true;break end
+            seen[row.npcID]=true;row.distance=nil;result.rows[#result.rows+1]=row
+        end
+    end
+    result.status=(limited or self.serviceTruncated or #self.serviceRows>MAX_SERVICE_CACHED_SPAWNS)
+        and "historical-service-subset" or "historical-service-index"
+    return result
+end
+
 function Nearby:GetNearbyRows(map, px, py, width, height, currentQuestOffers)
     local policy = Logres.GetAmbientNPCPolicy and Logres:GetAmbientNPCPolicy()
         or {radius = LOCAL_RADIUS_YARDS, enabled = {}}

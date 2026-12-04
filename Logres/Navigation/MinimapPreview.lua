@@ -708,6 +708,9 @@ function Preview:BuildCleanBlipControls(owner)
         GameTooltip:AddLine("Clean map hides ALL native blips, not just quests.",1,0.88,0.65,true)
         GameTooltip:AddLine("Click to switch between clean and stock markers. Stock is restored on close.",0.94,0.84,0.62,true)
         GameTooltip:AddLine("Without a scale getter, restore uses normal scale 1.",0.94,0.84,0.62,true)
+        GameTooltip:AddLine("W waypoint; C corpse; P1-P4 party. Edge W/C indicate direction, not an exact point.",.66,.83,1,true)
+        GameTooltip:AddLine("Historical services: F flight, I inn, R repair, V vendor, T trainer, B bank, A auction, St stable, Pv battlemaster, H healer, G guide, Tb tabard, Pt petition, Ba barber, Rf reforge, Tm transmog.",.83,.73,.51,true)
+        GameTooltip:AddLine("Gathering, tracked units and unsupported positions: use stock blips.",.94,.84,.62,true)
         if owner.cleanBlipReason=="chart-replacement-unavailable" or owner.cleanBlipReason=="player-cue-unavailable" then
             GameTooltip:AddLine("Stock markers retained: chart or heading unavailable.",1,0.88,0.65,true)
         end
@@ -740,6 +743,8 @@ function Preview:RenderCleanBlipState(active,pending,clean)
     if not self.cleanBlipReady then return end
     self.cleanBlipLabel:SetText(pending and "Restore blips" or active and "Stock blips" or "Clean map")
     if not clean then
+        local overlay=Logres.LiveMinimapQuests
+        if overlay and overlay.ClearDetails then overlay:ClearDetails("stock-mode") end
         self.cleanBlipCue:Hide();self.cleanBlipHeading:Hide();self.cleanBlipAngle=nil
     end
 end
@@ -1661,8 +1666,8 @@ do
         self.reason=reason or "withdrawn"
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil;self.lastClickable=false
-        self.turnInDirections=nil;self.offsetMarkers=0
-        self:ClearTerritory();self:ClearPerimeter()
+        self.turnInDirections=nil;self.offsetMarkers=0;self.detailReservations=nil
+        self:ClearDetails(reason);self:ClearTerritory();self:ClearPerimeter()
         if not self.presented then return end
         self.presented=false
         if self.root then self.root:Hide() end
@@ -1888,6 +1893,9 @@ do
                     -- marker membership and guarded focus do not depend on it.
                     self.questieState="loaded-or-loading";self.markerDirty=true
                 end
+            elseif event=="USER_WAYPOINT_UPDATED" or event=="GROUP_ROSTER_UPDATE"
+                or event=="PLAYER_DEAD" or event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" then
+                self:InvalidateDetails()
             elseif event=="SUPER_TRACKING_CHANGED" or event=="MODIFIER_STATE_CHANGED" then
                 self.markerDirty=true
                 if event=="MODIFIER_STATE_CHANGED" then
@@ -2125,11 +2133,13 @@ do
         end
         if not self.connectorReady then self.turnInDirections=nil;offsets=0 end
         self.offsetMarkers=offsets
+        self.detailReservations={}
         local overlaps=0
         for i,b in ipairs(self.buttons) do
             local g=groups[i]
             if g then
                 local displaced=self.connectorReady and g.direction
+                self.detailReservations[#self.detailReservations+1]={x=displaced and g.displayX or g.x,y=displaced and g.displayY or g.y}
                 if not displaced and b.turnInLine then b.turnInLine:Hide() end
                 b.choices=g.choices;b:ClearAllPoints();b:SetPoint("CENTER",self.root,"CENTER",
                     displaced and g.displayX or g.x,displaced and g.displayY or g.y)
@@ -2182,7 +2192,8 @@ do
             self.questieState=self:QuestieState()
             for _,event in ipairs({"ADDON_LOADED","QUEST_LOG_UPDATE","QUEST_ACCEPTED","QUEST_REMOVED","QUEST_TURNED_IN","QUESTLINE_UPDATE",
                 "AREA_POIS_UPDATED","SUPER_TRACKING_CHANGED","MINIMAP_UPDATE_ZOOM","PLAYER_MAP_CHANGED","ZONE_CHANGED_NEW_AREA",
-                "ZONE_CHANGED","ZONE_CHANGED_INDOORS","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","MODIFIER_STATE_CHANGED","ADDON_RESTRICTION_STATE_CHANGED"}) do
+                "ZONE_CHANGED","ZONE_CHANGED_INDOORS","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","MODIFIER_STATE_CHANGED","ADDON_RESTRICTION_STATE_CHANGED",
+                "USER_WAYPOINT_UPDATED","GROUP_ROSTER_UPDATE","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST"}) do
                 local registered,result=pcall(self.driver.RegisterEvent,self.driver,event)
                 assert(registered and ordinary(result) and result~=false)
             end
@@ -2243,7 +2254,235 @@ do
             territoryOffscreen=self.territoryProjection and self.territoryProjection.offscreen or 0,
             territoryVisibleSupports=self.territoryProjection and self.territoryProjection.visible or 0,focusHaloReady=self.focusHaloReady==true,
             queryCount=self.queryCount or 0,renderCount=self.renderCount or 0,queryFailures=self.queryFailures or 0,
-            focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult}
+            focusAttempts=self.focusAttempts or 0,focusQuestID=self.focusQuestID,focusResult=self.focusResult,
+            detailReady=self.detailReady==true,detailCount=self.detailCount or 0,detailLiveCount=self.detailLiveCount or 0,
+            detailServiceCount=self.detailServiceCount or 0,detailEdgeCount=self.detailEdgeCount or 0,
+            detailReason=self.detailReason or "inactive",detailServiceReason=self.detailServiceReason or "inactive"}
+    end
+    -- P0573: independent detail layer, shared geographic projection and
+    -- existing leased motion driver. No native pin reads or new ticker.
+    local DETAIL_CAP, SERVICE_CAP, DETAIL_SAMPLE_TICKS=24,18,6
+    local SERVICE_LABEL={flight="F",inn="I",repair="R",vendor="V",trainer="T",banker="B",
+        auction="A",stable="St",battle="Pv",healer="H",guide="G",tabard="Tb",petition="Pt",
+        barber="Ba",reforge="Rf",transmog="Tm"}
+    local DETAIL_STYLE={waypoint={.66,.83,1},corpse={.92,.91,.85},party={.58,.86,.79},service={.83,.73,.51}}
+    local function checked(fn,...)
+        if type(fn)~="function" then return false end
+        local ok,v=pcall(fn,...)
+        if not ok or not ordinary(v) then return false end
+        return true,v
+    end
+    local function detailXY(v)
+        if not ordinary(v) or (type(v)~="table" and type(v)~="userdata") then return end
+        local ok,x,y=pcall(function() return v:GetXY() end)
+        if ok and number(x,0,1) and number(y,0,1) then return x,y end
+    end
+    local function addDetail(rows,kind,label,v)
+        local x,y=detailXY(v)
+        if x==nil then return false end
+        rows[#rows+1]={kind=kind,label=label,x=x,y=y}
+        return true
+    end
+    function Overlay:ReadLiveDetails(view)
+        local rows={}
+        if type(C_Map)~="table" then return nil,"detail-map-api-unavailable" end
+        local ok,wp=checked(C_Map.GetUserWaypoint)
+        if not ok then return nil,"detail-waypoint-unreadable" end
+        if wp~=nil then
+            if type(wp)~="table" and type(wp)~="userdata" then return nil,"detail-waypoint-unreadable" end
+            local mapOK,map=checked(function() return wp.uiMapID end)
+            if not mapOK or not number(map,1,1000000) or map%1~=0 then return nil,"detail-waypoint-map-unreadable" end
+            if map==view.mapID then
+                local posOK,pos=checked(C_Map.GetUserWaypointPositionForMap,view.mapID)
+                if not posOK or not addDetail(rows,"waypoint","W",pos) then return nil,"detail-waypoint-position-unreadable" end
+            end
+        end
+        local deadOK,dead=checked(UnitIsDeadOrGhost,"player")
+        if not deadOK or type(dead)~="boolean" then return nil,"detail-death-state-unreadable" end
+        if dead then
+            local posOK,pos=checked(C_DeathInfo and C_DeathInfo.GetCorpseMapPosition,view.mapID)
+            if not posOK or not addDetail(rows,"corpse","C",pos) then return nil,"detail-corpse-position-unreadable" end
+        end
+        local raidOK,raid=checked(IsInRaid)
+        local groupOK,group=checked(IsInGroup)
+        if not raidOK or type(raid)~="boolean" or not groupOK or type(group)~="boolean" then
+            return nil,"detail-group-state-unreadable"
+        end
+        -- Exact 71139 map API documents player and PARTY members only.
+        if raid then return nil,"detail-raid-stock-required" end
+        if group then
+            local countOK,count=checked(GetNumSubgroupMembers)
+            if not countOK or not number(count,1,4) or count%1~=0 then return nil,"detail-party-count-unreadable" end
+            for i=1,count do
+                local unit="party"..i
+                local existsOK,exists=checked(UnitExists,unit)
+                local onlineOK,online=checked(UnitIsConnected,unit)
+                if not existsOK or exists~=true or not onlineOK or type(online)~="boolean" then
+                    return nil,"detail-party-state-unreadable"
+                end
+                if online then
+                    local mapOK,map=checked(C_Map.GetBestMapForUnit,unit)
+                    if not mapOK or not number(map,1,1000000) or map%1~=0 then return nil,"detail-party-map-unreadable" end
+                    if map==view.mapID then
+                        local posOK,pos=checked(C_Map.GetPlayerMapPosition,view.mapID,unit)
+                        if not posOK or not addDetail(rows,"party","P"..i,pos) then return nil,"detail-party-position-unreadable" end
+                    end
+                end
+            end
+        end
+        return rows,"ordinary-live-details"
+    end
+    function Overlay:ReadChartServices(view)
+        local provider=Logres:GetModule("QuestieDBNearby")
+        local cache=self.cache
+        if not provider or type(provider.QueryChartServices)~="function" or not cache
+            or type(Logres.GetPreferences)~="function" or type(Logres.GetAmbientNPCPolicy)~="function" then
+            return {},"service-index-unavailable"
+        end
+        local prefs=Logres:GetPreferences()
+        local prev=self.detailServiceCache
+        if prev and prev.generation==cache.generation and prev.rows==provider.serviceRows
+            and prev.status==provider.serviceStatus and prev.revision==prefs.revision then
+            return prev.result.rows,prev.result.status
+        end
+        local policy=Logres:GetAmbientNPCPolicy()
+        local ok,result=pcall(provider.QueryChartServices,provider,view.mapID,cache.x,cache.y,
+            view.mapWidth,view.mapHeight,cache.radius,policy.enabled)
+        if not ok or type(result)~="table" or type(result.rows)~="table" then return {},"service-query-failed" end
+        self.detailServiceCache={generation=cache.generation,rows=provider.serviceRows,status=provider.serviceStatus,
+            revision=prefs.revision,result=result}
+        return result.rows,result.status
+    end
+    function Overlay:ClearDetails(reason)
+        for _,pin in ipairs(self.detailPins or {}) do pin:Hide();pin.leader:Hide();pin.detailRow=nil end
+        self.detailLive=nil;self.detailServiceCache=nil;self.detailServices=nil;self.detailSampleTicks=0
+        self.detailDrawView=nil;self.detailDrawReservations=nil
+        self.detailCount=0;self.detailLiveCount=0;self.detailServiceCount=0;self.detailEdgeCount=0
+        self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
+    end
+    function Overlay:InvalidateDetails()
+        -- Immediately discard data from the old group, life or waypoint state.
+        self:ClearDetails("detail-event-invalidated")
+    end
+    function Overlay:BuildDetails()
+        if self.detailReady~=nil then return self.detailReady end
+        self.detailPins={}
+        self.detailReady=pcall(function()
+            for i=1,DETAIL_CAP do
+                local pin=CreateFrame("Frame",nil,self.root)
+                pin:Hide();pin:EnableMouse(false);pin:EnableMouseWheel(false)
+                pin:SetSize(20,16);pin:SetFrameStrata(OVERLAY_STRATA);pin:SetFrameLevel(MARKER_LEVEL+1)
+                if type(pin.SetFixedFrameStrata)=="function" then pin:SetFixedFrameStrata(true) end
+                if type(pin.SetFixedFrameLevel)=="function" then pin:SetFixedFrameLevel(true) end
+                local bg=pin:CreateTexture(nil,"ARTWORK")
+                local ok=bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+                assert(ordinary(ok) and ok~=false)
+                bg:SetAllPoints(pin);bg:SetVertexColor(.16,.13,.09,.86)
+                pin.label=pin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+                pin.label:SetAllPoints(pin)
+                pin.leader=self.root:CreateLine(nil,"ARTWORK")
+                pin.leader:Hide();pin.leader:SetThickness(1);pin.leader:SetHitRectThickness(0)
+                if type(pin.leader.EnableMouse)=="function" then pin.leader:EnableMouse(false) end
+                if type(pin.leader.EnableMouseWheel)=="function" then pin.leader:EnableMouseWheel(false) end
+                self.detailPins[i]=pin
+            end
+        end)
+        if not self.detailReady then self:ClearDetails("detail-art-unavailable") end
+        return self.detailReady
+    end
+    function Overlay:PlanDetails(view,live,services)
+        local used={{x=0,y=0,w=24,h=24}}
+        for _,point in ipairs(self.detailReservations or {}) do
+            used[#used+1]={x=point.x,y=point.y,w=20,h=20}
+        end
+        local result,liveCount,serviceCount,edges,missing={},0,0,0,0
+        local hw,hh=view.width/2-11,view.height/2-9
+        if hw<=0 or hh<=0 then return result,0,0,0,#live end
+        local function free(x,y)
+            if math.abs(x)>hw or math.abs(y)>hh then return false end
+            for _,p in ipairs(used) do
+                if math.abs(p.x-x)<(p.w+20)/2+2 and math.abs(p.y-y)<(p.h+16)/2+2 then return false end
+            end
+            return true
+        end
+        local function add(row,kind,label)
+            if #result>=DETAIL_CAP then return end
+            local p=Logres.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
+                floorKey=view.floorKey,generation=view.generation,x=row.x*view.mapWidth,y=row.y*view.mapHeight})
+            if not p then if kind~="service" then missing=missing+1 end;return end
+            local ax,ay=p.x,p.y
+            local edge=false
+            if math.abs(ax)>hw or math.abs(ay)>hh then
+                if kind~="waypoint" and kind~="corpse" then return end
+                local factor=math.min(hw/math.max(math.abs(ax),.001),hh/math.max(math.abs(ay),.001))
+                ax,ay=ax*factor,ay*factor;edge=true
+            end
+            local x,y=ax,ay
+            if not free(x,y) then
+                if kind=="service" then return end
+                local found=false
+                for _,offset in ipairs({{0,24},{24,0},{0,-24},{-24,0},{24,24},{24,-24},{-24,24},{-24,-24}}) do
+                    local dx,dy=ax+offset[1],ay+offset[2]
+                    if free(dx,dy) then x,y,found=dx,dy,true;break end
+                end
+                if not found then missing=missing+1;return end
+            end
+            used[#used+1]={x=x,y=y,w=20,h=16}
+            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge}
+            if kind=="service" then serviceCount=serviceCount+1 else liveCount=liveCount+1 end
+            if edge then edges=edges+1 end
+        end
+        for _,row in ipairs(live) do add(row,row.kind,row.label) end
+        for _,row in ipairs(services) do
+            if serviceCount>=SERVICE_CAP then break end
+            local label=SERVICE_LABEL[row.kind]
+            if label then add(row,"service",label) end
+        end
+        return result,liveCount,serviceCount,edges,missing
+    end
+    function Overlay:UpdateDetails(view,force)
+        if not self:BuildDetails() then return false,"detail-art-unavailable" end
+        if not view or not self.cache or not self.presented then self:ClearDetails("detail-context-unavailable");return false,self.detailReason end
+        self.detailSampleTicks=(self.detailSampleTicks or 0)+1
+        local sampled=force or not self.detailLive or self.detailMap~=view.mapID or self.detailSampleTicks>=DETAIL_SAMPLE_TICKS
+        if sampled then
+            local rows,reason=self:ReadLiveDetails(view)
+            if not rows then self:ClearDetails(reason);return false,reason end
+            self.detailLive=rows;self.detailMap=view.mapID;self.detailSampleTicks=0
+            self.detailServices,self.detailServiceReason=self:ReadChartServices(view)
+        end
+        local last=self.detailDrawView
+        if not sampled and last and last.generation==view.generation and last.x==view.x and last.y==view.y
+            and last.radius==view.radius and last.width==view.width and last.height==view.height
+            and last.rotating==view.rotating and (not view.rotating or last.facing==view.facing)
+            and self.detailDrawReservations==self.detailReservations then return true,self.detailReason end
+        local plan,nLive,nService,nEdge,missing=self:PlanDetails(view,self.detailLive,self.detailServices or {})
+        if missing>0 then self:ClearDetails("detail-live-placement-unavailable");return false,self.detailReason end
+        local ok=pcall(function()
+            for i,pin in ipairs(self.detailPins) do
+                local row=plan[i]
+                local prior=pin.detailRow
+                if row and (not prior or prior.kind~=row.kind or prior.label~=row.label or prior.x~=row.x or prior.y~=row.y
+                    or prior.ax~=row.ax or prior.ay~=row.ay or prior.edge~=row.edge) then
+                    local c=DETAIL_STYLE[row.kind]
+                    pin:ClearAllPoints();pin:SetPoint("CENTER",self.root,"CENTER",row.x,row.y)
+                    pin.label:SetText(row.label);pin.label:SetTextColor(c[1],c[2],c[3],1)
+                    if row.ax~=row.x or row.ay~=row.y then
+                        pin.leader:SetColorTexture(c[1],c[2],c[3],.85)
+                        pin.leader:SetStartPoint("CENTER",self.root,row.ax,row.ay)
+                        pin.leader:SetEndPoint("CENTER",self.root,row.x,row.y);pin.leader:Show()
+                    else pin.leader:Hide() end
+                    pin:Show();pin.detailRow=row
+                elseif not row and prior then pin:Hide();pin.leader:Hide();pin.detailRow=nil end
+            end
+        end)
+        if not ok then self:ClearDetails("detail-render-refused");self.detailReady=false;return false,self.detailReason end
+        self.detailDrawView={generation=view.generation,x=view.x,y=view.y,radius=view.radius,width=view.width,height=view.height,
+            rotating=view.rotating,facing=view.facing}
+        self.detailDrawReservations=self.detailReservations
+        self.detailCount=#plan;self.detailLiveCount=nLive;self.detailServiceCount=nService;self.detailEdgeCount=nEdge
+        self.detailReason="ordinary-live-details"
+        return true,self.detailReason
     end
 end
 

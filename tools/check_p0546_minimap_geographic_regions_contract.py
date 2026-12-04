@@ -38,7 +38,16 @@ outline,rest=(pre+post+after).split('    function Overlay:DrawPerimeter(mesh,l,r
 perimeter,rest=rest.split('    function Overlay:DrawField(view,cache)',1)
 assert perimeter.count('SetColorTexture(')==1 and 'self.fieldRoot:CreateLine(nil,"ARTWORK")' in perimeter
 assert 'line:SetColorTexture(.76,.56,.29,.44)' in perimeter
-assert 'SetColorTexture(' not in outline+rest
+# P0573 adds a separately owned passive detail-label leader, not density art.
+# Preserve the global color-call exclusion except for this exact Line owner.
+remainder,details=(outline+rest).split('    -- P0573: independent detail layer',1)
+assert 'SetColorTexture(' not in remainder
+assert details.count('SetColorTexture(')==1
+assert 'pin.leader:SetColorTexture(c[1],c[2],c[3],.85)' in details
+assert 'pin.leader=self.root:CreateLine(nil,"ARTWORK")' in details
+assert 'pin.leader:SetHitRectThickness(0)' in details
+assert 'pin:EnableMouse(false);pin:EnableMouseWheel(false)' in details
+assert 'pin.leader:EnableMouse(false)' in details and 'pin.leader:EnableMouseWheel(false)' in details
 for token in ('SetMinimapObject', 'QuestieLoader',
               'GetChildren(', 'GetRegions(', 'Minimap:Set', 'SetParent(', 'hooksecurefunc', 'C_Timer'):
     assert token not in s,token

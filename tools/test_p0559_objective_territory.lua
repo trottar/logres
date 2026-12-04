@@ -134,3 +134,18 @@ aliasRows[1].text="Deactivate Beta: 9/10";result=read();assert(result.points==0 
 aliasRows[1]=named("monster",false,"Unknown");result=read();assert(result.points==0 and result.decisions[1]:find("g1%-no%-match"));assert(not result.decisions[1]:find("Unknown"))
 for _,d in ipairs(result.decisions)do assert(#d<=72)end
 print("P0562 exact tuple text, alias collision, restricted/format refusal and bounded decision PASS")
+
+-- P0573: chart-specific service geography does not alter compass quotas or eligibility.
+map=1436;N.moduleEnabled=true;N.complete=true;N.serviceEnabled=true;N.serviceStatus="ready";N.serviceTruncated=false
+N.serviceRows={{x=.51,y=.5,npcID=1,serviceKinds={"flight","vendor"}},
+ {x=.52,y=.5,npcID=1,serviceKinds={"flight","vendor"}}, {x=.48,y=.5,npcID=2,serviceKinds={"repair"}},
+ {x=.6,y=.6,npcID=3,serviceKinds={"inn"}},{x=.9,y=.9,npcID=4,serviceKinds={"inn"}}}
+local function services(enabled)return N:QueryChartServices(1436,500,500,1000,1000,100,enabled)end
+local sr=services({vendor=true,repair=true,inn=true});assert(sr.status=="historical-service-index" and #sr.rows==3)
+assert(sr.rows[1].npcID==1 and sr.rows[1].kind=="vendor" and sr.rows[1].x==.51 and sr.rows[2].npcID==2)
+assert(#services({flight=false,repair=true}).rows==1)
+map=1437;assert(services({inn=true}).status=="service-map-unverified");map=1436
+N.serviceRows={};for i=1,70 do N.serviceRows[i]={npcID=i,x=.5+i/10000,y=.5,serviceKind="inn"}end
+sr=services({inn=true});assert(#sr.rows==64 and sr.status=="historical-service-subset")
+N.serviceEnabled=false;assert(#services({inn=true}).rows==0)
+print("P0573 chart service exact-map, role filter, dedup and budget PASS")

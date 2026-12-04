@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0573 — Clean chart functional detail layer (2026-12-04)
+
+P0572 `6836475` verified; Forever 71139 session336 #40364/66/#40429/31: clean/stock visual alternation and owned player cue PASS scoped in Westfall/Stormwind, no pending restore in captures. User reverses deferral: finish chart. P0573 adds passive same-map waypoint/corpse/party and bounded historical service detail, safe live-source readiness and stock fallback; raid, resource/tracked units, incomplete quest data and combat/taint remain OPEN, L-074 PARTIAL, L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0573_CHART_DETAILS.md.
+
 ## P0572 — Clean chart native blips (2026-12-04)
 
 P0571 `a51f9bc` verified, Forever 71139 session335 #40269–40284: X-hatch visual PASS per user, 52–324 lines when visible, two territories, two offscreen withdrawals; prior diamonds retained. User requests native quest-marker removal now, defers other work. P0572 tested-build chart-scoped global scale 0 via P0569/70 lease; minimal owned player cue and visible stock toggle, default eligible open, stock choice session-only; no tracking writes/reassertion, wheel unchanged, restore on loss/close/OFF, combat defers. All native blips affected, not selective; incomplete coverage and combat/taint OPEN, L-074 PARTIAL, L-075/076 OPEN. Client UNVERIFIED. docs/memory/evidence/P0572_CLEAN_CHART_BLIPS.md.

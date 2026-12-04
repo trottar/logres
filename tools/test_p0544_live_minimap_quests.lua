@@ -32,6 +32,9 @@ function frameMethods:Show() self.shown=true end
 function frameMethods:SetAllPoints(parent) self.anchor=parent end
 function frameMethods:EnableMouse(on) assert(type(on)=="boolean");self.mouse=on end
 function frameMethods:EnableMouseWheel(on) self.wheel=on end
+function frameMethods:CreateFontString(_,layer,font) local f=frame(self);f.font=font;return f end
+function frameMethods:SetText(t) self.text=t end
+function frameMethods:SetTextColor(...) self.textColor={...} end
 function frameMethods:CreateTexture(_,layer,_,sublevel) local t=frame(self);t.drawLayer=layer;t.sublevel=sublevel;return t end
 function frameMethods:CreateLine(_,layer)
     if refusedConnector then error("connector unavailable") end
@@ -683,3 +686,51 @@ O:Tick();assert(seen==2 and lost==0)
 basis="player-world-unavailable";O:Tick();assert(lost==1)
 O.cleanBlipOwner=nil;O:Stop()
 print("P0572 actual leased view callback and context-loss path PASS")
+
+-- P0573: actual owned chart details, no native pin reads or writes.
+basis="ordinary-world-basis-candidate";locked=false;outdoors=true;inInstance=false
+O=fresh();O:Start(shell);assert(O.running and O.view)
+local function vec(x,y)return {GetXY=function()return x,y end}end
+local waypoint={uiMapID=map};local dead=false;local raid=false;local grouped=true;local otherMap=map
+local pos=vec(.535,.465);local calls=0;local serviceCalls=0
+local wpPos=vec(.99,.5);local corpsePos=vec(.5,.52)
+env.C_Map={GetUserWaypoint=function()calls=calls+1;return waypoint end,
+ GetUserWaypointPositionForMap=function()return wpPos end,
+ GetBestMapForUnit=function(unit)return otherMap end,
+ GetPlayerMapPosition=function(_,unit)assert(unit=="party1");return pos end}
+env.UnitIsDeadOrGhost=function(unit)assert(unit=="player");return dead end
+env.C_DeathInfo={GetCorpseMapPosition=function()return corpsePos end}
+env.IsInRaid=function()return raid end;env.IsInGroup=function()return grouped end
+env.GetNumSubgroupMembers=function()return 1 end;env.UnitExists=function()return true end;env.UnitIsConnected=function()return true end
+local rev=1
+function L:GetPreferences()return {revision=rev}end
+function L:GetAmbientNPCPolicy()return {enabled={flight=true,inn=true,repair=true}}end
+provider.serviceRows={};provider.serviceStatus="ready"
+function provider:QueryChartServices(m,x,y,w,h,r,enabled)
+    assert(m==map and enabled.flight and r>=radius);serviceCalls=serviceCalls+1
+    return {status="historical-service-index",rows={{x=.47,y=.46,kind="flight"},{x=.47,y=.46,kind="inn"},{x=.9,y=.9,kind="repair"}}}
+end
+assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==2 and O.detailEdgeCount==1 and O.detailServiceCount==1)
+assert(calls==1 and serviceCalls==1 and #O.detailPins==24)
+assert(O.detailPins[1].label.text=="W" and O.detailPins[2].label.text=="P1" and O.detailPins[3].label.text=="F")
+for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and pin.shown==(i<=3) and not pin.leader.mouse and not pin.leader.wheel)end
+-- Stationary samples don't rescan the service index, moving units resample on the existing cadence.
+for i=1,5 do assert(O:UpdateDetails(O.view,false)) end;assert(calls==1 and serviceCalls==1)
+pos=vec(.54,.46);assert(O:UpdateDetails(O.view,false));assert(calls==2 and serviceCalls==1)
+rev=2;assert(O:UpdateDetails(O.view,true));assert(serviceCalls==2)
+-- Same-coordinate live labels displace, never obscure the central cue or each other.
+wpPos=vec(O.view.playerX,O.view.playerY);pos=wpPos;dead=true;corpsePos=wpPos
+assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==3 and O.detailPins[1].leader.shown)
+for i=1,3 do for j=i+1,3 do local a,b=O.detailPins[i].point,O.detailPins[j].point
+ assert(math.abs(a[4]-b[4])>=22 or math.abs(a[5]-b[5])>=18)end end
+-- Unknown and secret data withdraw rather than inventing coordinates; cross-map and offline party omitted.
+for _,change in ipairs({function()raid=true end,function()pos=secret end,function()dead=secret end,function()waypoint=secret end})do
+ change();local ok=O:UpdateDetails(O.view,true);assert(not ok and O.detailCount==0)
+ for _,pin in ipairs(O.detailPins)do assert(not pin.shown and not pin.leader.shown)end
+ raid=false;pos=vec(.54,.46);dead=false;waypoint={uiMapID=map}
+end
+otherMap=map+1;assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==1)
+waypoint=nil;grouped=false;assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==0)
+O.driver.scripts.OnEvent(O.driver,"GROUP_ROSTER_UPDATE");assert(O.detailCount==0)
+O:Stop();for _,pin in ipairs(O.detailPins)do assert(not pin.shown and not pin.leader.shown)end
+print("P0573 actual live/edge/service detail rendering, secret/raid refusal, bounded cadence, collisions, and clear PASS")

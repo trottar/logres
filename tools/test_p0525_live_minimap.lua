@@ -1071,6 +1071,9 @@ print("P0570 native wheel unchanged, modeled bidirectional zoom, disabled/missin
 -- ordinary overlay readiness (the renderer has separate actual-source tests).
 local o={}
 local ready=true;local facing=0;local build="71139"
+local detailReady=true;local detailUpdates,detailClears=0,0
+function o:UpdateDetails(view,force) assert(view==self.view);detailUpdates=detailUpdates+1;return detailReady,"detail-party-position-unreadable" end
+function o:ClearDetails() detailClears=detailClears+1 end
 function o:Start()
     self.nativeMap=Minimap;self.running=true;self.presented=ready
     self.fieldReady=true;self.markerReady=true;self.territoryReady=true
@@ -1086,7 +1089,7 @@ open532();assert(native:GetBlipTrialStatus().clean and scale==0 and scaleWrites=
 assert(button:IsVisible() and s.cleanBlipLabel.text=="Stock blips" and cue:IsVisible() and heading:IsVisible())
 assert(cue.point[2]==Minimap and heading.point[4]==0 and heading.point[5]==10)
 assert(not click and not motion and wheel and wheelReads==0 and wheelWrites==0)
-assert(o.cleanBlipOwner==native)
+assert(o.cleanBlipOwner==native and detailUpdates>0)
 o.view.facing=math.pi/2;native:UpdateCleanBlipView(o.view)
 assert(math.abs(heading.point[4]+10)<1e-9 and math.abs(heading.point[5])<1e-9)
 o.view.rotating=true;native:UpdateCleanBlipView(o.view);assert(heading.point[4]==0 and heading.point[5]==10)
@@ -1143,4 +1146,14 @@ immersion=true;native:Reconcile("preference");Minimap.GetIconScale=function()ret
 open532();assert(scaleWrites==writes and not cue.shown);assert(native:ToggleLiveMinimap("binding"));restored532()
 Minimap.GetIconScale=getter
 assert(wheelReads==0 and wheelWrites==0)
+-- A known required live source refuses acquisition, or restores once when lost.
+native.cleanBlipsWanted=true;detailReady=false;scale=1.25;writes=scaleWrites
+open532();assert(scaleWrites==writes and not native:GetBlipTrialStatus().active)
+assert(native:GetBlipTrialStatus().cleanReason=="detail-party-position-unreadable")
+detailReady=true;button.scripts.OnClick();assert(scale==0 and native:GetBlipTrialStatus().clean)
+local cleared=detailClears;detailReady=false;native:UpdateCleanBlipView(o.view)
+assert(scale==1.25 and not native:GetBlipTrialStatus().active and detailClears>cleared)
+writes=scaleWrites;native:UpdateCleanBlipView(o.view);assert(scaleWrites==writes)
+assert(native:ToggleLiveMinimap("binding"));restored532();detailReady=true
+print("P0573 detail preflight, lost source stock restoration and no reassert PASS")
 print("P0572 clean chart one-write entry, heading, stock fallback, reopen, capability refusal, failed restore, combat/OFF and wheel preservation PASS")
