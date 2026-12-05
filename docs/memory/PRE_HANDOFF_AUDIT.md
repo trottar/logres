@@ -1,9 +1,3 @@
-## P0590 — Unified live chart stacking (2026-12-05)
-
-P0589 R1 `8aeec52` Forever71309 session372 #44576–44582 five combat toggles PASS scoped; L-083 RESOLVED-SCOPE. #44587/89/91 OOC prepared-visible, 15 changes/0 failures, HIGH overlay; Combined Backpack overlap L-025 FAIL (#44589 clear). P0590 uses stock LOW stratum for all live chart layers with explicit local levels, no bag writes, no lifecycle/source/art change. Foreground coverage/input and normal chart readability client UNVERIFIED; L-084 corpse art remains UNVERIFIED (alive). docs/memory/evidence/P0590_CHART_STACKING.md.
-
-Audit: reconstructed exact P0589 R1 tree verified against remote. Historical P0532/P0535/P0545/P0572 layer expectations and P0589 visibility contract reviewed before edit; explicit layer-only migrations, fixture and historical digest retained. New P0590 checker plus actual-source Lua 5.4 native and renderer tests; full exact candidate suite, 97 Lua parses, diff, canonical package and simulated transaction guard/rollback required. No runtime PASS claimed for P0590.
-
 ## P0589 — Prepared chart visibility and corpse art (2026-12-05)
 
 P0588 `3bed7ec` Forever71309 session368 #43489 compatibility PASS scoped: square, clean, tracking and player art active, zero query/field failures; L-082 RESOLVED-SCOPE. Corpse API and compass marker present, distance70.86yd, one chart live detail rendered as C, L-084 visual FAIL. User reiterates immediate combat open/close (L-083, P0563/64 failures retained). P0589 OOC prepared ordinary native lease, explicit paired root visibility only, no combat layout/scale writes, stock-only fallback for original shown fold token, preserve intent at regen; tombstone atlas/distance/edge/fallback. Runtime UNVERIFIED; combat projection/taint/floor limitations remain. docs/memory/evidence/P0589_COMBAT_MAP_VISIBILITY_AND_CORPSE.md.

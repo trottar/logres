@@ -55,16 +55,7 @@ function Preview:Build()
     root:Hide()
     root:SetSize(width, height)
     root:SetPoint("CENTER", UIParent, "CENTER", -210, 60)
-    -- P0590: establish the live stratum before creating any child widgets.
-    -- Stock inventory is MEDIUM; no chart layer may escape LOW.
-    if self.liveGeometry then
-        root:SetFrameStrata("LOW")
-        root:SetFrameLevel(1)
-        if type(root.SetFixedFrameStrata)=="function" then root:SetFixedFrameStrata(true) end
-        if type(root.SetFixedFrameLevel)=="function" then root:SetFixedFrameLevel(true) end
-    else
-        root:SetFrameStrata("FULLSCREEN_DIALOG")
-    end
+    root:SetFrameStrata("FULLSCREEN_DIALOG")
     root:SetAlpha(0.75)
     root:SetMovable(true)
     root:SetClampedToScreen(true)
@@ -323,16 +314,14 @@ function Preview:NewLiveShell()
     end})
 end
 
--- P0590: keep input above chart art by frame level, not foreground strata.
--- The modifier overlay retains its existing high local level.
+-- Set final strata after the live shell has been lowered to MEDIUM.
+-- Questie pins use fixed high frame levels within the minimap's strata.
 function Preview:ConfigureLiveInputLayers()
-    for _,entry in ipairs({{self.locationHeader,30},{self.moveOverlay,self.root:GetFrameLevel()+80}}) do
-        local f,level=entry[1],entry[2]
+    for _,entry in ipairs({{self.locationHeader,"HIGH"},{self.moveOverlay,"DIALOG"}}) do
+        local f,strata=entry[1],entry[2]
         if f then
-            f:SetFrameStrata("LOW")
-            f:SetFrameLevel(level)
+            f:SetFrameStrata(strata)
             if type(f.SetFixedFrameStrata)=="function" then f:SetFixedFrameStrata(true) end
-            if type(f.SetFixedFrameLevel)=="function" then f:SetFixedFrameLevel(true) end
             if type(f.SetMouseClickEnabled)=="function" then f:SetMouseClickEnabled(true) end
             if type(f.SetPropagateMouseClicks)=="function" then f:SetPropagateMouseClicks(false) end
             if type(f.SetPropagateMouseMotion)=="function" then f:SetPropagateMouseMotion(false) end
@@ -762,9 +751,8 @@ function Preview:BuildCleanBlipControls(owner)
     if type(Logres.GetChartTrackingPolicy)~="function" or type(Logres.UncheckChartTracking)~="function" then return false end
     local button=CreateFrame("Button",nil,host)
     button:SetAllPoints(host);button:EnableMouse(true);button:EnableMouseWheel(false)
-    button:SetFrameStrata("LOW");button:SetFrameLevel(25)
+    button:SetFrameStrata("HIGH");button:SetFrameLevel(25)
     if type(button.SetFixedFrameStrata)=="function" then button:SetFixedFrameStrata(true) end
-    if type(button.SetFixedFrameLevel)=="function" then button:SetFixedFrameLevel(true) end
     local art=button:CreateTexture(nil,"ARTWORK")
     art:SetAllPoints(button)
     local loaded=art:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_tracking.tga")
@@ -783,9 +771,7 @@ function Preview:BuildCleanBlipControls(owner)
     menu:SetSize(190, 24*(#categories+2)+8)
     menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -3)
     menu:SetClampedToScreen(true)
-    menu:SetFrameStrata("LOW");menu:SetFrameLevel(40);menu:EnableMouse(true);menu:EnableMouseWheel(false)
-    if type(menu.SetFixedFrameStrata)=="function" then menu:SetFixedFrameStrata(true) end
-    if type(menu.SetFixedFrameLevel)=="function" then menu:SetFixedFrameLevel(true) end
+    menu:SetFrameStrata("HIGH");menu:SetFrameLevel(40);menu:EnableMouse(true);menu:EnableMouseWheel(false)
     local backing = menu:CreateTexture(nil, "BACKGROUND")
     backing:SetAllPoints(menu);backing:SetColorTexture(.11, .075, .04, .97)
     menu:Hide()
@@ -820,7 +806,7 @@ function Preview:BuildCleanBlipControls(owner)
     host:SetScript("OnHide",function() menu:Hide();hideChartMarkerTooltip(button) end)
     local cue=CreateFrame("Frame",nil,self.root)
     self.cleanBlipCue=cue;cue:Hide();cue:SetSize(24,24)
-    cue:SetFrameStrata("LOW");cue:SetFrameLevel(25)
+    cue:SetFrameStrata("HIGH");cue:SetFrameLevel(25)
     if type(cue.SetFixedFrameStrata)=="function" then cue:SetFixedFrameStrata(true) end
     if type(cue.SetFixedFrameLevel)=="function" then cue:SetFixedFrameLevel(true) end
     cue:EnableMouse(false);cue:EnableMouseWheel(false)
@@ -1331,9 +1317,9 @@ do
     local FIELD_PAD, MOTION_INTERVAL = 4,1/30
     local FIELD_MESH = FIELD_GRID+2*FIELD_PAD
     local FIELD_CAP = (FIELD_GRID+2)^2
-    -- P0590 supersedes P0545 HIGH strata: keep the independent terrain
-    -- anchor, but order art above the leased LOW terrain by local level.
-    local OVERLAY_STRATA, FIELD_LEVEL, REGION_LEVEL, MARKER_LEVEL = "LOW",20,21,22
+    -- P0545: native terrain is in MEDIUM. Use an independent UIParent
+    -- child, anchored to the terrain, above that strata. No native setters.
+    local OVERLAY_STRATA, FIELD_LEVEL, REGION_LEVEL, MARKER_LEVEL = "HIGH",20,21,22
     local function number(v,lo,hi)
         return ordinary(v) and type(v)=="number" and v==v and v>=lo and v<=hi
     end
@@ -1966,7 +1952,7 @@ do
         if type(root.SetFixedFrameStrata)=="function" then root:SetFixedFrameStrata(true) end
         root:SetFrameLevel(FIELD_LEVEL)
         if type(root.SetFixedFrameLevel)=="function" then root:SetFixedFrameLevel(true) end
-        self.layerPolicy="independent-low-terrain-anchor"
+        self.layerPolicy="independent-high-terrain-anchor"
         self.field={};self.fieldActive={};self.fieldFree={};self.buttons={};self.perimeterLines={}
         self.fieldReady=pcall(function()
             local artPolicy=Logres.Theme.minimapQuestField
@@ -2026,8 +2012,6 @@ do
             local layer=CreateFrame("Frame",nil,root)
             layer:Hide();layer:EnableMouse(false);layer:EnableMouseWheel(false);layer:SetAllPoints(root)
             layer:SetFrameStrata(OVERLAY_STRATA);layer:SetFrameLevel(MARKER_LEVEL)
-            if type(layer.SetFixedFrameStrata)=="function" then layer:SetFixedFrameStrata(true) end
-            if type(layer.SetFixedFrameLevel)=="function" then layer:SetFixedFrameLevel(true) end
             for _,button in ipairs(self.buttons) do
                 local line=layer:CreateLine(nil,"ARTWORK")
                 line:Hide();button.turnInLine=line
@@ -2047,7 +2031,6 @@ do
             self.territoryRoot=layer;layer:SetAllPoints(root)
             layer:EnableMouse(false);layer:EnableMouseWheel(false)
             layer:SetFrameStrata(OVERLAY_STRATA);layer:SetFrameLevel(MARKER_LEVEL)
-            if type(layer.SetFixedFrameStrata)=="function" then layer:SetFixedFrameStrata(true) end
             if type(layer.SetFixedFrameLevel)=="function" then layer:SetFixedFrameLevel(true) end
             assert(type(layer.CreateLine)=="function")
         end)

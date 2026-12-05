@@ -1,7 +1,3 @@
-## P0590 — Unified live chart stacking (2026-12-05)
-
-P0589 R1 `8aeec52` Forever71309 session372 #44576–44582 five combat toggles PASS scoped; L-083 RESOLVED-SCOPE. #44587/89/91 OOC prepared-visible, 15 changes/0 failures, HIGH overlay; Combined Backpack overlap L-025 FAIL (#44589 clear). P0590 uses stock LOW stratum for all live chart layers with explicit local levels, no bag writes, no lifecycle/source/art change. Foreground coverage/input and normal chart readability client UNVERIFIED; L-084 corpse art remains UNVERIFIED (alive). docs/memory/evidence/P0590_CHART_STACKING.md.
-
 ## P0589 — Prepared chart visibility and corpse art (2026-12-05)
 
 R0 PREWRITE REFUSED (419/437, Lua 5.4 local limit in fixture); R1 scope-only fixture correction, runtime unchanged. See P0589 evidence.
