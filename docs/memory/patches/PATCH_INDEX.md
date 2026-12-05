@@ -1,3 +1,7 @@
+## P0586 — Opt-in indoor clean chart trial (2026-12-04)
+
+P0585 `749c6dd` Forever71139 session358 #42557/62/65: indoor service0/18/0 (outdoor middle), indoor geometry withheld; overlapping player cues reported. P0585 indoor coverage FAIL; outdoor scoped PASS. User directs restore P0584 projection and test clean native lease indoors. P0586 opt-in ordinary indoor clean trial shares P0572/P0582 ownership, no extra player cue; floor/live coverage UNVERIFIED; stock fallback retained; L-081 OPEN. docs/memory/evidence/P0586_INDOOR_CLEAN_TRIAL.md.
+
 ## P0585 — Indoor marker eligibility (2026-12-04)
 
 P0584 `2fb717e` Forever71139 session357 #42466/70/73/76: indoor projection/zoom/outdoor recovery scoped PASS; native retained indoors, historical services18/5/18/16; floor coverage unverified, trial OFF not sampled. P0585 withholds zone density/objectives/quest anchors and unqualified services indoors; only fresh native nearby NPC proof plus <=3yd historical X/Y admits passive candidate art. Stock retained; L-081 OPEN; client UNVERIFIED. docs/memory/evidence/P0585_INDOOR_MARKER_ELIGIBILITY.md.

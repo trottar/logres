@@ -1722,6 +1722,16 @@ end
 -- P0572: acquire once per eligible open or deliberate developer toggle.
 -- P0580 also permits one reacquisition after confirmed indoor suspension.
 -- Never reassert scaling on a timer, zoom, movement or tracking event.
+-- P0586: opt-in indoor ordinary world-basis projection may use the same
+-- clean lease. No new native writer; mismatched or unqualified scope refuses.
+local function cleanScopeEligible(o,view)
+    if not o or not view then return false end
+    if o.ordinaryIndoor==true or view.surfaceScope=="indoor-zone-comparison" then
+        return o.ordinaryIndoor==true and view.surfaceScope=="indoor-zone-comparison"
+            and o.indoorTrialWanted==true and view.combat==false
+    end
+    return true
+end
 function NativeAccess:TryCleanBlips()
     local s,o,l=self.liveMapShell,Logres.LiveMinimapQuests,self.liveMapLease
     local function refuse(reason)
@@ -1733,8 +1743,8 @@ function NativeAccess:TryCleanBlips()
         or Logres:GetPreference("immersionEnabled")~=true or not l or not mapFrameSafe(l.map)
         or not mapOrdinary(Minimap) or l.map~=Minimap then return refuse("live-map-unavailable") end
     if not s or not s.cleanBlipReady or not s.chartTrackingButton or not o or o.nativeMap~=l.map
-        or not o.running or o.ordinaryIndoor==true or not o.presented or not o.view or o.view.combat~=false
-        or o.view.surfaceScope=="indoor-zone-comparison"
+        or not o.running or not o.presented or not o.view or o.view.combat~=false
+        or not cleanScopeEligible(o,o.view)
         or not mapOrdinary(o.view.build) or o.view.build~="71139"
         or not o.fieldReady or not o.markerReady or not o.territoryReady
         or not o.cache or not o.cache.result or o.cache.result.densityMapStatus~="ordinary-list" then
@@ -1797,7 +1807,7 @@ function NativeAccess:UpdateCleanBlipView(view,why,ordinaryIndoor)
             or (not view and (not why or why=="shell-hidden" or why=="inactive" or why=="native-map-identity-changed")) then
             self:CancelCleanBlipRecovery("lease-or-context-ended");self:RefreshCleanBlipControl()
         elseif not t and view and view.combat==false and blipUnlocked()
-            and o.ordinaryIndoor~=true and view.surfaceScope~="indoor-zone-comparison"
+            and cleanScopeEligible(o,view)
             and o.presented and o.fieldReady and o.markerReady and o.territoryReady
             and o.cache and o.cache.result and o.cache.result.densityMapStatus=="ordinary-list" then
             -- Consume before the attempt, including refusal. Repeated ordinary
@@ -1805,13 +1815,13 @@ function NativeAccess:UpdateCleanBlipView(view,why,ordinaryIndoor)
             self:CancelCleanBlipRecovery("attempted")
             self.cleanBlipRecoveryAttempts=(self.cleanBlipRecoveryAttempts or 0)+1
             local ok,reason=self:TryCleanBlips()
-            self.cleanBlipRecoveryResult=ok and "outdoor-reacquired" or reason
+            self.cleanBlipRecoveryResult=ok and (view.surfaceScope=="indoor-zone-comparison" and "indoor-reacquired" or "outdoor-reacquired") or reason
             return
         end
     end
     if not t or not t.clean then return end
     if t.pending and self.cleanBlipRecoveryLease then return end
-    local valid=view and o and o.fieldReady and o.markerReady and o.territoryReady
+    local valid=view and o and cleanScopeEligible(o,view) and o.fieldReady and o.markerReady and o.territoryReady
         and o.cache and o.cache.result and o.cache.result.densityMapStatus=="ordinary-list"
     local visible,shown=false,false
     if s and s.chartTrackingButton then visible,shown=pcall(s.chartTrackingButton.IsVisible,s.chartTrackingButton) end

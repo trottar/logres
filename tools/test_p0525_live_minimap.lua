@@ -1325,7 +1325,7 @@ end)()
     open532();assert(status().cleanRecoveryPending and status().cleanRecoveryResult=="indoor-open-pending")
     assert(not status().active and o.cleanBlipOwner==native and tracking:IsVisible() and not button:IsVisible() and scaleWrites==before)
     for i=1,4 do o.cleanBlipOwner:UpdateCleanBlipView(nil,"surface-context-unavailable",true) end
-    -- P0584: even a fully drawn indoor comparison cannot acquire or consume.
+    -- P0586: even a fully drawn indoor comparison cannot acquire or consume without opt-in.
     o.presented=true;o.view.surfaceScope="indoor-zone-comparison"
     local acquired,reason=native:TryCleanBlips();assert(not acquired and reason=="chart-replacement-unavailable")
     o.cleanBlipOwner:UpdateCleanBlipView(o.view)
@@ -1346,4 +1346,35 @@ end)()
     detailReady=true;outdoor(false);assert(scaleWrites==before);close();initialContext="outdoor"
     assert(wheelReads==0 and wheelWrites==0)
     print("P0583 indoor-first token, readiness/combat wait, one-shot refusal, Keep stock, unknown and close PASS")
+end)()
+
+-- P0586: explicit indoor trial owns one shared lease and cue. No second write
+-- on an eligible transition, scope mismatch restores, Keep stock restores first.
+;(function()
+    local function status() return native:GetBlipTrialStatus() end
+    local function view(indoor)
+        o.ordinaryIndoor=indoor;o.presented=true;o.view={combat=false,build="71139",rotating=false,facing=0,
+            surfaceScope=indoor and "indoor-zone-comparison" or "outdoor-zone-trial"}
+        if o.cleanBlipOwner then o.cleanBlipOwner:UpdateCleanBlipView(o.view) end
+    end
+    native.cleanBlipsWanted=true;initialContext="indoor";o.indoorTrialWanted=true;scale=1.25
+    local before=scaleWrites
+    open532();assert(status().cleanRecoveryPending and not status().clean)
+    view(true);assert(status().clean and status().cleanRecoveryResult=="indoor-reacquired" and not status().cleanRecoveryPending)
+    assert(scaleWrites==before+1 and scale==0 and cue:IsVisible() and not tracking:IsShown())
+    view(true);view(false);view(true);assert(scaleWrites==before+1 and status().clean)
+    o.indoorTrialWanted=false;o.cleanBlipOwner:UpdateCleanBlipView(nil,"surface-context-unavailable",true)
+    assert(scale==1.25 and scaleWrites==before+2 and tracking:IsShown() and not cue:IsVisible() and status().cleanRecoveryPending)
+    view(false);assert(status().clean and scaleWrites==before+3)
+    o.indoorTrialWanted=true;view(true);assert(status().clean and scaleWrites==before+3)
+    assert(native:ToggleCleanBlips());assert(not status().cleanWanted and scale==1.25 and tracking:IsShown() and not cue:IsVisible())
+    assert(native:ToggleLiveMinimap("binding"));restored532()
+    native.cleanBlipsWanted=true;initialContext="outdoor";o.indoorTrialWanted=true
+    open532();before=scaleWrites;view(true);assert(status().clean and scaleWrites==before)
+    detailReady=false;view(true);assert(not status().clean and scaleWrites==before+1 and tracking:IsShown())
+    detailReady=true;view(true);assert(not status().clean and scaleWrites==before+1)
+    assert(native:ToggleLiveMinimap("binding"));restored532()
+    o.indoorTrialWanted=false;initialContext="outdoor"
+    assert(wheelReads==0 and wheelWrites==0)
+    print("P0586 indoor opt-in, same-lease transition, single cue, stock restore, refusal/no retry PASS")
 end)()

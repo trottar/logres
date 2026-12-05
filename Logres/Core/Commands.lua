@@ -3827,7 +3827,7 @@ local function handleCommand(message)
 
     if command == "indoorchart" then
         local enabled=Logres.LiveMinimapQuests:ToggleIndoorTrial()
-        emit("Indoor chart comparison: "..(enabled and "ON (stock retained)" or "OFF"))
+        emit("Indoor clean chart trial: "..(enabled and "ON (Keep stock available)" or "OFF"))
         return
     end
 

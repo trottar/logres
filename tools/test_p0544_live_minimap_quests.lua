@@ -905,7 +905,8 @@ end)()
 O:Stop();for _,pin in ipairs(O.detailPins)do assert(not pin.shown and not pin.leader.shown)end
 print("P0573 actual live/edge/service detail rendering, secret/raid refusal, bounded cadence, collisions, and clear PASS")
 
--- P0584: opt-in indoor preview is passive and never reaches clean acquisition.
+-- P0586: restore P0584 geographic projection; the one shared native clean
+-- owner owns the player cue. Explicit toggle may acquire once, not on ticks.
 do
     locked=false;outdoors=false;inInstance=false;basis="ordinary-world-basis-candidate"
     local access={liveMapLease={},liveMapRequested=true,cleanBlipsWanted=true}
@@ -915,64 +916,47 @@ do
     function probe:ReadMinimapProjection(...)
         local v=projection(self,...);v.build=trialBuild;return v
     end
-    function frameMethods:SetRotation(angle)self.rotation=angle;return true end
-    L.Theme.minimapPlayerArt=authored.Theme.minimapPlayerArt
-    O=fresh();O:Start(shell);assert(not O.view and O.ordinaryIndoor)
-    local indoorCallbacks,outdoorCallbacks=0,0
-    O.cleanBlipOwner={UpdateCleanBlipView=function(_,view,why,indoor)
-        if view then assert(view.surfaceScope=="outdoor-zone-trial");outdoorCallbacks=outdoorCallbacks+1
-        elseif indoor then assert(type(why)=="string");indoorCallbacks=indoorCallbacks+1 end
-    end}
-    local beforeQueries=queried
+    local acquisitions=0
+    function access:ToggleCleanBlips() acquisitions=acquisitions+1;return false end
     local priorQuery=provider.QueryChartServices
-    local priorGUID,priorRange=env.UnitGUID,env.CheckInteractDistance
-    local near={x=px+.002,y=py,kind="inn",npcID=17,name="Nearby innkeeper"}
-    local far={x=px+.02,y=py,kind="repair",npcID=18,name="Far repair"}
-    local wrong={x=px,y=py+.002,kind="vendor",npcID=19}
-    local mailbox={x=px,y=py,kind="mailbox",objectID=17}
-    function provider:QueryChartServices() return {status="historical-service-index",rows={near,far,wrong,mailbox}} end
-    local guid="Creature-0-0-0-0-17-0000000001"
-    local range=true
-    env.UnitGUID=function(unit)
-        if unit=="softinteract" then return guid end
-        if unit=="target" then return "Creature-0-0-0-0-18-0000000001" end
-        if unit=="mouseover" then return secret end
-    end
-    env.CheckInteractDistance=function(unit,index) assert(index==3);return range end
+    function provider:QueryChartServices() return {status="historical-service-index",rows={
+        {x=px+.002,y=py,kind="inn",npcID=17,name="Nearby innkeeper"},
+        {x=px+.02,y=py,kind="repair",npcID=18,name="Far repair"},
+        {x=px,y=py+.002,kind="vendor",npcID=19},
+        {x=px,y=py,kind="mailbox",objectID=17}}} end
+    O=fresh();O:Start(shell);assert(not O.view and O.ordinaryIndoor)
+    local beforeQueries=queried
     assert(O:ToggleIndoorTrial());assert(O.view and O.view.surfaceScope=="indoor-zone-comparison" and O.ordinaryIndoor)
-    assert(O:GetDebugStatus().indoorTrialActive and O.indoorTrialCueShown and O.detailServiceCount==1)
-    assert(O.detailLiveCount==0 and O.markers==0 and O.tiles==0 and O.territoryStrokes==0 and O.perimeterSegments==0)
-    assert(O.cache.densityReason=="indoor-geography-withheld" and O.detailServiceReason=="indoor-proximity-candidates" and queried==beforeQueries)
-    assert(O.detailPins[1].detailRow.label=="I" and O.detailPins[1].detailRow.name==near.name)
-    assert(O.detailPins[1].detailRow~=near and not O.detailPins[1].click)
-    assert(not O.lastClickable and O.cache.floorKey==O.view.floorKey and indoorCallbacks==1)
-    range=false;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0 and O.detailServiceReason=="indoor-service-proof-unavailable")
-    range=secret;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0)
-    range=true;guid=secret;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0)
-    guid="Creature-0-0-0-0-999-0000000001";assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0)
-    local checkRange=env.CheckInteractDistance;env.CheckInteractDistance=nil;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0);env.CheckInteractDistance=checkRange
-    guid="Creature-0-0-0-0-17-0000000001";assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==1)
-    local priorX=px;px=px-.006;O:Tick();assert(O.detailServiceCount==0);px=priorX
-    O:Tick();assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==1)
+    assert(O:GetDebugStatus().indoorTrialActive and not O:GetDebugStatus().indoorTrialCueShown and O.detailServiceCount>1)
+    assert(O.cache.result.densityMapStatus=="ordinary-list" and queried>beforeQueries and acquisitions==1)
+    assert(not O.lastClickable and O.cache.floorKey==O.view.floorKey)
+    for i=1,5 do O:Tick() end;assert(acquisitions==1)
+    local indoorCallbacks,outdoorCallbacks,losses=0,0,0
+    access.blipTrial={clean=true};O.cleanBlipOwner=access
+    function access:UpdateCleanBlipView(view,why,indoor)
+        if view then
+            if view.surfaceScope=="indoor-zone-comparison" then indoorCallbacks=indoorCallbacks+1
+            else assert(view.surfaceScope=="outdoor-zone-trial");outdoorCallbacks=outdoorCallbacks+1 end
+            O:UpdateDetails(view,false)
+        else losses=losses+1 end
+    end
+    O:Tick();assert(indoorCallbacks==1 and O:GetDebugStatus().indoorTrialCueShown and O.detailServiceCount>1)
     local w=writes;for _,b in ipairs(O.buttons) do assert(not b.mouse);b.scripts.OnClick(b) end;assert(writes==w)
     local generation=O.cache.generation
-    access.blipTrial={pending=true};O:Tick();assert(not O.presented and not O.indoorTrialCueShown)
-    access.blipTrial=nil;O:Tick();assert(O.presented and O.indoorTrialCueShown)
-    access.cleanBlipsWanted=false;O:Tick();assert(not O.presented and not O.indoorTrialCueShown)
+    access.blipTrial.pending=true;O:Tick();assert(not O.presented and not O:GetDebugStatus().indoorTrialCueShown)
+    access.blipTrial.pending=false;O:Tick();assert(O.presented)
+    access.cleanBlipsWanted=false;O:Tick();assert(not O.presented and losses>0)
     access.cleanBlipsWanted=true;O:Tick();assert(O.presented)
-    locked=true;O:Tick();assert(not O.presented and not O.indoorTrialCueShown);locked=false
+    locked=true;O:Tick();assert(not O.presented);locked=false
     inInstance=true;O:Tick();assert(not O.presented and not O.ordinaryIndoor);inInstance=false
     trialBuild="other";O:Tick();assert(not O.presented and O.ordinaryIndoor);trialBuild="71139"
     basis="player-world-mismatch";O:Tick();assert(not O.presented);basis="ordinary-world-basis-candidate"
     O:Tick();assert(O.presented)
     local before=O.cache.generation;outdoors=true;O:Tick()
-    assert(O.view.surfaceScope=="outdoor-zone-trial" and not O.indoorTrialCueShown and O.cache.generation>before and outdoorCallbacks==1)
-    assert(O.markers>0 and queried>beforeQueries and O.cache.densityReason~="indoor-geography-withheld")
-    outdoors=false;O:Tick();assert(O.indoorTrialCueShown and O.cache.generation>generation)
-    assert(not O:ToggleIndoorTrial());assert(not O.view and not O.indoorTrialCueShown)
-    O:Stop();assert(not O.running and not O.indoorTrialCueShown)
-    probe.ReadMinimapProjection=projection;modules.NativeAccess=nil
-    provider.QueryChartServices=priorQuery;env.UnitGUID=priorGUID;env.CheckInteractDistance=priorRange
+    assert(O.view.surfaceScope=="outdoor-zone-trial" and O.cache.generation>before and outdoorCallbacks==1)
+    outdoors=false;O:Tick();assert(O:GetDebugStatus().indoorTrialCueShown and O.cache.generation>generation)
+    assert(not O:ToggleIndoorTrial());assert(not O.view and not O:GetDebugStatus().indoorTrialCueShown)
+    O:Stop();assert(not O.running)
+    probe.ReadMinimapProjection=projection;modules.NativeAccess=nil;provider.QueryChartServices=priorQuery
 end
-print("P0584 opt-in passive indoor comparison, no clean view/click, context isolation and cleanup PASS")
-print("P0585 indoor geography withheld; fresh nearby NPC proof, secret/range/far/mailbox refusal, movement withdrawal and outdoor restore PASS")
+print("P0586 restored indoor geography, one explicit acquire, shared cue, context and scope transition PASS")

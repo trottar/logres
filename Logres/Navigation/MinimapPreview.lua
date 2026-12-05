@@ -1807,7 +1807,6 @@ do
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil;self.lastClickable=false
         self.turnInDirections=nil;self.offsetMarkers=0;self.detailReservations=nil
-        self:ClearIndoorTrialCue()
         self:ClearDetails(reason);self:ClearTerritory();self:ClearPerimeter()
         if not self.presented then return end
         self.presented=false
@@ -1840,8 +1839,8 @@ do
         end
         self.combatMode=combat==true
         if not self.shellRoot or read(self.shellRoot.IsShown,self.shellRoot)~=true then return nil,"shell-hidden" end
-        -- P0584: an explicitly enabled, passive comparison is not floor
-        -- qualification. Keep the normal indoor stock/recovery path intact.
+        -- P0586: explicit indoor clean trial uses the same ordinary zone
+        -- projection as P0584. It is not floor qualification.
         local outdoors,instanced=read(IsOutdoors),read(IsInInstance)
         local indoor=outdoors==false and instanced==false
         if outdoors~=true or instanced~=false then
@@ -1877,42 +1876,18 @@ do
     end
     function Overlay:ToggleIndoorTrial()
         self.indoorTrialWanted=self.indoorTrialWanted~=true
+        local access=Logres:GetModule("NativeAccess")
+        -- An existing same-lease recovery may consume this explicit edge in
+        -- Tick. Do not retry a refusal from that path. Otherwise the toggle
+        -- itself is a single deliberate acquire, never a periodic retry.
+        local hadRecovery=access and access.cleanBlipRecoveryLease~=nil
         if self.running then self:Tick() end
-        return self.indoorTrialWanted
-    end
-    function Overlay:ClearIndoorTrialCue()
-        local cue=self.indoorTrialCue
-        if cue then hideChartMarkerTooltip(cue);cue:Hide() end
-        self.indoorTrialCueShown=false;self.indoorTrialAngle=nil
-    end
-    function Overlay:RenderIndoorTrialCue(view)
-        -- Independent owned comparison artwork: never acquire the clean cue
-        -- or hide the stock arrow. A missing texture just leaves stock usable.
-        local policy=Logres.Theme.minimapPlayerArt
-        local angle=view.rotating and 0 or view.facing
-        if not policy or not number(angle,-2*math.pi,2*math.pi) then self:ClearIndoorTrialCue();return end
-        if self.indoorTrialCueReady==nil then
-            self.indoorTrialCueReady=pcall(function()
-                local cue=CreateFrame("Frame",nil,self.root);self.indoorTrialCue=cue
-                cue:Hide();cue:EnableMouse(false);cue:EnableMouseWheel(false)
-                cue:SetSize(24,24);cue:SetPoint("CENTER",self.root,"CENTER",0,0)
-                cue:SetFrameStrata(OVERLAY_STRATA);cue:SetFrameLevel(MARKER_LEVEL+2)
-                local art=cue:CreateTexture(nil,"OVERLAY");self.indoorTrialArt=art
-                art:SetAllPoints(cue)
-                local loaded=art:SetTexture(policy.texture)
-                assert(ordinary(loaded) and loaded~=false and type(art.SetRotation)=="function")
-                prepareChartMarkerHover(cue,function() return "You",{"Indoor comparison — alignment unverified"} end)
-            end)
+        if self.indoorTrialWanted and self.ordinaryIndoor and self.view and self.presented
+            and access and not hadRecovery and not access.blipTrial and not access.cleanBlipRecoveryLease
+            and access.cleanBlipsWanted~=false and access.ToggleCleanBlips then
+            access:ToggleCleanBlips()
         end
-        if not self.indoorTrialCueReady then self:ClearIndoorTrialCue();return end
-        if self.indoorTrialCueShown and self.indoorTrialAngle==angle then return end
-        local ok=pcall(function()
-            local rotated=self.indoorTrialArt:SetRotation(angle)
-            assert(ordinary(rotated) and rotated~=false)
-            self.indoorTrialCue:Show()
-        end)
-        self.indoorTrialCueShown=ok;self.indoorTrialAngle=ok and angle or nil
-        if not ok then self.indoorTrialCueReady=false;self:ClearIndoorTrialCue() end
+        return self.indoorTrialWanted
     end
     function Overlay:FocusedID()
         local id=read(C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID)
@@ -2236,19 +2211,6 @@ do
             cache.densityReason="combat-continuation-deferred"
         end
         if reusable and not cache.pending then return cache end
-        -- P0585: the parent zone is not an indoor floor. Do not query or
-        -- display its opportunity density, objective territories or accepted
-        -- quest anchors here. Keep a geometry-only generation for details.
-        if view.surfaceScope=="indoor-zone-comparison" then
-            self:Clear("indoor-source-refresh")
-            self.dirty=false;self.generation=(self.generation or 0)+1
-            cache={mapID=view.mapID,instanceID=view.instanceID,floorKey=view.floorKey,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
-                revision=revision,rows=rows,state=state,includeTrivial=includeTrivial,x=view.x,y=view.y,
-                playerX=view.playerX,playerY=view.playerY,radius=view.radius+MARGIN,generation=self.generation,
-                pending=false,accepted={},result={},densityReason="indoor-geography-withheld"}
-            self.cache=cache
-            return cache
-        end
         -- A finite pending generation advances on the existing leased driver.
         -- Keep the original query footprint and ordinary memo; a context,
         -- revision or coverage change drops the entire continuation.
@@ -2384,11 +2346,11 @@ do
                 self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return
             end
             if ordinaryIndoor then
-                -- The clean owner must see the original indoor-loss signal,
-                -- never the comparison view. Restore native state first.
-                if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil,"surface-context-unavailable",true) end
                 local access=Logres:GetModule("NativeAccess")
-                if not access or access.blipTrial or access.cleanBlipsWanted==false then
+                local trial=access and access.blipTrial
+                -- Never draw over an unrelated scale trial or a pending
+                -- native restore. Preserve the recovery callback, if any.
+                if not access or (trial and (not trial.clean or trial.pending)) then
                     self.view=nil;self.cache=nil;self.dirty=true;self:Clear("indoor-trial-stock-not-ready");return
                 end
             end
@@ -2396,10 +2358,8 @@ do
             self.view=view
             local cache=self:RefreshCache(view)
             self:Draw(view,cache)
-            if ordinaryIndoor then
-                self:RenderIndoorTrialCue(view)
-                self:UpdateDetails(view,false)
-            elseif self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(view) end
+            if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(view)
+            elseif ordinaryIndoor then self:UpdateDetails(view,false) end
         end)
         if not ok then
             self.queryFailures=(self.queryFailures or 0)+1
@@ -2444,7 +2404,9 @@ do
             surfaceScope=v.surfaceScope,zoom=v.zoom,radius=v.radius,
             indoorTrialWanted=self.indoorTrialWanted==true,
             indoorTrialActive=v.surfaceScope=="indoor-zone-comparison" and self.presented==true,
-            indoorTrialCueShown=self.indoorTrialCueShown==true,
+            indoorTrialCueShown=v.surfaceScope=="indoor-zone-comparison" and self.cleanBlipOwner~=nil
+                and self.cleanBlipOwner.blipTrial~=nil and self.cleanBlipOwner.blipTrial.clean==true
+                and self.cleanBlipOwner.blipTrial.pending~=true or false,
             densityReason=self.fieldReady==false and "field-capability-unavailable" or c.densityReason or d.densityStatus,
             densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
             densityNativeRows=d.densityNativeRows,densityProviderRows=d.densityProviderRows,
@@ -2539,9 +2501,6 @@ do
         return true
     end
     function Overlay:ReadLiveDetails(view)
-        -- Same-zone waypoint/corpse/party coordinates are not floor-qualified.
-        -- Native markers stay available throughout the indoor comparison.
-        if view.surfaceScope=="indoor-zone-comparison" then return {},"indoor-native-live-details" end
         local rows={}
         if type(C_Map)~="table" then return nil,"detail-map-api-unavailable" end
         local ok,wp=checked(C_Map.GetUserWaypoint)
@@ -2590,41 +2549,6 @@ do
         end
         return rows,"ordinary-live-details"
     end
-    function Overlay:QualifyIndoorServices(view,rows)
-        -- Historical X/Y is not live position. Only a very nearby candidate
-        -- with fresh ordinary creature identity AND native interaction range
-        -- may be drawn. This is corroboration, never same-floor certification.
-        -- Reuse the P0480 token/range approach, without forcing targets or
-        -- reading arbitrary nameplate slots. No GUID survives this call.
-        local candidates,qualified={},{}
-        if read(InCombatLockdown)~=false then return qualified,"indoor-service-proof-unavailable" end
-        for _,row in ipairs(rows) do
-            if number(row.npcID,1,10000000) and row.npcID%1==0
-                and number(row.x,0,1) and number(row.y,0,1) then
-                local dx,dy=row.x*view.mapWidth-view.x,row.y*view.mapHeight-view.y
-                if dx*dx+dy*dy<=9 then candidates[row.npcID]=true end
-            end
-        end
-        if not next(candidates) then return qualified,"indoor-no-near-service-candidates" end
-        local proved={}
-        for _,unit in ipairs({"softinteract","npc","mouseover","target"}) do
-            local guid=read(UnitGUID,unit)
-            if type(guid)=="string" then
-                local id=tonumber(guid:match("^Creature%-[^%-]+%-[^%-]+%-[^%-]+%-[^%-]+%-(%d+)%-"))
-                if id and candidates[id] and not proved[id] and read(CheckInteractDistance,unit,3)==true then
-                    proved[id]=true
-                end
-            end
-        end
-        for _,row in ipairs(rows) do
-            if number(row.npcID,1,10000000) and proved[row.npcID]
-                and number(row.x,0,1) and number(row.y,0,1) then
-                local dx,dy=row.x*view.mapWidth-view.x,row.y*view.mapHeight-view.y
-                if dx*dx+dy*dy<=9 then qualified[#qualified+1]=row end
-            end
-        end
-        return qualified,#qualified>0 and "indoor-proximity-candidates" or "indoor-service-proof-unavailable"
-    end
     function Overlay:ReadChartServices(view)
         local provider=Logres:GetModule("QuestieDBNearby")
         local cache=self.cache
@@ -2637,7 +2561,6 @@ do
         if prev and prev.generation==cache.generation and prev.rows==provider.serviceRows
             and prev.status==provider.serviceStatus and prev.revision==prefs.revision
             and prev.mailboxes==provider.mailboxRows and prev.objectStatus==provider.objectIndexStatus then
-            if view.surfaceScope=="indoor-zone-comparison" then return self:QualifyIndoorServices(view,prev.result.rows) end
             return prev.result.rows,prev.result.status
         end
         local policy=type(Logres.GetChartTrackingPolicy)=="function" and Logres:GetChartTrackingPolicy() or Logres:GetAmbientNPCPolicy()
@@ -2646,7 +2569,6 @@ do
         if not ok or type(result)~="table" or type(result.rows)~="table" then return {},"service-query-failed" end
         self.detailServiceCache={generation=cache.generation,rows=provider.serviceRows,status=provider.serviceStatus,
             revision=prefs.revision,mailboxes=provider.mailboxRows,objectStatus=provider.objectIndexStatus,result=result}
-        if view.surfaceScope=="indoor-zone-comparison" then return self:QualifyIndoorServices(view,result.rows) end
         return result.rows,result.status
     end
     function Overlay:ClearDetails(reason)
@@ -2827,16 +2749,7 @@ do
             and last.radius==view.radius and last.width==view.width and last.height==view.height
             and last.rotating==view.rotating and (not view.rotating or last.facing==view.facing)
             and self.detailDrawReservations==self.detailReservations then return true,self.detailReason end
-        local services=self.detailServices or {}
-        if view.surfaceScope=="indoor-zone-comparison" then
-            local nearby={}
-            for _,row in ipairs(services) do
-                local dx,dy=row.x*view.mapWidth-view.x,row.y*view.mapHeight-view.y
-                if dx*dx+dy*dy<=9 then nearby[#nearby+1]=row end
-            end
-            self.detailServices=nearby;services=nearby
-        end
-        local plan,nLive,nService,nEdge,missing,nCollision,nOmitted=self:PlanDetails(view,self.detailLive,services)
+        local plan,nLive,nService,nEdge,missing,nCollision,nOmitted=self:PlanDetails(view,self.detailLive,self.detailServices or {})
         if missing>0 then self:ClearDetails("detail-live-placement-unavailable");return false,self.detailReason end
         local ok=pcall(function()
             for i,pin in ipairs(self.detailPins) do
@@ -2877,7 +2790,7 @@ do
                 if row.ax~=row.x or row.ay~=row.y then self.detailMailboxOffsetCount=self.detailMailboxOffsetCount+1 end
             end
         end
-        self.detailReason=view.surfaceScope=="indoor-zone-comparison" and "indoor-native-live-details" or "ordinary-live-details"
+        self.detailReason="ordinary-live-details"
         return true,self.detailReason
     end
 end

@@ -1,0 +1,30 @@
+P0586 Indoor clean chart trial
+Verified baseline: 749c6dd5601f5fb69c0c94da609c4ea513a3d27e
+Candidate runtime version: 0.0.443-dev
+PREWRITE: 434/434 STATIC PASS
+POSTWRITE: 434/434 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Commands.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0586_INDOOR_CLEAN_TRIAL.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0584_indoor_chart_comparison_contract.py
+tools/check_p0585_indoor_marker_eligibility_contract.py
+tools/check_p0586_indoor_clean_trial_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0544_live_minimap_quests.lua
+P0586_MANIFEST.txt
