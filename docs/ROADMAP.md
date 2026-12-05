@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0587 — Default-on indoor clean chart (2026-12-04)
+
+P0586 `35be3f4` Forever71139 session361 #42805/08/11/14/17/19/21/24 scoped PASS with indoor enabled: clean, shared player art and tracking active in all eight; indoor/outdoor transitions and zoom PASS, recovery attempts0. Initial session default OFF caused reported no change; user confirms works when ON. P0587 defaults indoor chart ON once per UI load, explicit OFF/Keep stock retained; all capability gates and rendering unchanged. L-081 PARTIAL; floor/live coverage, combat and manual fallback runtime unverified. docs/memory/evidence/P0587_INDOOR_DEFAULT_ON.md.
+
 ## P0586 — Opt-in indoor clean chart trial (2026-12-04)
 
 P0585 `749c6dd` Forever71139 session358 #42557/62/65: indoor service0/18/0 (outdoor middle), indoor geometry withheld; overlapping player cues reported. P0585 indoor coverage FAIL; outdoor scoped PASS. User directs restore P0584 projection and test clean native lease indoors. P0586 opt-in ordinary indoor clean trial shares P0572/P0582 ownership, no extra player cue; floor/live coverage UNVERIFIED; stock fallback retained; L-081 OPEN. docs/memory/evidence/P0586_INDOOR_CLEAN_TRIAL.md.

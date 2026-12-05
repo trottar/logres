@@ -1302,7 +1302,8 @@ end
 -- P0548: merge geographic Gaussian densities before applying the approved
 -- gold/bronze palette. A bounded interpolated atlas mesh has no per-giver rims.
 do
-    local Overlay={}
+    -- P0587: default ON once per UI load; explicit OFF survives map close/reopen.
+    local Overlay={indoorTrialWanted=true}
     Logres.LiveMinimapQuests=Overlay
     local REGION_CAP, PIN_CAP, PIN_SIZE, MARGIN = 128,32,16,64
     -- P0556: narrower DISPLAY kernel. The P0543 analytic source and
@@ -1839,7 +1840,7 @@ do
         end
         self.combatMode=combat==true
         if not self.shellRoot or read(self.shellRoot.IsShown,self.shellRoot)~=true then return nil,"shell-hidden" end
-        -- P0586: explicit indoor clean trial uses the same ordinary zone
+        -- P0586/P0587: indoor clean trial uses the same ordinary zone
         -- projection as P0584. It is not floor qualification.
         local outdoors,instanced=read(IsOutdoors),read(IsInInstance)
         local indoor=outdoors==false and instanced==false

@@ -924,7 +924,11 @@ do
         {x=px+.02,y=py,kind="repair",npcID=18,name="Far repair"},
         {x=px,y=py+.002,kind="vendor",npcID=19},
         {x=px,y=py,kind="mailbox",objectID=17}}} end
-    O=fresh();O:Start(shell);assert(not O.view and O.ordinaryIndoor)
+    O=fresh();assert(O:GetDebugStatus().indoorTrialWanted,"P0587 fresh UI defaults ON")
+    O:Start(shell);assert(O.view and O.presented and O.ordinaryIndoor and O.detailServiceCount>1)
+    assert(acquisitions==0,"initial acquisition belongs to native map-open path")
+    assert(not O:ToggleIndoorTrial());assert(not O.view and not O.presented)
+    O:Stop();O:Start(shell);assert(not O.view and O.ordinaryIndoor and not O:GetDebugStatus().indoorTrialWanted)
     local beforeQueries=queried
     assert(O:ToggleIndoorTrial());assert(O.view and O.view.surfaceScope=="indoor-zone-comparison" and O.ordinaryIndoor)
     assert(O:GetDebugStatus().indoorTrialActive and not O:GetDebugStatus().indoorTrialCueShown and O.detailServiceCount>1)
@@ -959,4 +963,4 @@ do
     O:Stop();assert(not O.running)
     probe.ReadMinimapProjection=projection;modules.NativeAccess=nil;provider.QueryChartServices=priorQuery
 end
-print("P0586 restored indoor geography, one explicit acquire, shared cue, context and scope transition PASS")
+print("P0586/P0587 default-on indoor geography, explicit OFF across reopen, one explicit acquire, shared cue, context and scope transition PASS")

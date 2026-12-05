@@ -1084,10 +1084,12 @@ function o:UpdateDetails(view,force) assert(view==self.view);detailUpdates=detai
 function o:ClearDetails() detailClears=detailClears+1 end
 local initialContext="outdoor"
 function o:Start(root)
-    self.shellRoot=root;self.ordinaryIndoor=initialContext=="indoor"
-    self.nativeMap=Minimap;self.running=true;self.presented=ready and initialContext=="outdoor"
+    self.shellRoot=root;self.ordinaryIndoor=initialContext=="indoor" or initialContext=="indoor-ready"
+    self.nativeMap=Minimap;self.running=true
+    self.presented=ready and (initialContext=="outdoor" or (initialContext=="indoor-ready" and self.indoorTrialWanted==true))
     self.fieldReady=true;self.markerReady=true;self.territoryReady=true
     self.view={combat=false,build=build,rotating=false,facing=facing}
+    if initialContext=="indoor-ready" and self.indoorTrialWanted==true then self.view.surfaceScope="indoor-zone-comparison" end
     self.cache={result={densityMapStatus="ordinary-list"}}
 end
 function o:Stop() self.running=false;self.presented=false;assert(not self.cleanBlipOwner) end
@@ -1377,4 +1379,23 @@ end)()
     o.indoorTrialWanted=false;initialContext="outdoor"
     assert(wheelReads==0 and wheelWrites==0)
     print("P0586 indoor opt-in, same-lease transition, single cue, stock restore, refusal/no retry PASS")
+end)()
+
+-- P0587: model the default-on ordinary indoor view already presented by Start.
+;(function()
+    local function status() return native:GetBlipTrialStatus() end
+    native.cleanBlipsWanted=true;o.indoorTrialWanted=true;initialContext="indoor-ready";scale=1.25
+    local before=scaleWrites;local attempts=status().cleanRecoveryAttempts
+    open532();assert(status().clean and status().trackingReplacement and cue:IsVisible() and not tracking:IsShown())
+    assert(scale==0 and scaleWrites==before+1 and not status().cleanRecoveryPending and status().cleanRecoveryAttempts==attempts)
+    for i=1,5 do o.cleanBlipOwner:UpdateCleanBlipView(o.view) end;assert(scaleWrites==before+1)
+    assert(native:ToggleCleanBlips());assert(not status().cleanWanted and not status().active and scale==1.25 and tracking:IsShown() and not cue:IsVisible())
+    assert(native:ToggleLiveMinimap("binding"));restored532();before=scaleWrites
+    open532();assert(not status().active and not status().cleanRecoveryPending and scaleWrites==before and tracking:IsShown())
+    assert(native:ToggleLiveMinimap("binding"));restored532()
+    native.cleanBlipsWanted=true;o.indoorTrialWanted=false;open532();assert(not status().active and status().cleanRecoveryPending and scaleWrites==before)
+    assert(native:ToggleLiveMinimap("binding"));restored532();assert(not status().cleanRecoveryPending)
+    o.indoorTrialWanted=true;initialContext="outdoor";open532();assert(status().clean);assert(native:ToggleLiveMinimap("binding"));restored532()
+    assert(wheelReads==0 and wheelWrites==0)
+    print("P0587 indoor-first default acquire, no repeat, Keep stock across reopen, explicit OFF and outdoor regression PASS")
 end)()
