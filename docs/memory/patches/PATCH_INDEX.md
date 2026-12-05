@@ -1,3 +1,7 @@
+## P0582 — Chart tracking consolidation (2026-12-04)
+
+P0581 `f219880` user visual PASS scoped: Lakeshire screenshot arrow and Karen Taylor/Vendor tooltip; no new diagnostic export. P0582 removes service provenance line from visible tooltip, moves stock/clean and indoor cancellation to developer toggle, replaces native tracking magnifier with owned shared menu only during a guarded clean lease; restore stock before withdrawing replacement. No native filter writes or reassertion; refusal retains usable stock. L-025/072/074 PARTIAL, L-075/076/078 OPEN; client UNVERIFIED. docs/memory/evidence/P0582_TRACKING_CONSOLIDATION.md.
+
 ## P0581 — Engraved player marker and hover (2026-12-04)
 
 P0580 `e6e52b7` Forever71139 session348 #41520/22/24/26 clean 1/1/0/1, services18/18/0/18; indoor suspended, one outdoor reacquire, zero sampled field/perimeter/query/art fallback; L-079 RESOLVED-SCOPE. P0581 original 24-unit engraved player arrow rotates with existing facing, fallback diamond; optional motion-only owned hover for player/services/live labels, historical names/roles, no native input or geometry change. L-025/072/074 PARTIAL, L-075/076/078 OPEN; client UNVERIFIED. docs/memory/evidence/P0581_PLAYER_MARKER_HOVER.md.

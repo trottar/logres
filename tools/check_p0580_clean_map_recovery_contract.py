@@ -10,7 +10,7 @@ for t in ('ordinaryIndoor==true and t and t.clean','self.cleanBlipRecoveryLease=
 assert a.index('self:CancelCleanBlipRecovery("attempted")')<a.index('self:TryCleanBlips()')
 assert n.count('"SetIconScale"')==2 and 'SetIconScale' not in v and 'OnUpdate' not in n
 assert 'outdoors==false and instanced==false' in v and 'UpdateCleanBlipView(nil,why,ordinaryIndoor)' in v
-assert 'Keep stock' in v and 'P0580' in (R/'docs/memory/CURRENT.md').read_text()
+assert 'self.cleanBlipsWanted=false' in n and 'self:RestoreBlipTrial("manual")' in n and 'P0580' in (R/'docs/memory/CURRENT.md').read_text()
 engine=os.environ.get('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('lua') or shutil.which('texlua');assert engine
 for p in ('test_p0525_live_minimap.lua','test_p0544_live_minimap_quests.lua'):
     subprocess.run([engine,str(R/'tools'/p),str(R)],cwd=R,check=True)

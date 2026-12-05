@@ -15,3 +15,7 @@ Optional hover on the player and existing 24 detail frames only: require separat
 ## Validation
 
 Actual-source fixtures: arrow north-up/rotation, old fallback on rotation/asset refusal, player hover, service name and role, live labels, hidden/reused/stock cleanup, secret names, absent/partial motion capability refusal, unchanged native lease/recovery/wheel. Offline art digest and radial bounds, full static suite, syntax, canonical ZIP guards and rollback. Client UNVERIFIED: rotate player, hover player and services, move/zoom and close/reopen, verify no stale tooltip or input capture. Do not require travel for all categories.
+
+## P0582 follow-up
+
+P0581 `f219880` user visual PASS scoped: Lakeshire screenshot arrow and Karen Taylor/Vendor tooltip; no new diagnostic export. P0582 removes service provenance line from visible tooltip, moves stock/clean and indoor cancellation to developer toggle, replaces native tracking magnifier with owned shared menu only during a guarded clean lease; restore stock before withdrawing replacement. No native filter writes or reassertion; refusal retains usable stock. L-025/072/074 PARTIAL, L-075/076/078 OPEN; client UNVERIFIED. docs/memory/evidence/P0582_TRACKING_CONSOLIDATION.md. See P0582 evidence for screenshot SHA-256 and scope.

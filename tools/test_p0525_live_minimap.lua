@@ -18,6 +18,7 @@ function methods:SetAlpha(v) self.alpha=v end
 function methods:SetMovable(v) self.movable=v end
 function methods:SetClampedToScreen(v) self.clamped=v end
 function methods:SetTexture(t) self.texture=t;return true end
+function methods:SetColorTexture(...) self.textureColor={...} end
 function methods:SetRotation(v) self.rotation=v end
 function methods:SetVertexColor(...) self.vertex={...} end
 function methods:GetVertexColor() return table.unpack(self.vertex or {1,1,1,1}) end
@@ -90,7 +91,11 @@ function Minimap:SetZoom(z) assert(not locked and z>=0 and z<=5);self.z=z end
 local native,xpModule
 Logres.db={meta={}}
 Logres.Layout={Bind=function() end}
-function Logres:GetPreference(k) assert(k=="immersionEnabled");return immersion end
+local chartPrefs={}
+function Logres:GetPreference(k) if k=="immersionEnabled" then return immersion end;return chartPrefs[k]~=false end
+function Logres:GetChartTrackingPolicy() return {} end
+function Logres:SetPreference(k,v) chartPrefs[k]=v end
+function Logres:UncheckChartTracking() for _,k in ipairs({"ambientNPC_auction","ambientNPC_banker","ambientNPC_battle","ambientNPC_inn","chartMailbox","chartClassTrainer","chartProfessionTrainer","ambientNPC_repair","ambientNPC_stable","ambientNPC_flight","chartLowLevelQuests","chartOtherServices"}) do chartPrefs[k]=false end end
 function Logres:RegisterModule(name,def)
     if name=="QuestXP" then xpModule=def;return def end
     assert(name=="NativeAccess"); native=def
@@ -1085,11 +1090,31 @@ function o:Start()
 end
 function o:Stop() self.running=false;self.presented=false;assert(not self.cleanBlipOwner) end
 Logres.LiveMinimapQuests=o
-local button,cue,heading=s.cleanBlipButton,s.cleanBlipCue,s.cleanBlipHeading
+local button,cue,heading=s.chartTrackingButton,s.cleanBlipCue,s.cleanBlipHeading
 assert(s.cleanBlipReady and button and cue and heading and not cue.mouse and not cue.wheel)
 scale=1.25;local writes=scaleWrites
 open532();assert(native:GetBlipTrialStatus().clean and scale==0 and scaleWrites==writes+1)
-assert(button:IsVisible() and s.cleanBlipLabel.text=="Stock blips" and cue:IsVisible())
+assert(button:IsVisible() and not tracking:IsShown() and not tracking.Button:IsVisible() and cue:IsVisible() and native:GetBlipTrialStatus().trackingReplacement)
+;(function()
+    assert(s.chartTrackingHost.point[2]==tracking.Button and s.chartTrackingHost.width==23)
+    assert(s.chartTrackingMenu.point[2]==button and not s.chartTrackingMenu:IsShown())
+    local originalScript=tracking.Button.scripts.OnClick
+    local savedWrites=scaleWrites
+    button.scripts.OnClick();assert(s.chartTrackingMenu:IsVisible() and scaleWrites==savedWrites)
+    local function controlAt(y)
+        for _,f in ipairs(frames) do
+            if f.parent==s.chartTrackingMenu and f.point and f.point[5]==y and f.scripts.OnClick then return f end
+        end
+    end
+    local auction=assert(controlAt(-28));assert(Logres:GetPreference("ambientNPC_auction"))
+    auction.scripts.OnClick();assert(not Logres:GetPreference("ambientNPC_auction") and scaleWrites==savedWrites)
+    auction.scripts.OnClick();assert(Logres:GetPreference("ambientNPC_auction"))
+    assert(controlAt(-4)).scripts.OnClick();assert(not Logres:GetPreference("chartMailbox") and not Logres:GetPreference("ambientNPC_auction"))
+    button.scripts.OnClick();assert(not s.chartTrackingMenu:IsShown() and tracking.Button.scripts.OnClick==originalScript)
+    assert(scaleWrites==savedWrites and not button.wheel)
+    chartPrefs={}
+    print("P0582 header tracking menu, shared prefs, no native scale write and exclusive ownership PASS")
+end)()
 ;(function()
     local art=s.cleanBlipArt
     assert(s.cleanBlipArtAvailable and art and art:IsVisible() and not heading:IsVisible())
@@ -1125,52 +1150,55 @@ assert(math.abs(heading.point[4]+10)<1e-9 and math.abs(heading.point[5])<1e-9)
 o.view.rotating=true;native:UpdateCleanBlipView(o.view);assert(heading.point[4]==0 and heading.point[5]==10)
 Minimap.z=2;zin:Click();native:RefreshLiveMinimapZoom();zout:Click();native:Reconcile("routine")
 assert(scale==0 and scaleWrites==writes+1 and Minimap.z==2)
-button.scripts.OnClick();assert(scale==1.25 and click and not motion and wheel and not cue.shown and not o.cleanBlipOwner)
-assert(s.cleanBlipLabel.text=="Clean map" and not native:GetBlipTrialStatus().cleanWanted)
+native:ToggleCleanBlips();assert(scale==1.25 and click and not motion and wheel and not cue.shown and not o.cleanBlipOwner)
+assert(not button:IsVisible() and tracking:IsVisible() and not native:GetBlipTrialStatus().cleanWanted)
 assert(native:ToggleLiveMinimap("binding"));restored532();writes=scaleWrites
 open532();assert(scaleWrites==writes and scale==1.25 and not native:GetBlipTrialStatus().active)
-button.scripts.OnClick();assert(scale==0 and scaleWrites==writes+1)
+native:ToggleCleanBlips();assert(scale==0 and scaleWrites==writes+1)
 assert(native:ToggleLiveMinimap("binding"));restored532();assert(scale==1.25 and not cue.shown)
 open532();assert(scale==0 and native:GetBlipTrialStatus().clean)
 -- Explicit developer trial starts by releasing a clean lease; no double owner.
 assert(native:StepBlipTrial() and not native:GetBlipTrialStatus().active and scale==1.25)
 assert(native:StepBlipTrial() and scale==1 and not native:GetBlipTrialStatus().clean)
 assert(native:RestoreBlipTrial("manual") and scale==1.25)
-button.scripts.OnClick();assert(scale==0)
+native:ToggleCleanBlips();assert(scale==0)
 -- Missing ordinary heading restores once, without a stale directional cue.
 o.view.facing=secret;native:UpdateCleanBlipView(o.view)
 assert(scale==1.25 and not cue.shown and not o.cleanBlipOwner and not native:GetBlipTrialStatus().active)
 writes=scaleWrites;native:UpdateCleanBlipView(nil);assert(scaleWrites==writes)
-o.view.facing=0;button.scripts.OnClick();assert(scale==0)
+o.view.facing=0;native:ToggleCleanBlips();assert(scale==0)
 button:Hide();native:UpdateCleanBlipView(o.view);assert(scale==1.25 and not cue.shown)
-button:Show();button.scripts.OnClick();assert(scale==0)
+native:ToggleCleanBlips();assert(scale==0)
 o.cache.result.densityMapStatus="unknown";native:UpdateCleanBlipView(o.view);assert(scale==1.25 and not cue.shown)
-o.cache.result.densityMapStatus="ordinary-list";button.scripts.OnClick();assert(scale==0)
+o.cache.result.densityMapStatus="ordinary-list";native:ToggleCleanBlips();assert(scale==0)
 -- Failed restore preserves the lease/input/cue; repeated draw notifications
 -- must not reassert either direction. Explicit restoration can retry.
 failReset=true;native:UpdateCleanBlipView(nil);writes=scaleWrites
 assert(native:GetBlipTrialStatus().pending and cue.shown and not heading.shown and not click)
 native:UpdateCleanBlipView(nil);assert(scaleWrites==writes)
-failReset=false;button.scripts.OnClick();assert(scale==1.25 and click and not cue.shown)
+failReset=false;native:ToggleCleanBlips();assert(scale==1.25 and click and not cue.shown)
 assert(native:ToggleLiveMinimap("binding"));restored532()
 -- Refuse on unavailable renderer, unsupported build, hidden stock fallback,
 -- or restricted heading. No native mutation before readiness is established.
 native.cleanBlipsWanted=true;ready=false;writes=scaleWrites;open532();assert(scaleWrites==writes)
-button.scripts.OnClick();assert(scaleWrites==writes);assert(native:ToggleLiveMinimap("binding"));restored532()
+native:ToggleCleanBlips();assert(scaleWrites==writes);assert(native:ToggleLiveMinimap("binding"));restored532()
 ready=true;build="99999";open532();assert(scaleWrites==writes);assert(native:ToggleLiveMinimap("binding"));restored532()
 build="71139";facing=secret;open532();assert(scaleWrites==writes and not cue.shown)
-facing=0;o.view.facing=0;button:Hide();button.scripts.OnClick();assert(scaleWrites==writes)
-button:Show();button.scripts.OnClick();assert(scale==0)
+facing=0;o.view.facing=0
+local prepare=s.PrepareChartTracking
+s.PrepareChartTracking=function(self,stock) prepare(self,stock);button:Hide();return true end
+native:ToggleCleanBlips();assert(scaleWrites==writes and tracking:IsVisible() and not button:IsVisible())
+s.PrepareChartTracking=prepare;native:ToggleCleanBlips();assert(scale==0)
 -- Combat uses the historical deferred restoration; no automatic reacquire
 -- on regen in the same lease, even while the chart stays open.
 locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");writes=scaleWrites
-assert(native:GetBlipTrialStatus().pending and s.cleanBlipLabel.text=="Restore blips")
-button.scripts.OnClick();assert(scaleWrites==writes and cue.shown and not click)
+assert(native:GetBlipTrialStatus().pending and button:IsVisible() and not tracking:IsVisible())
+native:ToggleCleanBlips();assert(scaleWrites==writes and cue.shown and not click)
 locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED")
 assert(scale==1.25 and click and not cue.shown and not native:GetBlipTrialStatus().active)
 writes=scaleWrites;native:Reconcile("ordinary");assert(scaleWrites==writes)
 -- Known-build normal-1 reset with no getter, exact getter refusal, OFF.
-Minimap.GetIconScale=nil;button.scripts.OnClick();assert(scale==0 and native:GetBlipTrialStatus().restorePolicy=="normal-1-reset")
+Minimap.GetIconScale=nil;native:ToggleCleanBlips();assert(scale==0 and native:GetBlipTrialStatus().restorePolicy=="normal-1-reset")
 immersion=false;native:Reconcile("preference");restored532();assert(scale==1 and click and not cue.shown)
 immersion=true;native:Reconcile("preference");Minimap.GetIconScale=function()return secret end;writes=scaleWrites
 open532();assert(scaleWrites==writes and not cue.shown);assert(native:ToggleLiveMinimap("binding"));restored532()
@@ -1180,7 +1208,7 @@ assert(wheelReads==0 and wheelWrites==0)
 native.cleanBlipsWanted=true;detailReady=false;scale=1.25;writes=scaleWrites
 open532();assert(scaleWrites==writes and not native:GetBlipTrialStatus().active)
 assert(native:GetBlipTrialStatus().cleanReason=="detail-party-position-unreadable")
-detailReady=true;button.scripts.OnClick();assert(scale==0 and native:GetBlipTrialStatus().clean)
+detailReady=true;native:ToggleCleanBlips();assert(scale==0 and native:GetBlipTrialStatus().clean)
 local cleared=detailClears;detailReady=false;native:UpdateCleanBlipView(o.view)
 assert(scale==1.25 and not native:GetBlipTrialStatus().active and detailClears>cleared)
 writes=scaleWrites;native:UpdateCleanBlipView(o.view);assert(scaleWrites==writes)
@@ -1204,7 +1232,7 @@ local function status()return native:GetBlipTrialStatus()end
 native.cleanBlipsWanted=true;scale=1.25;open532();assert(status().clean)
 writes=scaleWrites;indoor()
 assert(scale==1.25 and scaleWrites==writes+1 and click and not cue.shown and not status().active)
-assert(status().cleanRecoveryPending and o.cleanBlipOwner==native and s.cleanBlipLabel.text=="Keep stock")
+assert(status().cleanRecoveryPending and o.cleanBlipOwner==native and tracking:IsVisible() and not button:IsVisible())
 for i=1,5 do indoor() end;assert(scaleWrites==writes+1)
 -- Returning basis/source may briefly be unavailable; no write until ready.
 native:UpdateCleanBlipView(nil,"player-world-unavailable",false)
@@ -1216,18 +1244,18 @@ for i=1,5 do outdoor(false) end;assert(scaleWrites==writes+2)
 -- Repeated natural cycles, not a lifetime single-use flag.
 indoor();outdoor(false);assert(scale==0 and scaleWrites==writes+4)
 -- Keep stock cancels automatic recovery without any new native write.
-indoor();writes=scaleWrites;button.scripts.OnClick()
+indoor();writes=scaleWrites;native:ToggleCleanBlips()
 assert(not status().cleanRecoveryPending and not status().cleanWanted and not o.cleanBlipOwner)
 outdoor(false);assert(scaleWrites==writes and scale==1.25)
-button.scripts.OnClick();assert(scale==0)
+native:ToggleCleanBlips();assert(scale==0)
 -- Ordinary loss other than indoors never auto-recovers.
 native:UpdateCleanBlipView(nil,"player-world-unavailable",false);writes=scaleWrites
 outdoor(false);assert(scaleWrites==writes and not status().cleanRecoveryPending and scale==1.25)
-button.scripts.OnClick();assert(scale==0)
+native:ToggleCleanBlips();assert(scale==0)
 -- Refusal on a recovered context is consumed even if the capability later returns.
 indoor();detailReady=false;writes=scaleWrites;attempts=status().cleanRecoveryAttempts
 outdoor(false);assert(scaleWrites==writes and not status().cleanRecoveryPending and status().cleanRecoveryAttempts==attempts+1)
-detailReady=true;outdoor(false);assert(scaleWrites==writes);button.scripts.OnClick();assert(scale==0)
+detailReady=true;outdoor(false);assert(scaleWrites==writes);native:ToggleCleanBlips();assert(scale==0)
 -- Suspend while locked; existing regen restore, then reacquire only OOC.
 locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");writes=scaleWrites;indoor()
 assert(status().pending and status().cleanRecoveryPending and scaleWrites==writes)
@@ -1241,6 +1269,25 @@ open532();assert(status().clean);indoor();assert(native:StepBlipTrial());assert(
 assert(native:RestoreBlipTrial("manual"));assert(native:ToggleLiveMinimap("binding"));restored532()
 assert(wheelReads==0 and wheelWrites==0)
 print("P0580 indoor restore, readiness wait, one-shot recovery, repeated cycles, Keep stock, refusal, combat and close PASS")
+end)()
+-- P0582: exact stock tracking owner gates acquisition; on partial failure restore stock.
+;(function()
+    native.cleanBlipsWanted=true
+    tracking.protected=true;local before=scaleWrites;open532()
+    assert(not native:GetBlipTrialStatus().clean and tracking:IsVisible() and not button:IsVisible() and scaleWrites==before)
+    assert(native:ToggleLiveMinimap("binding"));restored532();tracking.protected=false
+    local hide,show=tracking.Hide,tracking.Show
+    tracking.Hide=function(self) hide(self);error("hide partially failed") end
+    open532();assert(not native:GetBlipTrialStatus().active and tracking:IsVisible() and not button:IsVisible() and scaleWrites==before)
+    tracking.Hide=hide;assert(native:ToggleLiveMinimap("binding"));restored532()
+    open532();assert(native:GetBlipTrialStatus().clean and not tracking:IsVisible())
+    button.scripts.OnClick();assert(s.chartTrackingMenu:IsVisible())
+    tracking.Show=function() error("show refused") end
+    assert(not native:ToggleCleanBlips());assert(native:GetBlipTrialStatus().pending and native:GetBlipTrialStatus().reason=="tracking-restore-failed")
+    assert(button:IsVisible() and not s.chartTrackingMenu:IsShown() and not tracking:IsVisible())
+    tracking.Show=show;assert(native:ToggleCleanBlips());assert(tracking:IsVisible() and not button:IsVisible() and not native:GetBlipTrialStatus().active)
+    assert(native:ToggleLiveMinimap("binding"));restored532()
+    print("P0582 protected owner refusal, partial hide rollback, deferred stock restoration and recovery PASS")
 end)()
 ;(function()
     local shell=Logres.MinimapPreview:NewLiveShell();assert(shell:Build())

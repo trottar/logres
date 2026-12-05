@@ -17,3 +17,7 @@ Actual-source lease tests and renderer callbacks cover indoor classification, re
 ## P0581 follow-up
 
 P0580 `e6e52b7` Forever71139 session348 #41520/22/24/26 clean 1/1/0/1, services18/18/0/18; indoor suspended, one outdoor reacquire, zero sampled field/perimeter/query/art fallback; L-079 RESOLVED-SCOPE. P0581 original 24-unit engraved player arrow rotates with existing facing, fallback diamond; optional motion-only owned hover for player/services/live labels, historical names/roles, no native input or geometry change. L-025/072/074 PARTIAL, L-075/076/078 OPEN; client UNVERIFIED. docs/memory/evidence/P0581_PLAYER_MARKER_HOVER.md. See exact runtime intake in P0581 evidence.
+
+## P0582 control presentation
+
+Keep stock sidebar control is superseded at user request by developer panel Clean / Stock Blips or `/logres bliptrial toggle`; pending indoor recovery is still canceled by the same ToggleCleanBlips transaction. Native tracking is restored during indoor suspension and the Logres magnifier returns with successful one-shot recovery. No change to recovery gates or attempts. See `docs/memory/evidence/P0582_TRACKING_CONSOLIDATION.md`.

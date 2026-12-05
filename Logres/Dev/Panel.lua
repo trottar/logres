@@ -68,6 +68,7 @@ local WORLD_TRIAL_PANEL_ACTIONS = {
     {id = "blipScaleTrial", label = "Blip Trial (reset 1)", command = "bliptrial next"},
     {id = "blipScaleRefresh", label = "Refresh Native Blips", command = "bliptrial refresh"},
     {id = "blipScaleRestore", label = "Restore Blips", command = "bliptrial restore"},
+    {id = "cleanStockToggle", label = "Clean / Stock Blips", command = "bliptrial toggle"},
 }
 
 local function ensureDiagnosticsDB()
@@ -389,7 +390,7 @@ function Logres:CaptureBugIncident()
     end), {"status","enabled","locked","secure","readOnly","setterPresent"})
     incident.snapshot.nativeBlipTrial=pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("NativeAccess"):GetBlipTrialStatus()
-    end), {"active","step","pending","requestedScale","restorePolicy","wheelPolicy","reason","clean","cleanWanted","cleanReason","cleanRecoveryPending","cleanRecoveryAttempts","cleanRecoveryResult","playerCueArt","playerCueHoverReady","playerCueHoverShows"})
+    end), {"active","step","pending","requestedScale","restorePolicy","wheelPolicy","reason","clean","cleanWanted","cleanReason","cleanRecoveryPending","cleanRecoveryAttempts","cleanRecoveryResult","trackingReplacement","playerCueArt","playerCueHoverReady","playerCueHoverShows"})
     incident.snapshot.liveMinimapProgression=pickTraceStatus(ownedTraceStatus(function()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and shell:GetLiveProgressionStatus()

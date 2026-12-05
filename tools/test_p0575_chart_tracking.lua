@@ -39,7 +39,7 @@ local function button(text)
  for _,w in ipairs(widgets)do if w.text==text and w.parent and w.parent.scripts.OnClick then return w.parent end end
  error('missing menu caption '..text)
 end
-button('Tracking'):Click();button('[x] Class Trainer'):Click();assert(not L:GetPreference('chartClassTrainer'))
+assert(shell:PrepareChartTracking(widget(shell.root)));shell.chartTrackingButton:Click();assert(shell.chartTrackingMenu:IsShown());button('[x] Class Trainer'):Click();assert(not L:GetPreference('chartClassTrainer'))
 button('[x] Profession Trainers'):Click();assert(not L:GetPreference('chartProfessionTrainer'))
 button('[ ] Low-Level Quests'):Click();assert(L:GetChartTrackingPolicy().includeTrivial)
 button('Uncheck All'):Click();assert(ambient==1 and general==0)

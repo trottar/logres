@@ -32,3 +32,7 @@ Runtime 0.0.429-dev, client UNVERIFIED. Actual-source mock native lease/control/
 ## P0580 narrow policy amendment
 
 The earlier no-reacquisition rule remains for manual stock selection, general capability loss, combat-only restoration and failed acquisition. Confirmed ordinary indoor non-instanced loss of an active clean lease permits one consumed recovery after a ready OOC outdoor return in the same live lease; see `docs/memory/evidence/P0580_CLEAN_MAP_RECOVERY.md`. No periodic native reassertion or new driver.
+
+## P0582 superseding control presentation
+
+User requests stock blips in debug and consolidated tracking magnifier. Replace the visible stock toggle with always-available `/logres bliptrial toggle` and developer panel Clean / Stock Blips. Only acquire clean when a known ordinary stock Tracking owner is captured and owned header menu is visible; restore native tracking before withdrawing the owned control. Stock context retains original tracking and unsupported native categories; no filter writes. Prior scale/input lease, recovery, fallback and negative evidence remain. See `docs/memory/evidence/P0582_TRACKING_CONSOLIDATION.md`.

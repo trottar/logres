@@ -742,76 +742,68 @@ end
 -- P0572: a visible stock-blip fallback and minimal player cue, owned by the
 -- live shell. No native frame is a parent, and no native input is installed here.
 function Preview:BuildCleanBlipControls(owner)
-    if not self.liveGeometry or not self.root or self.cleanBlipButton then return false end
+    if not self.liveGeometry or not self.root or self.chartTrackingButton then return false end
+    -- P0582: one owned magnifier, aligned to the recognized stock control.
+    -- The lease prepares it before parking stock; fallback is in the developer panel.
     local host=CreateFrame("Frame",nil,self.root)
-    host:Hide();host:SetSize(96,24);host:SetPoint("TOPLEFT",self.viewport,"TOPRIGHT",8,-4)
+    host:Hide();host:SetSize(23,23)
     host:EnableMouse(false);host:EnableMouseWheel(false)
-    local button,label=addControl(host,"Clean map",96,"CENTER",host,"CENTER",0,0,
-        function() owner:ToggleCleanBlips() end)
-    self.cleanBlipButton=button;button:Hide()
-    self.cleanBlipLabel=label
-    -- P0575: complete chart tracking menu, same shell and preferences owner.
-    if type(Logres.GetChartTrackingPolicy)=="function" and type(Logres.UncheckChartTracking)=="function" then
-        local categories = {
-            {"ambientNPC_auction", "Auctioneer"}, {"ambientNPC_banker", "Banker"},
-            {"ambientNPC_battle", "Battlemaster"}, {"ambientNPC_inn", "Innkeeper"},
-            {"chartMailbox", "Mailbox"}, {"chartClassTrainer", "Class Trainer"},
-            {"chartProfessionTrainer", "Profession Trainers"}, {"ambientNPC_repair", "Repair"},
-            {"ambientNPC_stable", "Stable Master"}, {"ambientNPC_flight", "Flight Master"},
-            {"chartLowLevelQuests", "Low-Level Quests"}, {"chartOtherServices", "Other Services"},
-        }
-        local menu = CreateFrame("Frame", nil, host)
-        menu:SetSize(190, 24*(#categories+3)+8)
-        menu:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -23)
-        menu:SetClampedToScreen(true)
-        menu:SetFrameStrata("HIGH");menu:SetFrameLevel(40);menu:EnableMouse(true);menu:EnableMouseWheel(false)
-        local backing = menu:CreateTexture(nil, "BACKGROUND")
-        backing:SetAllPoints(menu);backing:SetColorTexture(.11, .075, .04, .97)
-        menu:Hide()
-        local rows = {}
-        local function refresh()
-            for _, row in ipairs(rows) do
-                row.label:SetText((Logres:GetPreference(row.key) and "[x] " or "[ ] ") .. row.title)
-            end
-        end
-        addControl(menu, "Uncheck All", 182, "TOP", menu, "TOP", 0, -4,
-            function() Logres:UncheckChartTracking("minimap-tracking-all-off");refresh() end)
-        for index, category in ipairs(categories) do
-            local key,title=category[1],category[2]
-            local _, caption = addControl(menu, title, 182, "TOP", menu, "TOP", 0, -4-index*24,
-                function() Logres:SetPreference(key, not Logres:GetPreference(key), "minimap-tracking");refresh() end)
-            rows[index] = {key=key, title=title, label=caption}
-        end
-        addControl(menu, "Close", 182, "TOP", menu, "TOP", 0, -4-(#categories+1)*24, function() menu:Hide() end)
-        local _, notice = addControl(menu, "Live tracking: Stock blips", 182, "TOP", menu, "TOP", 0, -4-(#categories+2)*24,
-            function() menu:Hide() end)
-        notice:SetFontObject("GameFontNormalSmall")
-        local trigger = addControl(host, "Tracking", 96, "TOP", host, "BOTTOM", 0, 0,
-            function() if menu:IsShown() then menu:Hide() else refresh();menu:Show() end end)
-        trigger:SetFrameLevel(25);host:SetScript("OnHide", function() menu:Hide() end)
-    end
-    button:SetFrameStrata("HIGH");button:SetFrameLevel(24)
+    if type(Logres.GetChartTrackingPolicy)~="function" or type(Logres.UncheckChartTracking)~="function" then return false end
+    local button=CreateFrame("Button",nil,host)
+    button:SetAllPoints(host);button:EnableMouse(true);button:EnableMouseWheel(false)
+    button:SetFrameStrata("HIGH");button:SetFrameLevel(25)
     if type(button.SetFixedFrameStrata)=="function" then button:SetFixedFrameStrata(true) end
-    button:EnableMouse(true);button:EnableMouseWheel(false)
+    local art=button:CreateTexture(nil,"ARTWORK")
+    art:SetAllPoints(button)
+    local loaded=art:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_tracking.tga")
+    if not ordinary(loaded) or loaded==false then return false end
+    self.chartTrackingHost,self.chartTrackingButton=host,button
+    local categories = {
+        {"ambientNPC_auction", "Auctioneer"}, {"ambientNPC_banker", "Banker"},
+        {"ambientNPC_battle", "Battlemaster"}, {"ambientNPC_inn", "Innkeeper"},
+        {"chartMailbox", "Mailbox"}, {"chartClassTrainer", "Class Trainer"},
+        {"chartProfessionTrainer", "Profession Trainers"}, {"ambientNPC_repair", "Repair"},
+        {"ambientNPC_stable", "Stable Master"}, {"ambientNPC_flight", "Flight Master"},
+        {"chartLowLevelQuests", "Low-Level Quests"}, {"chartOtherServices", "Other Services"},
+    }
+    local menu = CreateFrame("Frame", nil, host)
+    self.chartTrackingMenu=menu
+    menu:SetSize(190, 24*(#categories+2)+8)
+    menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -3)
+    menu:SetClampedToScreen(true)
+    menu:SetFrameStrata("HIGH");menu:SetFrameLevel(40);menu:EnableMouse(true);menu:EnableMouseWheel(false)
+    local backing = menu:CreateTexture(nil, "BACKGROUND")
+    backing:SetAllPoints(menu);backing:SetColorTexture(.11, .075, .04, .97)
+    menu:Hide()
+    local rows = {}
+    local function refresh()
+        for _, row in ipairs(rows) do
+            row.label:SetText((Logres:GetPreference(row.key) and "[x] " or "[ ] ") .. row.title)
+        end
+    end
+    addControl(menu, "Uncheck All", 182, "TOP", menu, "TOP", 0, -4,
+        function() Logres:UncheckChartTracking("minimap-tracking-all-off");refresh() end)
+    for index, category in ipairs(categories) do
+        local key,title=category[1],category[2]
+        local _, caption = addControl(menu, title, 182, "TOP", menu, "TOP", 0, -4-index*24,
+            function() Logres:SetPreference(key, not Logres:GetPreference(key), "minimap-tracking");refresh() end)
+        rows[index] = {key=key, title=title, label=caption}
+    end
+    addControl(menu, "Close", 182, "TOP", menu, "TOP", 0, -4-(#categories+1)*24, function() menu:Hide() end)
+    button:SetScript("OnClick",function()
+        hideChartMarkerTooltip(button)
+        if menu:IsShown() then menu:Hide() else refresh();menu:Show() end
+    end)
     button:SetScript("OnEnter",function()
         if not GameTooltip then return end
-        GameTooltip:SetOwner(button,"ANCHOR_BOTTOMLEFT")
-        GameTooltip:SetText("Chart blips")
-        GameTooltip:AddLine("Clean map hides ALL native blips, not just quests.",1,0.88,0.65,true)
-        GameTooltip:AddLine("Click to switch between clean and stock markers. Stock is restored on close.",0.94,0.84,0.62,true)
-        if owner.cleanBlipRecoveryLease then
-            GameTooltip:AddLine("Stock indoors. Clean map resumes outdoors once ready; click Keep stock to cancel.",1,0.88,0.65,true)
-        end
-        GameTooltip:AddLine("Without a scale getter, restore uses normal scale 1.",0.94,0.84,0.62,true)
-        GameTooltip:AddLine("W waypoint; C corpse; P1-P4 party. Edge W/C indicate direction, not an exact point.",.66,.83,1,true)
-        GameTooltip:AddLine("Historical services: M mailbox, Ct class trainer, Pt profession trainer, T other trainer, F flight, I inn, R repair, B bank, A auction, St stable, Pv battlemaster, V vendor, H healer, G guide, Tb tabard, Pe petition, Ba barber, Rf reforge, Tm transmog.",.83,.73,.51,true)
-        GameTooltip:AddLine("Gathering, tracked units and unsupported positions: use stock blips.",.94,.84,.62,true)
-        if owner.cleanBlipReason=="chart-replacement-unavailable" or owner.cleanBlipReason=="player-cue-unavailable" then
-            GameTooltip:AddLine("Stock markers retained: chart or heading unavailable.",1,0.88,0.65,true)
-        end
-        GameTooltip:Show()
+        pcall(function()
+            GameTooltip:SetOwner(button,"ANCHOR_BOTTOMLEFT")
+            GameTooltip:SetText("Tracking")
+            GameTooltip:Show()
+        end)
     end)
-    button:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+    button:SetScript("OnLeave",hideChartMarkerTooltip)
+    host:SetScript("OnHide",function() menu:Hide();hideChartMarkerTooltip(button) end)
     local cue=CreateFrame("Frame",nil,self.root)
     self.cleanBlipCue=cue;cue:Hide();cue:SetSize(24,24)
     cue:SetFrameStrata("HIGH");cue:SetFrameLevel(25)
@@ -843,14 +835,25 @@ function Preview:BuildCleanBlipControls(owner)
         if self.cleanBlipAngle==nil then return "You",{"Player position"} end
         return "You",{"Player position and facing"}
     end)
-    button:Show();host:Show();self.cleanBlipReady=true
+    button:Show();self.cleanBlipReady=true
+    return true
+end
+
+-- Called only after ordinary native owner capture; never mutate the stock button here.
+function Preview:PrepareChartTracking(stockButton)
+    if not self.cleanBlipReady or not self.chartTrackingHost or not self.chartTrackingButton then return false end
+    self.chartTrackingHost:ClearAllPoints()
+    self.chartTrackingHost:SetPoint("CENTER",stockButton,"CENTER",0,0)
+    self.chartTrackingButton:Show();self.chartTrackingHost:Show()
     return true
 end
 
 function Preview:RenderCleanBlipState(active,pending,clean,recovering)
     if not self.cleanBlipReady then return end
-    self.cleanBlipLabel:SetText(pending and "Restore blips" or active and "Stock blips" or recovering and "Keep stock" or "Clean map")
     if not clean then
+        self.chartTrackingMenu:Hide()
+        hideChartMarkerTooltip(self.chartTrackingButton)
+        self.chartTrackingHost:Hide()
         local overlay=Logres.LiveMinimapQuests
         if overlay and overlay.ClearDetails then overlay:ClearDetails("stock-mode") end
         hideChartMarkerTooltip(self.cleanBlipCue)
@@ -858,6 +861,8 @@ function Preview:RenderCleanBlipState(active,pending,clean,recovering)
         if self.cleanBlipArt then self.cleanBlipArt:Hide() end
         self.cleanBlipArtShown=false
     elseif pending then
+        self.chartTrackingMenu:Hide()
+        hideChartMarkerTooltip(self.chartTrackingButton)
         hideChartMarkerTooltip(self.cleanBlipCue)
     end
 end
@@ -2424,8 +2429,8 @@ do
         if row.kind=="service" then
             local title=SERVICE_TITLE[row.label]
             if not title then return end
-            if row.name and row.name~="Unknown NPC" then return row.name,{title,"Historical service location"} end
-            return title,{"Historical service location"}
+            if row.name and row.name~="Unknown NPC" then return row.name,{title} end
+            return title,{}
         end
         local title=row.kind=="waypoint" and "Waypoint" or row.kind=="corpse" and "Corpse"
             or row.kind=="party" and ("Party member "..row.label:sub(2))

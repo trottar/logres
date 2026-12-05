@@ -1543,7 +1543,7 @@ function NativeAccess:SetLiveMinimapZoom(level)
 end
 
 -- P0569: explicit, session-only developer trial. P0572 also uses this
--- exact lease for a capability-gated clean chart with a visible stock fallback.
+-- exact lease for a capability-gated clean chart with a developer stock fallback.
 -- The exact Forever API documents no icon-scale getter. The button explicitly
 -- establishes normal scale 1 if a readable getter is absent; this is a reset,
 -- not an assertion about a pre-existing foreign icon-scale preference.
@@ -1572,6 +1572,33 @@ function NativeAccess:CancelCleanBlipRecovery(reason)
     self.cleanBlipRecoveryLease=nil;self.cleanBlipRecoveryResult=reason
     local o=Logres.LiveMinimapQuests
     if o and o.cleanBlipOwner==self and not (self.blipTrial and self.blipTrial.clean) then o.cleanBlipOwner=nil end
+end
+-- P0582: only the source-identified ordinary Tracking container and Button.
+-- The native scripts and all tracking settings remain untouched. Capture the
+-- shown stock owner before hiding; restore it before hiding the owned control.
+local function captureCleanTracking(lease)
+    local ok,token=pcall(function()
+        if not blipUnlocked() or not lease or not lease.independentLayout then return end
+        local frame=lease.frame.Tracking
+        if not mapLeaseParentSafe(frame,lease.frame) then return end
+        local button=frame.Button
+        if not mapLeaseParentSafe(button,frame) then return end
+        local kind,buttonKind=frame:GetObjectType(),button:GetObjectType()
+        if not mapOrdinary(kind) or kind~="Frame" or not mapOrdinary(buttonKind)
+            or (buttonKind~="DropdownButton" and buttonKind~="Button") then return end
+        local shown,visible=frame:IsShown(),button:IsVisible()
+        if not mapOrdinary(shown) or shown~=true or not mapOrdinary(visible) or visible~=true then return end
+        return {frame=frame,parent=lease.frame,button=button}
+    end)
+    if ok then return token end
+end
+local function restoreCleanTracking(token)
+    if not token or not token.touched then return true end
+    if not blipUnlocked() or not mapLeaseParentSafe(token.frame,token.parent) then return false end
+    local ok,result=pcall(token.frame.Show,token.frame)
+    if not ok or not mapOrdinary(result) or result==false then return false end
+    token.touched=false
+    return true
 end
 function NativeAccess:RefreshCleanBlipControl()
     local t,s=self.blipTrial,self.liveMapShell
@@ -1603,6 +1630,9 @@ function NativeAccess:RestoreBlipTrial(reason)
         end
     end
     if not restored then t.pending=true;self.blipTrialReason="input-restore-failed";self:RefreshCleanBlipControl();return false,self.blipTrialReason end
+    if not restoreCleanTracking(t.tracking) then
+        t.pending=true;self.blipTrialReason="tracking-restore-failed";self:RefreshCleanBlipControl();return false,self.blipTrialReason
+    end
     self.blipTrial=nil;self.blipTrialReason="restored-"..reason
     if t.clean then
         local overlay=Logres.LiveMinimapQuests
@@ -1649,7 +1679,20 @@ function NativeAccess:StepBlipTrial(clean)
         end
         cancelMapDirectDrag(lease.directDrag,self.liveMapShell)
         self.liveMapShell:CancelMoveMode()
+        if clean then
+            local tracking=self.cleanBlipTrackingPrepared
+            if not tracking or not mapLeaseParentSafe(tracking.frame,tracking.parent)
+                or not mapLeaseParentSafe(tracking.button,tracking.frame) then return false,"tracking-owner-unavailable" end
+            t.tracking=tracking
+        end
         self.blipTrial=t;self.blipTrialRestorePolicy=t.restorePolicy
+        if t.tracking then
+            t.tracking.touched=true
+            local hidden,result=pcall(t.tracking.frame.Hide,t.tracking.frame)
+            if not hidden or not mapOrdinary(result) or result==false then
+                self:RestoreBlipTrial("tracking-setup-failed");return false,"tracking-hide-failed"
+            end
+        end
         for i,token in ipairs(t.input) do
             token.touched=true
             if not blipWrite(map,BLIP_INPUT[i][2],false) then
@@ -1676,7 +1719,7 @@ function NativeAccess:RefreshBlipTrial()
     self.blipTrialReason="refresh-requested-visual-unverified"
     return true,self.blipTrialReason
 end
--- P0572: acquire once per eligible open or deliberate button click.
+-- P0572: acquire once per eligible open or deliberate developer toggle.
 -- P0580 also permits one reacquisition after confirmed indoor suspension.
 -- Never reassert scaling on a timer, zoom, movement or tracking event.
 function NativeAccess:TryCleanBlips()
@@ -1689,14 +1732,18 @@ function NativeAccess:TryCleanBlips()
     if not blipUnlocked() or not self.liveMapRequested or self.liveMapClosePending
         or Logres:GetPreference("immersionEnabled")~=true or not l or not mapFrameSafe(l.map)
         or not mapOrdinary(Minimap) or l.map~=Minimap then return refuse("live-map-unavailable") end
-    if not s or not s.cleanBlipReady or not s.cleanBlipButton or not o or o.nativeMap~=l.map
+    if not s or not s.cleanBlipReady or not s.chartTrackingButton or not o or o.nativeMap~=l.map
         or not o.running or not o.presented or not o.view or o.view.combat~=false
         or not mapOrdinary(o.view.build) or o.view.build~="71139"
         or not o.fieldReady or not o.markerReady or not o.territoryReady
         or not o.cache or not o.cache.result or o.cache.result.densityMapStatus~="ordinary-list" then
         return refuse("chart-replacement-unavailable")
     end
-    local visible,shown=pcall(s.cleanBlipButton.IsVisible,s.cleanBlipButton)
+    local tracking=captureCleanTracking(l)
+    if not tracking then return refuse("tracking-owner-unavailable") end
+    local calledPrepare,preparedTracking=pcall(s.PrepareChartTracking,s,tracking.button)
+    if not calledPrepare or preparedTracking~=true then return refuse("tracking-control-unavailable") end
+    local visible,shown=pcall(s.chartTrackingButton.IsVisible,s.chartTrackingButton)
     if not visible or not mapOrdinary(shown) or shown~=true then return refuse("stock-control-unavailable") end
     local detailed,detailReady,detailReason=pcall(o.UpdateDetails,o,o.view,true)
     if not detailed or detailReady~=true then
@@ -1706,11 +1753,13 @@ function NativeAccess:TryCleanBlips()
     if not prepared or ready~=true then return refuse("player-cue-unavailable") end
     local labeled=pcall(s.RenderCleanBlipState,s,true,false,true)
     if not labeled then return refuse("stock-control-unavailable") end
-    -- Both cue and fallback are already usable. The same lease captures input
+    -- Both cue and tracking replacement are ready. Developer toggle is always available.
+    -- The same lease captures input
     -- and restore tokens before the single zero-scale write.
+    self.cleanBlipTrackingPrepared=tracking
     self.cleanBlipPrepared=true
     local called,ok,reason=pcall(self.StepBlipTrial,self,true)
-    self.cleanBlipPrepared=nil
+    self.cleanBlipPrepared=nil;self.cleanBlipTrackingPrepared=nil
     if not called then
         if self.blipTrial and self.blipTrial.clean then self:RestoreBlipTrial("clean-setup-failed") end
         return refuse("clean-setup-failed")
@@ -1763,7 +1812,7 @@ function NativeAccess:UpdateCleanBlipView(view,why,ordinaryIndoor)
     local valid=view and o and o.fieldReady and o.markerReady and o.territoryReady
         and o.cache and o.cache.result and o.cache.result.densityMapStatus=="ordinary-list"
     local visible,shown=false,false
-    if s and s.cleanBlipButton then visible,shown=pcall(s.cleanBlipButton.IsVisible,s.cleanBlipButton) end
+    if s and s.chartTrackingButton then visible,shown=pcall(s.chartTrackingButton.IsVisible,s.chartTrackingButton) end
     valid=valid and visible and mapOrdinary(shown) and shown==true
     local called,ready=false,false
     if s then called,ready=pcall(s.RenderCleanBlipCue,s,valid and view or nil) end
@@ -1792,6 +1841,7 @@ function NativeAccess:GetBlipTrialStatus()
         cleanRecoveryPending=self.cleanBlipRecoveryLease~=nil,
         cleanRecoveryAttempts=self.cleanBlipRecoveryAttempts or 0,
         cleanRecoveryResult=self.cleanBlipRecoveryResult or "not-requested",
+        trackingReplacement=t and t.tracking and t.tracking.touched==true or false,
         playerCueArt=s and s.cleanBlipArtShown==true or false,
         playerCueHoverReady=cue and cue.chartHoverReady==true or false,
         playerCueHoverShows=cue and cue.chartHoverShows or 0}
@@ -1951,7 +2001,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         end
         if not result then self.liveMapReason = "restore-failed"; return false end
         -- Native zoom is an intentional user action, not an automatic layout
-        -- mutation; preserve it as stock normally would. Tracking is untouched.
+        -- mutation; preserve it as stock normally would. Native tracking settings are untouched.
         self.liveMapLease = nil
         self.liveMapTrimReason = "restored"
         Logres.MinimapLiveActive = false

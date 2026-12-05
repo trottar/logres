@@ -32,7 +32,7 @@ for token in ('cue:SetSize(24,24)','cue:EnableMouse(false);cue:EnableMouseWheel(
     assert token in cue,token
 assert 'Compass\\\\chart_player_arrow.tga' in read('Logres/Media/Theme.lua')
 a=v.split('-- P0573: independent detail layer',1)[1]
-for token in ('used={{x=0,y=0,w=24,h=24}}','prepareChartMarkerHover(pin,detailTooltip)','ordinary(row.name) and type(row.name)=="string"','prior.name~=row.name','Historical service location','Direction only - outside chart','hideChartMarkerTooltip(pin);pin:Hide()'):
+for token in ('used={{x=0,y=0,w=24,h=24}}','prepareChartMarkerHover(pin,detailTooltip)','ordinary(row.name) and type(row.name)=="string"','prior.name~=row.name','return row.name,{title}','Direction only - outside chart','hideChartMarkerTooltip(pin);pin:Hide()'):
     assert token in a,token
 assert 'npcID=row.npcID,name=row.name,kind=kind,distance=d2' in p
 assert n.count('"SetIconScale"')==2 and 'SetIconScale' not in v and 'OnUpdate' not in n

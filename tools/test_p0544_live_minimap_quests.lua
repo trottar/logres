@@ -747,7 +747,7 @@ for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and p
         assert(not pin.scripts.OnClick and not pin.scripts.OnMouseDown)
     end
     local p=O.detailPins[3]
-    p.scripts.OnEnter(p);assert(shown and title=="Historical flight master" and lines[1]=="Flight master" and lines[2]=="Historical service location")
+    p.scripts.OnEnter(p);assert(shown and title=="Historical flight master" and lines[1]=="Flight master" and #lines==1)
     local q=O.detailPins[1];q.scripts.OnEnter(q);assert(shown and title=="Waypoint" and lines[1]=="Direction only - outside chart")
     p.scripts.OnLeave(p);assert(shown);q.scripts.OnLeave(q);assert(not shown)
     local member=O.detailPins[2];member.scripts.OnEnter(member);assert(shown and title=="Party member 1")
@@ -755,7 +755,7 @@ for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and p
     O.detailPins[5].scripts.OnEnter(O.detailPins[5]);assert(not shown)
     local status=O:GetDebugStatus();assert(status.detailHoverReadyCount==24 and status.detailHoverShows==3)
     env.GameTooltip=nil
-    print("P0581 chart service name, historical provenance, live labels, hover-only inputs and owner cleanup PASS")
+    print("P0581/P0582 chart service name, concise role, live labels, hover-only inputs and owner cleanup PASS")
 end)()
 -- Stationary samples don't rescan the service index, moving units resample on the existing cadence.
 for i=1,5 do assert(O:UpdateDetails(O.view,false)) end;assert(calls==1 and serviceCalls==1)
