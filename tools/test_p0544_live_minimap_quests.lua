@@ -909,7 +909,12 @@ print("P0573 actual live/edge/service detail rendering, secret/raid refusal, bou
 -- owner owns the player cue. Explicit toggle may acquire once, not on ticks.
 do
     locked=false;outdoors=false;inInstance=false;basis="ordinary-world-basis-candidate"
-    local access={liveMapLease={},liveMapRequested=true,cleanBlipsWanted=true}
+    local policy={}
+    local policyNS={RegisterModule=function(_,name) assert(name=="NativeAccess");return policy end,
+        RegisterEvent=function(_,event) assert(event=="PLAYER_REGEN_ENABLED") end}
+    assert(loadfile(root..'/Logres/Immersion/NativeAccess.lua','t',env))(nil,policyNS)
+    local access={liveMapLease={},liveMapRequested=true,cleanBlipsWanted=true,
+        IsChartBuildSupported=assert(policy.IsChartBuildSupported)}
     modules.NativeAccess=access
     local projection=probe.ReadMinimapProjection
     local trialBuild="71139"
@@ -953,7 +958,10 @@ do
     access.cleanBlipsWanted=true;O:Tick();assert(O.presented)
     locked=true;O:Tick();assert(not O.presented);locked=false
     inInstance=true;O:Tick();assert(not O.presented and not O.ordinaryIndoor);inInstance=false
-    trialBuild="other";O:Tick();assert(not O.presented and O.ordinaryIndoor);trialBuild="71139"
+    trialBuild="other";O:Tick();assert(not O.presented and O.ordinaryIndoor)
+    trialBuild=secret;O:Tick();assert(not O.presented and O.ordinaryIndoor)
+    trialBuild="71309";O:Tick();assert(O.presented and O.ordinaryIndoor and O.detailServiceCount>1)
+    trialBuild="71139"
     basis="player-world-mismatch";O:Tick();assert(not O.presented);basis="ordinary-world-basis-candidate"
     O:Tick();assert(O.presented)
     local before=O.cache.generation;outdoors=true;O:Tick()

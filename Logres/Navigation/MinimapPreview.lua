@@ -1859,7 +1859,12 @@ do
         if view.reason~="ordinary-world-basis-candidate" then return nil,view.reason,indoor end
         if view.mapType~=3 then return nil,"surface-map-type-unsupported",indoor end
         if view.shape~="SQUARE" then return nil,"surface-shape-unsupported",indoor end
-        if indoor and view.build~="71139" then return nil,"indoor-trial-build-unverified",true end
+        if indoor then
+            local access=Logres:GetModule("NativeAccess")
+            if not access or not access.IsChartBuildSupported or not access:IsChartBuildSupported(view.build) then
+                return nil,"indoor-trial-build-unverified",true
+            end
+        end
         view.combat=self.combatMode
         view.surfaceScope="outdoor-zone-trial"
         view.floorKey="outdoor-zone:"..view.mapID
@@ -2526,7 +2531,7 @@ do
         if not raidOK or type(raid)~="boolean" or not groupOK or type(group)~="boolean" then
             return nil,"detail-group-state-unreadable"
         end
-        -- Exact 71139 map API documents player and PARTY members only.
+        -- Audited 71139/71309 map API documents player and PARTY members only.
         if raid then return nil,"detail-raid-stock-required" end
         if group then
             local countOK,count=checked(GetNumSubgroupMembers)

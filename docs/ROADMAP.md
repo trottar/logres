@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0588 — Minimap build compatibility (2026-12-05)
+
+P0587 `4d6c273` accepted by user on 71139 (scoped). New 71309 session366 #43290/93/95: shape-unverified, stock-build-unverified, render0, clean inactive; startup build regression L-082 OPEN. P0588 shared exact-build admission 71139/71309 based on pinned upstream source diff; preserve version/interface, method/layout, OOC, ordinary and replacement readiness, restore and default indoor ON. 71309 runtime UNVERIFIED. docs/memory/evidence/P0588_MINIMAP_BUILD_COMPATIBILITY.md.
+
 ## P0587 — Default-on indoor clean chart (2026-12-04)
 
 P0586 `35be3f4` Forever71139 session361 #42805/08/11/14/17/19/21/24 scoped PASS with indoor enabled: clean, shared player art and tracking active in all eight; indoor/outdoor transitions and zoom PASS, recovery attempts0. Initial session default OFF caused reported no change; user confirms works when ON. P0587 defaults indoor chart ON once per UI load, explicit OFF/Keep stock retained; all capability gates and rendering unchanged. L-081 PARTIAL; floor/live coverage, combat and manual fallback runtime unverified. docs/memory/evidence/P0587_INDOOR_DEFAULT_ON.md.

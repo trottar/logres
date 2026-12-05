@@ -7,7 +7,7 @@ n=(R/'Logres/Immersion/NativeAccess.lua').read_text()
 p=(R/'Logres/Navigation/MinimapPreview.lua').read_text()
 d=(R/'Logres/Dev/Panel.lua').read_text()
 policy=n.split('local function stockMapMaskPolicy(lease)',1)[1].split('local function mapAsset',1)[0]
-for token in ('lease.independentLayout','lease.trim','mapUnlocked()', 'GetBuildInfo()', 'version ~= "1.60.1"','build ~= "71139"','interface ~= 16001','mapOrdinary(build)','mapOrdinary(rotated)','rotated ~= false','lease.frame.UpdateMinimapConfig','MinimapClusterMixin.UpdateMinimapConfig','method~=nativeMethod'):
+for token in ('lease.independentLayout','lease.trim','mapUnlocked()', 'GetBuildInfo()', 'version ~= "1.60.1"','not NativeAccess:IsChartBuildSupported(build)','interface ~= 16001','mapOrdinary(build)','mapOrdinary(rotated)','rotated ~= false','lease.frame.UpdateMinimapConfig','MinimapClusterMixin.UpdateMinimapConfig','method~=nativeMethod'):
     assert token in policy,token
 for token in ('SetCVar(', 'SetMaskTexture(', ':UpdateMinimapConfig(', 'SetPoint(', 'SetScale(', ':Hide()', ':Show()'):
     assert token not in policy,token

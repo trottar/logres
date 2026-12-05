@@ -509,6 +509,14 @@ assert(diel.point[2]==s.root and coords.point[2]==s.root and diel.scale<1 and co
 assert(s.zoomSlider.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==4)
 s.plus.scripts.OnClick();assert(s.zoomSlider.shown and coords.point[2]==s.root)
 assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask and native.liveMapMaskReason=="stock-mask-restored")
+-- P0588: both audited builds accept the same first-open stock policy.
+build="71309";resetUnseen();open529()
+assert(Minimap.mask==square and native.liveMapLease.mask.stockPolicy)
+assert(native:IsChartBuildSupported("71309") and native:IsChartBuildSupported("71139"))
+assert(not native:IsChartBuildSupported("71310") and not native:IsChartBuildSupported(secret)
+    and not native:IsChartBuildSupported(nil) and not native:IsChartBuildSupported(71309))
+assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask)
+build="71139";resetUnseen()
 -- Automatic reopen requires no new observation; foreign writes remain stronger.
 open529();assert(Minimap.mask==square);Minimap:SetMaskTexture("foreign-mask-530")
 assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask=="foreign-mask-530")
@@ -535,6 +543,14 @@ for _,case in ipairs({"different-build","secret-build","rotated","secret-rotatio
     assert(native:ToggleLiveMinimap("binding"));footerRestored()
 end
 build="71139";rotated=false;cluster.UpdateMinimapConfig=MinimapClusterMixin.UpdateMinimapConfig
+-- New build is not a substitute for exact version/interface and fixed-layout proof.
+for _,case in ipairs({"version","interface","rotation"}) do
+    resetUnseen();build="71309";version="1.60.1";interface=16001;rotated=false
+    if case=="version" then version="1.60.2" elseif case=="interface" then interface=16002 else rotated=true end
+    open529();assert(not native.liveMapLease.mask and Minimap.mask==stockMask,case)
+    assert(native:ToggleLiveMinimap("binding"));footerRestored()
+end
+build="71139";version="1.60.1";interface=16001;rotated=false
 -- Diel unknown atlas and protected coords fall back individually, without loss.
 resetUnseen();dielAtlas="unknown";coords.protected=true
 open529();assert(not native.liveMapLease.footer and not s.zoomSlider.shown and diel.point[2]==container and coords.point[2]==Minimap)
@@ -1398,4 +1414,26 @@ end)()
     o.indoorTrialWanted=true;initialContext="outdoor";open532();assert(status().clean);assert(native:ToggleLiveMinimap("binding"));restored532()
     assert(wheelReads==0 and wheelWrites==0)
     print("P0587 indoor-first default acquire, no repeat, Keep stock across reopen, explicit OFF and outdoor regression PASS")
+end)()
+
+-- P0588: actual clean owner accepts new build indoors/outdoors, restores and
+-- refuses unknown/restricted view builds before any blip mutation.
+;(function()
+    local function status() return native:GetBlipTrialStatus() end
+    for _,scope in ipairs({"outdoor","indoor-ready"}) do
+        build="71309";initialContext=scope;o.indoorTrialWanted=true;native.cleanBlipsWanted=true;scale=1.25
+        local before=scaleWrites
+        open532();assert(status().clean and status().trackingReplacement and scale==0 and scaleWrites==before+1)
+        assert(cue:IsVisible() and not tracking:IsShown())
+        o.cleanBlipOwner:UpdateCleanBlipView(o.view);assert(scaleWrites==before+1)
+        assert(native:ToggleCleanBlips());assert(scale==1.25 and tracking:IsShown() and not cue:IsVisible())
+        assert(native:ToggleLiveMinimap("binding"));restored532()
+        for _,unsupported in ipairs({"71310",secret,71309}) do
+            build=unsupported;native.cleanBlipsWanted=true;before=scaleWrites
+            open532();assert(not status().clean and scaleWrites==before and tracking:IsShown())
+            assert(native:ToggleLiveMinimap("binding"));restored532()
+        end
+    end
+    build="71139";initialContext="outdoor"
+    print("P0588 audited new build native clean acquisition, restore, unknown/restricted build refusal PASS")
 end)()

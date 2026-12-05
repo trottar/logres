@@ -1,0 +1,31 @@
+P0588 Minimap build compatibility
+Verified baseline: 4d6c273c5454fef172267c113674cf46d7e63c4e
+Candidate runtime version: 0.0.445-dev
+PREWRITE: 436/436 STATIC PASS
+POSTWRITE: 436/436 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0588_MINIMAP_BUILD_COMPATIBILITY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0530_minimap_first_open_footer_contract.py
+tools/check_p0572_clean_chart_blips_contract.py
+tools/check_p0584_indoor_chart_comparison_contract.py
+tools/check_p0586_indoor_clean_trial_contract.py
+tools/check_p0588_minimap_build_compatibility_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0544_live_minimap_quests.lua
+P0588_MANIFEST.txt

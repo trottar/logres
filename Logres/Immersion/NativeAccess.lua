@@ -485,6 +485,13 @@ local function mapOrdinary(v)
     local ok, secret = pcall(issecretvalue, v)
     return ok and secret == false
 end
+-- P0588: explicit source-audited Forever minimap builds. Native runtime
+-- parity for a newly admitted build still requires client validation.
+-- Keep this list narrow; never compare a restricted build token.
+function NativeAccess:IsChartBuildSupported(build)
+    return mapOrdinary(build) and type(build)=="string"
+        and (build=="71139" or build=="71309")
+end
 local function mapNumber(v, lo, hi, integer)
     return mapOrdinary(v) and type(v) == "number" and v == v and v >= lo
         and v <= hi and (not integer or v == math.floor(v))
@@ -574,7 +581,7 @@ local function stockMapMaskPolicy(lease)
     local ok, eligible, reason = pcall(function()
         local version, build, _, interface = GetBuildInfo()
         if not mapOrdinary(version) or not mapOrdinary(build) or not mapOrdinary(interface)
-            or version ~= "1.60.1" or build ~= "71139" or interface ~= 16001 then return false,"stock-build-unverified" end
+            or version ~= "1.60.1" or not NativeAccess:IsChartBuildSupported(build) or interface ~= 16001 then return false,"stock-build-unverified" end
         local rotated
         if C_CVar and type(C_CVar.GetCVarBool)=="function" then
             rotated=C_CVar.GetCVarBool("rotateMinimap")
@@ -1745,7 +1752,7 @@ function NativeAccess:TryCleanBlips()
     if not s or not s.cleanBlipReady or not s.chartTrackingButton or not o or o.nativeMap~=l.map
         or not o.running or not o.presented or not o.view or o.view.combat~=false
         or not cleanScopeEligible(o,o.view)
-        or not mapOrdinary(o.view.build) or o.view.build~="71139"
+        or not self:IsChartBuildSupported(o.view.build)
         or not o.fieldReady or not o.markerReady or not o.territoryReady
         or not o.cache or not o.cache.result or o.cache.result.densityMapStatus~="ordinary-list" then
         return refuse("chart-replacement-unavailable")

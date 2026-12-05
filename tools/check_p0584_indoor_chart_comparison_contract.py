@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil, subprocess
 R=Path(__file__).resolve().parents[1]
 v=(R/'Logres/Navigation/MinimapPreview.lua').read_text();n=(R/'Logres/Immersion/NativeAccess.lua').read_text()
-for token in ('self.indoorTrialWanted==true','outdoors==false and instanced==false','view.build~="71139"','indoor-zone-comparison','cache.floorKey==view.floorKey','self.ordinaryIndoor==true or self.markerClickReady','UpdateCleanBlipView(nil,why,ordinaryIndoor)','access.cleanBlipsWanted~=false','self.cleanBlipOwner:UpdateCleanBlipView(view)'):
+for token in ('self.indoorTrialWanted==true','outdoors==false and instanced==false','not access:IsChartBuildSupported(view.build)','indoor-zone-comparison','cache.floorKey==view.floorKey','self.ordinaryIndoor==true or self.markerClickReady','UpdateCleanBlipView(nil,why,ordinaryIndoor)','access.cleanBlipsWanted~=false','self.cleanBlipOwner:UpdateCleanBlipView(view)'):
     assert token in v,token
 assert 'cleanScopeEligible(o,o.view)' in n
 assert n.count('"SetIconScale"')==2 and 'SetIconScale' not in v

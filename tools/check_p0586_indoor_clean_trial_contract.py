@@ -8,7 +8,7 @@ assert n.count('"SetIconScale"')==2 and 'SetIconScale' not in v
 assert 'RenderIndoorTrialCue' not in v and 'indoorTrialCue=self' not in v
 for t in ('o.indoorTrialWanted==true and view.combat==false','not cleanScopeEligible(o,o.view)','and cleanScopeEligible(o,view)','"indoor-reacquired"','if not t.pending then self:RestoreBlipTrial("clean-context-lost") end'):
     assert t in n,t
-for t in ('local hadRecovery=access and access.cleanBlipRecoveryLease~=nil','not hadRecovery and not access.blipTrial','access:ToggleCleanBlips()','self.cleanBlipOwner:UpdateCleanBlipView(view)','view.build~="71139"','self.ordinaryIndoor==true or self.markerClickReady'):
+for t in ('local hadRecovery=access and access.cleanBlipRecoveryLease~=nil','not hadRecovery and not access.blipTrial','access:ToggleCleanBlips()','self.cleanBlipOwner:UpdateCleanBlipView(view)','not access:IsChartBuildSupported(view.build)','self.ordinaryIndoor==true or self.markerClickReady'):
     assert t in v,t
 assert v.count('access:ToggleCleanBlips()')==1 and 'QualifyIndoorServices' not in v
 assert 'P0586' in (R/'docs/memory/CURRENT.md').read_text()

@@ -6,7 +6,7 @@ R=Path(__file__).resolve().parents[1]
 n=(R/'Logres/Immersion/NativeAccess.lua').read_text();v=(R/'Logres/Navigation/MinimapPreview.lua').read_text();d=(R/'Logres/Dev/Panel.lua').read_text()
 trial=n.split('-- P0569: explicit, session-only developer trial.',1)[1].split('-- Only a deferred close',1)[0]
 assert n.count('"SetIconScale"')==2 and 'SetIconScale' not in v
-for t in ('self.cleanBlipPrepared','step=clean and 3 or 0','o.view.build~="71139"','o.view.combat~=false','not o.fieldReady or not o.markerReady or not o.territoryReady','o.cache.result.densityMapStatus~="ordinary-list"','s.chartTrackingButton.IsVisible','self.cleanBlipsWanted==false','self.cleanBlipsWanted=false','self.cleanBlipPrepared=nil','o.cleanBlipOwner=self','if not t.pending then self:RestoreBlipTrial("clean-context-lost") end'):
+for t in ('self.cleanBlipPrepared','step=clean and 3 or 0','not self:IsChartBuildSupported(o.view.build)','o.view.combat~=false','not o.fieldReady or not o.markerReady or not o.territoryReady','o.cache.result.densityMapStatus~="ordinary-list"','s.chartTrackingButton.IsVisible','self.cleanBlipsWanted==false','self.cleanBlipsWanted=false','self.cleanBlipPrepared=nil','o.cleanBlipOwner=self','if not t.pending then self:RestoreBlipTrial("clean-context-lost") end'):
     assert t in trial,t
 attempt=trial.split('function NativeAccess:TryCleanBlips()',1)[1].split('function NativeAccess:ToggleCleanBlips()',1)[0]
 assert attempt.index('s.chartTrackingButton.IsVisible')<attempt.index('s.RenderCleanBlipCue')<attempt.index('s.RenderCleanBlipState')<attempt.index('self.StepBlipTrial,self,true')
