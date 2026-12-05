@@ -372,6 +372,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapFallback", "liveMinimapReason", "liveMinimapZoomEvent", "liveMinimapClosePending",
         "liveMinimapCloseSource", "liveMinimapCloseRetained",
         "liveMinimapPrepared", "liveMinimapVisible", "liveMinimapCombatStock", "liveMinimapLocationDeferred", "liveMinimapVisibilityReason", "liveMinimapVisibilityChanges", "liveMinimapVisibilityFailures",
+        "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
         "liveMinimapMaskReason", "liveMinimapMaskObserved", "liveMinimapMaskObserver", "liveMinimapMaskLease",
         "liveMinimapStockMaskPolicy", "liveMinimapStockPolicyReason", "liveMinimapFooterReason", "liveMinimapFooterCount", "liveMinimapModifierEvent", "liveMinimapMoveMode",

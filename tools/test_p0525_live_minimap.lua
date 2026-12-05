@@ -1538,3 +1538,92 @@ end)()
     o.Start,o.Stop=origStart,origStop;GetBuildInfo=originalBuildInfo
     print("P0589 prepared first combat open/close/reopen, no locked layout/scale writes, rollback, protected refusal, location continuity, regen intent, stock and OFF PASS")
 end)()
+
+-- P0591: exact Combined Backpack foreground owner, independent chart layers,
+-- two restoration tokens (including a parent setter that cascades to count).
+;(function()
+    local originalBuildInfo=GetBuildInfo
+    GetBuildInfo=function() return "1.60.1","71309","Dec 5 2026",16001 end
+    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    local origStart,origStop=o.Start,o.Stop
+    function o:Start(root) origStart(self,root);self.view.combat=locked==true end
+    function o:Stop()
+        if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
+        self.running=false;self.presented=false
+    end
+    local bag=widget(UIParent);bag.strata="MEDIUM"
+    local count=widget(bag);count.strata="HIGH";bag.CountContainer=count
+    ContainerFrameCombinedBags=bag
+    local writes=0;local getReads=0;local rejectCount=false
+    function bag:SetFrameStrata(v)
+        assert(not locked,"locked bag root write");writes=writes+1;self.strata=v
+        -- Model native parent propagation; CountContainer still has its own
+        -- source-defined HIGH token that must be restored after root.
+        count.strata=v
+    end
+    function count:SetFrameStrata(v)
+        assert(not locked,"locked bag count write");writes=writes+1;self.strata=v
+        if rejectCount then error("partial count refusal") end
+    end
+    function bag:GetFrameStrata() assert(not self.protected,"protected bag getter");getReads=getReads+1;return self.strata end
+    local function original() assert(bag.strata=="MEDIUM" and count.strata=="HIGH" and not native.chartBagLayer) end
+    local function raised() assert(bag.strata=="DIALOG" and count.strata=="DIALOG" and native.chartBagLayer.applied and not native.chartBagPending) end
+    native:OnNativeEvent("PLAYER_ENTERING_WORLD")
+    assert(native.liveMapPrepared and not native.liveMapVisible);original();assert(writes==0)
+    assert(native:ToggleLiveMinimap("binding"));raised();assert(native.liveMapVisible and cluster.strata=="MEDIUM" and s.locationHeader.strata=="HIGH")
+    local before=writes
+    assert(native:SyncChartBagForeground(true));assert(writes==before)
+    assert(native:ToggleLiveMinimap("binding"));original();assert(not native.liveMapVisible)
+    -- First open in combat retains immediate chart visibility, not a new bag setter.
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");before=writes
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and native.chartBagPending);original()
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapVisible and not native.chartBagPending);original();assert(writes==before)
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and native.chartBagPending);original()
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");raised();assert(native.liveMapVisible)
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");before=writes
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapVisible and native.chartBagPending and bag.strata=="DIALOG")
+    assert(native:ToggleLiveMinimap("binding"));raised();assert(native.liveMapVisible and writes==before)
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapVisible and native.chartBagPending and writes==before)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");original();assert(not native.liveMapVisible)
+    -- Protection/secret/foreign source failure cannot block or hide the chart.
+    bag.protected=true;before=writes;local reads=getReads
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and writes==before and getReads==reads and not native.chartBagLayer)
+    bag.protected=false;assert(native:ToggleLiveMinimap("binding"));original()
+    count.strata=secret;before=writes
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and writes==before and not native.chartBagLayer)
+    count.strata="HIGH";assert(native:ToggleLiveMinimap("binding"));original()
+    count.parent=UIParent;before=writes
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and writes==before and not native.chartBagLayer)
+    count.parent=bag;assert(native:ToggleLiveMinimap("binding"));original()
+    count.protected=true;reads=getReads
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and writes==before and getReads==reads and not native.chartBagLayer)
+    count.protected=false;assert(native:ToggleLiveMinimap("binding"));original()
+    bag.strata="DIALOG";before=writes
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and writes==before and not native.chartBagLayer)
+    assert(native:ToggleLiveMinimap("binding"));assert(bag.strata=="DIALOG" and count.strata=="HIGH" and writes==before)
+    bag.strata="MEDIUM";original()
+    -- A bag loaded after chart open receives one bounded existing addon event.
+    ContainerFrameCombinedBags=nil
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and not native.chartBagLayer)
+    ContainerFrameCombinedBags=bag;native:OnNativeEvent("ADDON_LOADED","Blizzard_UIPanels_Game");raised()
+    assert(native:ToggleLiveMinimap("binding"));original()
+    -- Explicit count layer not inherited: setter partial error then exact rollback.
+    local inherited=bag.SetFrameStrata
+    function bag:SetFrameStrata(v) assert(not locked);writes=writes+1;self.strata=v end
+    local oldSet=count.SetFrameStrata
+    function count:SetFrameStrata(v) oldSet(self,v);if v=="DIALOG" then error("partial count refusal") end end
+    assert(native:ToggleLiveMinimap("binding"));original();assert(native.liveMapVisible and native.chartBagReason=="bag-acquire-rolled-back")
+    assert(native:ToggleLiveMinimap("binding"));original();bag.SetFrameStrata=inherited;count.SetFrameStrata=oldSet
+    -- External layer supersession is not overwritten, and no arbitrary owner is touched.
+    assert(native:ToggleLiveMinimap("binding"));raised();bag.strata="HIGH";count.strata="HIGH";before=writes
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.chartBagLayer and writes==before and bag.strata=="HIGH")
+    bag.strata="MEDIUM";original()
+    -- Count restore failure holds token for an explicit regen edge (no polling).
+    assert(native:ToggleLiveMinimap("binding"));raised();rejectCount=true
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapVisible and native.chartBagLayer and native.chartBagPending)
+    rejectCount=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");original()
+    assert(native:ToggleLiveMinimap("binding"));raised()
+    immersion=false;native:Reconcile("preference");original();assert(not native.liveMapLease)
+    ContainerFrameCombinedBags=nil;immersion=true;GetBuildInfo=originalBuildInfo;o.Start,o.Stop=origStart,origStop
+    print("P0591 Combined Backpack exact foreground token, count cascade, rollback, combat deferral, foreign/protected/secret refusal, close/OFF and unchanged chart strata PASS")
+end)()

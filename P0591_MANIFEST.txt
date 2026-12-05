@@ -1,0 +1,28 @@
+P0591 Exact Combined Backpack foreground lease
+Verified baseline: 3d702b9689fed2e5a890835082c45e8ccf2caeda
+Candidate runtime version: 0.0.448-dev
+PREWRITE: 438/438 STATIC PASS
+POSTWRITE: 438/438 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0590_CHART_STACKING.md
+docs/memory/evidence/P0591_CHART_FOREGROUND.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0591_chart_foreground_contract.py
+tools/test_p0525_live_minimap.lua
+P0591_MANIFEST.txt

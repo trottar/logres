@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0591 — Foreground bag layer (2026-12-05)
+
+P0589 R1 `8aeec52` #44576–82 combat toggles PASS scoped L-083; L-084 corpse UNVERIFIED. P0590 `2b4add54` LOW chart runtime FAIL (all artwork gone per user), revert `3d702b9` exact P0589 tree/user restored. P0591 exact Combined Backpack MEDIUM/HIGH count -> DIALOG only while chart visible, OOC guarded tokens/restore, no map layer changes or combat setters; L-025 PARTIAL, client UNVERIFIED. docs/memory/evidence/P0591_CHART_FOREGROUND.md; retained P0590 evidence.
+
 ## P0589 — Prepared chart visibility and corpse art (2026-12-05)
 
 R0 PREWRITE REFUSED (419/437, Lua 5.4 local limit in fixture); R1 scope-only fixture correction, runtime unchanged. See P0589 evidence.

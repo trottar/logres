@@ -1882,6 +1882,102 @@ function NativeAccess:CanRetainDeferredMinimap()
     return ok and mapOrdinary(locked) and locked==true
 end
 
+-- P0591: preserve the proven MEDIUM terrain / HIGH chart artwork. The
+-- exact observed foreground owner is the Combined Backpack, not an arbitrary
+-- panel. Its explicit HIGH CountContainer must survive root strata changes.
+-- Acquire/release only at chart visibility edges or an existing safe event.
+-- Never hide, reparent, reposition, or change bag interaction or frame levels.
+local function chartBagStrata(bag, count)
+    local ok, a, b = pcall(function()
+        if not mapOrdinary(ContainerFrameCombinedBags) or bag ~= ContainerFrameCombinedBags
+            or not mapFrameSafe(bag) or not mapFrameSafe(count) then return end
+        local parent, child = bag:GetParent(), bag.CountContainer
+        local countParent = count:GetParent()
+        if not mapOrdinary(parent) or parent ~= UIParent or not mapOrdinary(child)
+            or child ~= count or not mapOrdinary(countParent) or countParent ~= bag then return end
+        local x, y = bag:GetFrameStrata(), count:GetFrameStrata()
+        if not mapOrdinary(x) or type(x) ~= "string" or not MAP_STRATA[x]
+            or not mapOrdinary(y) or type(y) ~= "string" or not MAP_STRATA[y] then return end
+        return x, y
+    end)
+    if ok then return a, b end
+end
+
+local function chartBagWrite(frame, strata)
+    if not mapUnlocked() or not mapFrameSafe(frame) then return false end
+    local ok, value = pcall(frame.SetFrameStrata, frame, strata)
+    return ok and mapOrdinary(value) and value ~= false
+end
+
+function NativeAccess:RestoreChartBagForeground()
+    local t = self.chartBagLayer
+    if not t then self.chartBagPending=false;return true end
+    if not mapUnlocked() then
+        self.chartBagPending=true;self.chartBagReason="bag-restore-deferred";return false
+    end
+    local a, b = chartBagStrata(t.bag,t.count)
+    if not a then self.chartBagPending=true;self.chartBagReason="bag-restore-capability-refused";return false end
+    if a ~= "DIALOG" and a ~= t.rootStrata then
+        -- A newer foreign root layer wins; do not reassert our old layout.
+        self.chartBagLayer=nil;self.chartBagPending=false;self.chartBagReason="bag-external-layer-preserved";return true
+    end
+    -- Capture the desired child restoration before the parent setter can
+    -- propagate strata. Retain it if that setter or the child setter fails.
+    if not t.restoreCount then t.restoreCount=(b=="DIALOG" or b==t.countStrata) and t.countStrata or b end
+    t.applied=false
+    local rootOK = a==t.rootStrata or chartBagWrite(t.bag,t.rootStrata)
+    local nowRoot, nowCount = chartBagStrata(t.bag,t.count)
+    local countOK = rootOK and nowRoot==t.rootStrata and (nowCount==t.restoreCount or chartBagWrite(t.count,t.restoreCount))
+    nowRoot, nowCount = chartBagStrata(t.bag,t.count)
+    if not rootOK or not countOK or nowRoot~=t.rootStrata or nowCount~=t.restoreCount then
+        self.chartBagPending=true;self.chartBagReason="bag-restore-refused";return false
+    end
+    self.chartBagLayer=nil;self.chartBagPending=false;self.chartBagReason="bag-restored"
+    return true
+end
+
+function NativeAccess:SyncChartBagForeground(wanted)
+    self.chartBagSyncSerial=(self.chartBagSyncSerial or 0)+1
+    wanted=wanted==true and self.liveMapLease~=nil and self.liveMapRequested==true
+        and Logres.MinimapLiveActive==true and not self.liveMapPreparedInvalid
+        and Logres:GetPreference("immersionEnabled")==true
+    if not wanted then return self:RestoreChartBagForeground() end
+    if self.chartBagLayer then
+        if self.chartBagLayer.applied then self.chartBagPending=false;return true end
+        -- Never acquire again over a partial/failed restoration token.
+        return self:RestoreChartBagForeground()
+    end
+    if not mapUnlocked() then self.chartBagPending=true;self.chartBagReason="bag-open-deferred";return false end
+    self.chartBagPending=false
+    local ok, eligible=pcall(function()
+        local v,b,_,i=GetBuildInfo()
+        return mapOrdinary(v) and v=="1.60.1" and mapOrdinary(i) and i==16001
+            and self:IsChartBuildSupported(b)
+    end)
+    if not ok or eligible~=true then self.chartBagReason="bag-build-unverified";return false end
+    local bag=ContainerFrameCombinedBags
+    if not mapOrdinary(bag) or not mapFrameSafe(bag) then self.chartBagReason="bag-owner-unavailable";return false end
+    local captured,count=pcall(function() return bag.CountContainer end)
+    if not captured or not mapOrdinary(count) then self.chartBagReason="bag-count-unavailable";return false end
+    local a,b=chartBagStrata(bag,count)
+    if a~="MEDIUM" or b~="HIGH" then self.chartBagReason="bag-native-strata-unverified";return false end
+    local t={bag=bag,count=count,rootStrata=a,countStrata=b}
+    self.chartBagLayer=t
+    -- Capture both ordinary tokens before the first write. Parent changes
+    -- may propagate to CountContainer, so do not assume inherited behavior.
+    local rootOK=chartBagWrite(bag,"DIALOG")
+    local newRoot,newCount=chartBagStrata(bag,count)
+    local countOK=rootOK and newRoot=="DIALOG" and (newCount=="DIALOG" or chartBagWrite(count,"DIALOG"))
+    newRoot,newCount=chartBagStrata(bag,count)
+    if not rootOK or not countOK or newRoot~="DIALOG" or newCount~="DIALOG" then
+        self.chartBagFailures=(self.chartBagFailures or 0)+1
+        if self:RestoreChartBagForeground() then self.chartBagReason="bag-acquire-rolled-back" end
+        return false
+    end
+    t.applied=true;self.chartBagReason="bag-foreground-requested"
+    return true
+end
+
 -- P0589: preparation is OOC; the only combat native mutation in this
 -- path is explicit visibility of the exact ordinary, unprotected owner.
 -- Do not read protected/secret shown state to prove the request. The
@@ -2008,6 +2104,7 @@ function NativeAccess:RequestPreparedMap(wanted,source)
             end
         end
         self.liveMapShell:SetLiveProgressionWanted(false)
+        self:SyncChartBagForeground(false)
     end
     if Logres.TraceEvent then Logres:TraceEvent("navigation","live-minimap",{reason=reason,result=wanted}) end
     return true,reason
@@ -2215,6 +2312,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
     end
     self.liveMapClosePending = false
     self.liveMapReason = reason or "closed"
+    self:SyncChartBagForeground(false)
     return true
 end
 
@@ -2369,6 +2467,7 @@ end
 function NativeAccess:StartLiveMapPresentation()
     local shell=self.liveMapShell
     if not shell then return end
+    self:SyncChartBagForeground(true)
     shell:SetLiveProgressionWanted(true)
     if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Start,Logres.LiveMinimapQuests,shell.root) end
     if not mapUnlocked() then
@@ -2517,6 +2616,7 @@ end
 
 function NativeAccess:RestoreAll(reason)
     local result = self:ReleaseLiveMinimap(reason)
+    if self.chartBagLayer then result=false end
     for _, key in ipairs(DOMAIN_ORDER) do
         if not self:Restore(key, reason) then
             result = false
@@ -2620,6 +2720,7 @@ function NativeAccess:Toggle(key)
 end
 
 function NativeAccess:OnNativeEvent(event, arg)
+    local bagSerial=self.chartBagSyncSerial or 0
     if event == "CVAR_UPDATE" then
         -- Native config may replace the fixed ring with a rotating pointer.
         -- Withdraw the lease rather than reasserting a visual mutation.
@@ -2684,6 +2785,11 @@ function NativeAccess:OnNativeEvent(event, arg)
     -- This is event-gated (never polled), and never mutates protected stock
     -- presentation while combat lockdown is active.
     self:Reconcile(event)
+    -- One event-edge completion only, never a per-frame bag reassertion.
+    if bagSerial==(self.chartBagSyncSerial or 0) and ((event=="PLAYER_REGEN_ENABLED" and self.chartBagPending)
+        or (event=="ADDON_LOADED" and arg=="Blizzard_UIPanels_Game" and self.liveMapRequested)) then
+        self:SyncChartBagForeground(self.liveMapRequested)
+    end
 end
 
 function NativeAccess:IsLiveUtilityArtRequested(key)
@@ -2766,6 +2872,10 @@ function NativeAccess:GetDebugStatus()
         liveMinimapVisibilityReason = self.liveMapVisibilityReason or "not-attempted",
         liveMinimapVisibilityChanges = self.liveMapVisibilityChanges or 0,
         liveMinimapVisibilityFailures = self.liveMapVisibilityFailures or 0,
+        liveMinimapBagLayerLease = self.chartBagLayer~=nil and self.chartBagLayer.applied==true,
+        liveMinimapBagLayerPending = self.chartBagPending==true,
+        liveMinimapBagLayerReason = self.chartBagReason or "not-attempted",
+        liveMinimapBagLayerFailures = self.chartBagFailures or 0,
         liveMinimapTrimLease = self.liveMapLease ~= nil and self.liveMapLease.trim ~= nil,
         liveMinimapTrimReason = self.liveMapTrimReason or "not-attempted",
         liveMinimapMaskReason = self.liveMapMaskReason or "not-attempted",
