@@ -1822,7 +1822,7 @@ do
     end
     function Overlay:Stop(reason)
         if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
-        self.running=false;self.cache=nil;self.view=nil;self.shellRoot=nil;self.dirty=true
+        self.running=false;self.cache=nil;self.view=nil;self.shellRoot=nil;self.dirty=true;self.ordinaryIndoor=false
         self:Clear(reason or "closed")
         if self.driver then
             self.driver:SetScript("OnUpdate",nil);self.driver:UnregisterAllEvents();self.driver:Hide()
@@ -2310,8 +2310,10 @@ do
         self.reason="outdoor-zone-trial";self.root:Show()
     end
     function Overlay:Tick()
+        self.ordinaryIndoor=false
         local ok=pcall(function()
             local view,why,ordinaryIndoor=self:Context()
+            self.ordinaryIndoor=ordinaryIndoor==true
             if not view then
                 if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil,why,ordinaryIndoor) end
                 self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return
@@ -2329,6 +2331,7 @@ do
     end
     function Overlay:Start(shellRoot)
         if self.running then return end
+        self.ordinaryIndoor=false
         if not unlocked() then self.reason="start-deferred";return end
         local ok=pcall(function()
             assert(ordinary(Minimap) and Minimap and read(Minimap.IsProtected,Minimap)==false and read(Minimap.IsForbidden,Minimap)==false)

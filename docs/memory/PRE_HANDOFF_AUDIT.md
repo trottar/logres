@@ -1,3 +1,7 @@
+## P0583 — Indoor-first clean map recovery (2026-12-04)
+
+P0582 `164e4ce` Forever71139 session352 #42005/08/11 active clean 1/0/1, pending 0/1/0; #42016/19 indoor-first stock remains after outdoor return, wanted true, pending false, attempts 2/2. #41995/97 manual stock/clean scoped PASS. P0583 arms same-lease token only on confirmed ordinary indoor initial open after existing readiness refusal; reuse P0580 consumption/cancellation/combat gates. L-079 OPEN; client UNVERIFIED. docs/memory/evidence/P0583_INDOOR_OPEN_RECOVERY.md.
+
 ## P0582 — Chart tracking consolidation (2026-12-04)
 
 P0581 `f219880` user visual PASS scoped: Lakeshire screenshot arrow and Karen Taylor/Vendor tooltip; no new diagnostic export. P0582 removes service provenance line from visible tooltip, moves stock/clean and indoor cancellation to developer toggle, replaces native tracking magnifier with owned shared menu only during a guarded clean lease; restore stock before withdrawing replacement. No native filter writes or reassertion; refusal retains usable stock. L-025/072/074 PARTIAL, L-075/076/078 OPEN; client UNVERIFIED. docs/memory/evidence/P0582_TRACKING_CONSOLIDATION.md.

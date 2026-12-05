@@ -1082,8 +1082,10 @@ local ready=true;local facing=0;local build="71139"
 local detailReady=true;local detailUpdates,detailClears=0,0
 function o:UpdateDetails(view,force) assert(view==self.view);detailUpdates=detailUpdates+1;return detailReady,"detail-party-position-unreadable" end
 function o:ClearDetails() detailClears=detailClears+1 end
-function o:Start()
-    self.nativeMap=Minimap;self.running=true;self.presented=ready
+local initialContext="outdoor"
+function o:Start(root)
+    self.shellRoot=root;self.ordinaryIndoor=initialContext=="indoor"
+    self.nativeMap=Minimap;self.running=true;self.presented=ready and initialContext=="outdoor"
     self.fieldReady=true;self.markerReady=true;self.territoryReady=true
     self.view={combat=false,build=build,rotating=false,facing=facing}
     self.cache={result={densityMapStatus="ordinary-list"}}
@@ -1306,4 +1308,37 @@ end)()
     assert(shell.cleanBlipHeading:IsVisible() and not shell.cleanBlipArt.shown)
     shell:RenderCleanBlipState(false,false,false);assert(not shell.cleanBlipCue.shown)
     print("P0581 player asset and hover capability refusal retain passive fallback PASS")
+end)()
+
+-- P0583: open indoors before a clean lease exists, then recover once.
+;(function()
+    local function status() return native:GetBlipTrialStatus() end
+    local function outdoor(combat,source)
+        o.presented=true;o.ordinaryIndoor=false
+        o.view={combat=combat,build="71139",rotating=false,facing=0}
+        o.cache={result={densityMapStatus=source or "ordinary-list"}}
+        if o.cleanBlipOwner then o.cleanBlipOwner:UpdateCleanBlipView(o.view) end
+    end
+    local function close() assert(native:ToggleLiveMinimap("binding"));restored532() end
+    native.cleanBlipsWanted=true;initialContext="indoor";scale=1.25
+    local before=scaleWrites;local attempts=status().cleanRecoveryAttempts
+    open532();assert(status().cleanRecoveryPending and status().cleanRecoveryResult=="indoor-open-pending")
+    assert(not status().active and o.cleanBlipOwner==native and tracking:IsVisible() and not button:IsVisible() and scaleWrites==before)
+    for i=1,4 do o.cleanBlipOwner:UpdateCleanBlipView(nil,"surface-context-unavailable",true) end
+    outdoor(true);outdoor(false,"unknown");assert(scaleWrites==before and status().cleanRecoveryPending)
+    locked=true;outdoor(false);assert(scaleWrites==before and status().cleanRecoveryPending);locked=false
+    outdoor(false);assert(status().clean and status().trackingReplacement and scale==0 and scaleWrites==before+1)
+    assert(status().cleanRecoveryAttempts==attempts+1 and not status().cleanRecoveryPending)
+    outdoor(false);assert(scaleWrites==before+1);close()
+    -- Explicit Keep stock cancels an indoor-first pending token and survives reopen.
+    open532();assert(status().cleanRecoveryPending);before=scaleWrites
+    assert(native:ToggleCleanBlips());assert(not status().cleanWanted and not status().cleanRecoveryPending and not o.cleanBlipOwner)
+    outdoor(false);assert(scaleWrites==before);close();open532();assert(not status().cleanRecoveryPending);close()
+    native.cleanBlipsWanted=true;initialContext="unknown";open532();assert(not status().cleanRecoveryPending and not o.cleanBlipOwner);close()
+    initialContext="indoor";open532();assert(status().cleanRecoveryPending);close();assert(not status().cleanRecoveryPending and not o.cleanBlipOwner)
+    open532();detailReady=false;before=scaleWrites;attempts=status().cleanRecoveryAttempts;outdoor(false)
+    assert(not status().cleanRecoveryPending and not status().active and status().cleanRecoveryAttempts==attempts+1)
+    detailReady=true;outdoor(false);assert(scaleWrites==before);close();initialContext="outdoor"
+    assert(wheelReads==0 and wheelWrites==0)
+    print("P0583 indoor-first token, readiness/combat wait, one-shot refusal, Keep stock, unknown and close PASS")
 end)()

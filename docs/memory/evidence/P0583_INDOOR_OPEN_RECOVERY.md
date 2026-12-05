@@ -1,0 +1,13 @@
+# P0583 — Indoor-first clean map recovery
+
+P0582 `164e4ce` Forever71139 session352 #42005/08/11 active clean 1/0/1, pending 0/1/0; #42016/19 indoor-first stock remains after outdoor return, wanted true, pending false, attempts 2/2. #41995/97 manual stock/clean scoped PASS. P0583 arms same-lease token only on confirmed ordinary indoor initial open after existing readiness refusal; reuse P0580 consumption/cancellation/combat gates. L-079 OPEN; client UNVERIFIED.
+
+## Evidence and diagnosis
+
+Capture SHA-256 `09cc1228d3ed077774a9003046ef8c8a797ef8e5881989d287cdc010c8d3f539`, identical standalone and ZIP diagnostics, session 352 version 0.0.439-dev. #42014 closed, #42015 native-layout-requested, #42016 surface-context-unavailable, #42018 resting false, #42019 outdoor-zone-trial. Both snapshots: cleanWanted true, clean false, cleanRecoveryPending false, cleanRecoveryAttempts 2, cleanRecoveryResult close-requested, cleanReason chart-replacement-unavailable, trackingReplacement false. Resting is not an outdoor API read; correlated incident screenshots show Lakeshire Inn and exterior. Screenshot association by incident time, not native filename proof. #42005/08/11 proves P0580 active lease suspension/recovery remains working. #41995/97 proves explicit stock/clean switch scoped; user reports overall P0582 working. Do not treat general art screenshots as failure proof.
+
+Initial OpenLiveMinimap calls Start (synchronous Tick) then TryCleanBlips; indoor readiness refusal occurs before callback ownership. P0580 only arms an already active clean trial. Preserve its path. Publish the guarded Context ordinary indoor result from the existing Tick; reset on start/stop and every tick. On initial acquisition refusal only, same native map/shell and running overlay, clean wanted, no active trial/token: register same-lease callback/token, no native write. Existing outdoor readiness and combat checks consume once; cancellation and stock restore unchanged. Unknown/instance/refused non-indoor context cannot arm. No new polling, native setters, art, tooltip or tracking changes.
+
+## Validation
+
+Actual source fixtures exercise initial indoor refusal, no writes indoors, repeated invalid draws, combat and source wait, exactly one attempt, stock cancellation/reopen, unknown context, close, refusal consumption and P0580 regression. Client UNVERIFIED: open indoors, capture, walk outside without closing, capture; repeat outdoor/indoor/outdoor; toggle Keep stock while pending and verify no automatic return. No contrived combat required. L-079 reopened for distinct indoor-first case; prior scoped PASS retained.

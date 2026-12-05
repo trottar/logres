@@ -703,7 +703,12 @@ outdoors=false;O:Tick();assert(lost==2 and indoors==1)
 inInstance=true;O:Tick();assert(lost==3 and indoors==1)
 inInstance=false;outdoors=nil;O:Tick();assert(lost==4 and indoors==1)
 outdoors=true;basis="ordinary-world-basis-candidate";O:Tick();assert(seen==3)
-O.cleanBlipOwner=nil;O:Stop()
+O.cleanBlipOwner=nil;O:Stop();assert(not O.ordinaryIndoor)
+outdoors=false;inInstance=false;O=fresh();O:Start(shell);assert(O.running and O.ordinaryIndoor and not O.view)
+inInstance=true;O:Tick();assert(not O.ordinaryIndoor)
+inInstance=false;outdoors=nil;O:Tick();assert(not O.ordinaryIndoor)
+outdoors=false;O:Tick();assert(O.ordinaryIndoor)
+outdoors=true;O:Tick();assert(not O.ordinaryIndoor and O.view);O:Stop();assert(not O.ordinaryIndoor)
 print("P0572 actual leased view callback and context-loss path PASS")
 
 -- P0573: actual owned chart details, no native pin reads or writes.

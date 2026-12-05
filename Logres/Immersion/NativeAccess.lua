@@ -2145,7 +2145,21 @@ function NativeAccess:OpenLiveMinimap()
     end
     shell:SetLiveProgressionWanted(true)
     if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Start,Logres.LiveMinimapQuests,shell.root) end
-    self:TryCleanBlips()
+    local acquired,reason=self:TryCleanBlips()
+    -- P0583: the first synchronous overlay tick can confirm indoor context
+    -- before a clean trial exists. Retain only a same-lease callback/token;
+    -- leave native stock untouched until the existing outdoor readiness gate.
+    local o=Logres.LiveMinimapQuests
+    if not acquired and reason=="chart-replacement-unavailable"
+        and not self.blipTrial and not self.cleanBlipRecoveryLease
+        and self.cleanBlipsWanted~=false and o and o.running
+        and o.ordinaryIndoor==true and o.nativeMap==self.liveMapLease.map
+        and o.shellRoot==shell.root then
+        self.cleanBlipRecoveryLease=self.liveMapLease
+        self.cleanBlipRecoveryResult="indoor-open-pending"
+        o.cleanBlipOwner=self
+        self:RefreshCleanBlipControl()
+    end
     self.liveMapReason = "native-layout-requested"
     return true
 end
