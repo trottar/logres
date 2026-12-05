@@ -10,11 +10,21 @@ n=read('Logres/Immersion/NativeAccess.lua')
 p=read('Logres/Navigation/MinimapPreview.lua')
 a='        self.liveMapShell:SetLiveProgressionWanted(false)\n'
 b='    shell:SetLiveProgressionWanted(true)\n'
-assert n.count(a)==1 and n.count(b)==1
+# P0589 separates prepared visibility from actual lease release. Both
+# close paths must stop progression; preparation alone must not start it.
+assert n.count(a)==2 and n.count(b)==1
 release=n.split('function NativeAccess:ReleaseLiveMinimap(reason)',1)[1].split('function NativeAccess:OpenLiveMinimap()',1)[0]
+assert release.count(a)==1
 assert release.index('self.liveMapLease = nil')<release.index(a)<release.index('self.liveMapShell.root:Hide()')
-opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function NativeAccess:RequestLiveMinimap',1)[0]
-assert opening.index('if not applied then')<opening.index(b)
+opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function NativeAccess:StartLiveMapPresentation()',1)[0]
+assert opening.index('if not applied then')<opening.index('if self.liveMapPreparing then')<opening.index('self:StartLiveMapPresentation()')
+assert 'return true' in opening.split('if self.liveMapPreparing then',1)[1].split('self:StartLiveMapPresentation()',1)[0]
+assert b not in opening
+presentation=n.split('function NativeAccess:StartLiveMapPresentation()',1)[1].split('function NativeAccess:RequestCombatStockMap',1)[0]
+assert presentation.count(b)==1
+visibility=n.split('function NativeAccess:RequestPreparedMap(wanted,source)',1)[1].split('function NativeAccess:PrepareLiveMinimap()',1)[0]
+assert visibility.count(a)==1
+assert visibility.index('self:WritePreparedVisibility(wanted)')<visibility.index('if wanted then')<visibility.index('self:StartLiveMapPresentation()')<visibility.index(a)
 assert 'function XP:ReadChartSample()' in read('Logres/Quest/XP.lua')
 original,chart=p.split('-- P0535: isolated',1)
 old,new=original.split('-- P0538: native-backed shell progression only.',1)

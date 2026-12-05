@@ -1421,10 +1421,15 @@ function NativeAccess:RefreshLiveMapLocation()
     local model=mapLocationModel()
     if model then
         lease.locationModel=model
+        self.liveMapLocationDeferred=false
         self.liveMapShell:RenderLocation(model)
     else
-        -- Never leave an unavailable owned label as the only location UI.
+        -- A temporarily unavailable location is not a user close request.
+        -- Never retain a stale title/tooltip. The prepared chart stays usable;
+        -- the existing zone and regen events can restore the owned header.
+        lease.locationModel=nil
         self.liveMapShell:RenderLocation(nil)
+        if self.liveMapPrepared then self.liveMapLocationDeferred=true;return end
         self:RequestLiveMinimap(false,"location-data-unavailable")
     end
 end
@@ -1870,19 +1875,194 @@ end
 -- geography. Rotation, OFF, native transitions and unknown state fail open.
 function NativeAccess:CanRetainDeferredMinimap()
     local source=self.liveMapCloseSource
-    if not self.liveMapClosePending or not self.liveMapLease
+    if self.liveMapPrepared or not self.liveMapClosePending or not self.liveMapLease
         or Logres:GetPreference("immersionEnabled")~=true
         or (source~="binding" and source~="command" and source~="close-button" and source~="location-data-unavailable") then return false end
     local ok,locked=pcall(InCombatLockdown)
     return ok and mapOrdinary(locked) and locked==true
 end
 
+-- P0589: preparation is OOC; the only combat native mutation in this
+-- path is explicit visibility of the exact ordinary, unprotected owner.
+-- Do not read protected/secret shown state to prove the request. The
+-- visibility latch records accepted operations, not a native pixel proof.
+function NativeAccess:CanUsePreparedMap()
+    local l,s=self.liveMapLease,self.liveMapShell
+    if not l or not s or not l.independentLayout or not l.mask or l.mask.external
+        or not l.shapeProvider or not l.shapeProvider.active then return false end
+    local ok,result=pcall(function()
+        local version,build,_,interface=GetBuildInfo()
+        if not mapOrdinary(version) or version~="1.60.1" or not mapOrdinary(interface)
+            or interface~=16001 or not self:IsChartBuildSupported(build) then return false end
+        if not mapOrdinary(MinimapCluster) or l.frame~=MinimapCluster
+            or not mapOrdinary(Minimap) or l.map~=Minimap then return false end
+        if not mapFrameSafe(l.frame) or not mapFrameSafe(s.root) then return false end
+        local fp,sp=l.frame:GetParent(),s.root:GetParent()
+        if not mapOrdinary(fp) or fp~=UIParent or not mapOrdinary(sp) or sp~=UIParent
+            or not mapLeaseParentSafe(l.independentLayout.container,l.frame)
+            or not mapLeaseParentSafe(l.map,l.independentLayout.container) then return false end
+        local locked=InCombatLockdown()
+        if not mapOrdinary(locked) or (locked~=nil and type(locked)~="boolean") then return false end
+        return true
+    end)
+    return ok and result==true
+end
+
+-- Hide the native root, not its alpha. All captured footer/header controls
+-- descend from it; parked controls descend from the hidden shell parking
+-- frame. The independent overlay is stopped separately after the pair.
+function NativeAccess:WritePreparedVisibility(wanted)
+    if not self:CanUsePreparedMap() then return false,"visibility-capability-refused" end
+    local l,s=self.liveMapLease,self.liveMapShell
+    local function set(frame,method)
+        local ok,value=pcall(frame[method],frame)
+        return ok and mapOrdinary(value) and value~=false
+    end
+    if wanted then
+        if C_GameRules and Enum and Enum.GameRule and Enum.GameRule.MinimapDisabled then
+            local ok,blocked=pcall(C_GameRules.IsGameRuleActive,Enum.GameRule.MinimapDisabled)
+            if not ok or not mapOrdinary(blocked) or blocked~=false then return false,"visibility-game-rule-refused" end
+        end
+        if not set(s.root,"Show") then
+            if not set(s.root,"Hide") then self.liveMapPreparedInvalid=true end
+            return false,"visibility-shell-show-refused"
+        end
+        if not set(l.frame,"Show") then
+            -- One rollback to the previous closed pair. If native Hide is
+            -- refused, leave the shell available with the retained owner.
+            if set(l.frame,"Hide") then
+                if not set(s.root,"Hide") then self.liveMapPreparedInvalid=true end
+            else self.liveMapPreparedInvalid=true end
+            return false,"visibility-native-show-refused"
+        end
+    else
+        if not set(l.frame,"Hide") then
+            if not set(l.frame,"Show") then self.liveMapPreparedInvalid=true end
+            return false,"visibility-native-hide-refused"
+        end
+        if not set(s.root,"Hide") then
+            local shellOK=set(s.root,"Show")
+            local nativeOK=set(l.frame,"Show")
+            if not shellOK or not nativeOK then self.liveMapPreparedInvalid=true end
+            return false,"visibility-shell-hide-refused"
+        end
+    end
+    self.liveMapVisible=wanted
+    Logres.MinimapLiveActive=wanted
+    return true,wanted and "prepared-visible" or "prepared-hidden"
+end
+
+function NativeAccess:CanStartPreparedOverlay(root)
+    return self.liveMapPrepared==true and self.liveMapVisible==true
+        and not self.liveMapPreparedInvalid and self.liveMapShell and self.liveMapShell.root==root
+        and self:CanUsePreparedMap()
+end
+
+function NativeAccess:RequestPreparedMap(wanted,source)
+    if self.liveMapPreparedInvalid then return false,"prepared-layout-invalid" end
+    if self.liveMapVisible==wanted then return true,wanted and "prepared-visible" or "prepared-hidden" end
+    if not self:CanUsePreparedMap() then
+        self.liveMapVisibilityReason="visibility-capability-refused"
+        -- Only OOC may the old restoration path replace a refused prepared
+        -- layout. Do not retry a failed visibility setter or a combat refusal.
+        if mapUnlocked() then
+            self.liveMapRequested=false
+            if self:ReleaseLiveMinimap("visibility-capability-lost") then
+                return self:RequestLiveMinimap(wanted,source)
+            end
+        end
+        return false,self.liveMapVisibilityReason
+    end
+    if not wanted then
+        if mapUnlocked() and self.blipTrial and not self:RestoreBlipTrial("chart-hidden") then
+            return false,"blip-restore-deferred"
+        end
+        cancelMapDirectDrag(self.liveMapLease.directDrag,self.liveMapShell)
+        self.liveMapShell:CancelMoveMode()
+    end
+    local ok,reason=self:WritePreparedVisibility(wanted)
+    self.liveMapVisibilityReason=reason
+    if not ok then
+        self.liveMapVisibilityFailures=(self.liveMapVisibilityFailures or 0)+1
+        return false,reason
+    end
+    self.liveMapRequested=wanted;self.liveMapClosePending=false
+    if not wanted then self.liveMapCloseSource=source end
+    self.liveMapReason=reason
+    self.liveMapVisibilityChanges=(self.liveMapVisibilityChanges or 0)+1
+    if wanted then
+        Logres.MinimapPreview:Hide()
+        self:StartLiveMapPresentation()
+    else
+        self:CancelCleanBlipRecovery("chart-hidden");self:RefreshCleanBlipControl()
+        local o=Logres.LiveMinimapQuests
+        if o then
+            local stopped=pcall(o.Stop,o,"chart-hidden")
+            if not stopped then
+                -- The independent overlay is not a child of the hidden
+                -- native root. Withdraw its owned surface on Stop failure.
+                if o.root then pcall(o.root.Hide,o.root) end
+                self.liveMapVisibilityFailures=(self.liveMapVisibilityFailures or 0)+1
+                self.liveMapPreparedInvalid=true
+                self.liveMapVisibilityReason="owned-overlay-stop-refused"
+            end
+        end
+        self.liveMapShell:SetLiveProgressionWanted(false)
+    end
+    if Logres.TraceEvent then Logres:TraceEvent("navigation","live-minimap",{reason=reason,result=wanted}) end
+    return true,reason
+end
+
+-- One explicit preparation edge at world entry, never a polling/reassertion
+-- path. A refused preparation falls back to the historical reversible lease.
+function NativeAccess:PrepareLiveMinimap()
+    if not self.liveMapPrepareEnabled or not mapUnlocked() or self.liveMapLease
+        or self.liveMapPrior~=nil or self.manualOpen.navigation or self.liveMapRequested
+        or Logres:GetPreference("immersionEnabled")~=true then return false end
+    local ok,eligible=pcall(function()
+        local v,b,_,i=GetBuildInfo()
+        return mapOrdinary(v) and v=="1.60.1" and mapOrdinary(i) and i==16001
+            and self:IsChartBuildSupported(b) and mapFrameSafe(MinimapCluster) and mapFrameSafe(Minimap)
+    end)
+    if not ok or eligible~=true then self.liveMapVisibilityReason="prepare-capability-refused";return false end
+    self.liveMapPreparing=true
+    local called,prepared=pcall(self.OpenLiveMinimap,self)
+    self.liveMapPreparing=false
+    if called and prepared==true and self.liveMapPrepared then return true end
+    self.liveMapRequested=false
+    if self.liveMapLease or self.liveMapPrior~=nil then self:ReleaseLiveMinimap("prepare-refused") end
+    self.liveMapVisibilityReason="prepare-refused"
+    return false
+end
+
 function NativeAccess:ReleaseLiveMinimap(reason)
+    -- A visibility close is not a release. Actual invalidation/stock/OFF
+    -- restores the captured layout OOC, including its originally shown root.
+    if self.liveMapPrepared then
+        self.liveMapPreparedInvalid=true
+        if not mapUnlocked() then self.liveMapClosePending=true;self.liveMapReason="restore-deferred";return false end
+    end
     if self.cleanBlipRecoveryLease then
         self:CancelCleanBlipRecovery("lease-release");self:RefreshCleanBlipControl()
     end
     if self.blipTrial and not self:RestoreBlipTrial("lease-release") then
         self.liveMapReason="blip-restore-deferred";return false
+    end
+    if self.liveMapPrepared and not self.liveMapVisible then
+        -- Restore the originally shown stock root before dropping ownership
+        -- so a subsequent Fold cannot capture a falsely hidden snapshot.
+        local l,s=self.liveMapLease,self.liveMapShell
+        local ok,ready=pcall(function()
+            if not l or not s or not mapFrameSafe(l.frame) or not mapFrameSafe(s.root) then return false end
+            local parent=l.frame:GetParent()
+            if not mapOrdinary(parent) or parent~=UIParent then return false end
+            local shellResult=s.root:Show()
+            if not mapOrdinary(shellResult) or shellResult==false then return false end
+            local result=l.frame:Show()
+            return mapOrdinary(result) and result~=false
+        end)
+        if not ok or ready~=true then self.liveMapReason="restore-failed";return false end
+        self.liveMapVisible=true;Logres.MinimapLiveActive=true
     end
     if reason=="closed" and self:CanRetainDeferredMinimap() then
         self.liveMapReason="restore-deferred"
@@ -2022,6 +2202,8 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         -- Native zoom is an intentional user action, not an automatic layout
         -- mutation; preserve it as stock normally would. Native tracking settings are untouched.
         self.liveMapLease = nil
+        self.liveMapPrepared=false;self.liveMapPreparedInvalid=false;self.liveMapVisible=false;self.liveMapCombatResume=false
+        self.liveMapLocationDeferred=false
         self.liveMapTrimReason = "restored"
         Logres.MinimapLiveActive = false
         self.liveMapShell:SetLiveProgressionWanted(false)
@@ -2162,8 +2344,37 @@ function NativeAccess:OpenLiveMinimap()
         end
         return false
     end
+    if self.liveMapPrepareEnabled and self:CanUsePreparedMap() then
+        self.liveMapPrepared=true;self.liveMapPreparedInvalid=false;self.liveMapVisible=true
+        -- Build owned frames before first possible combat open; no source
+        -- sample, suppression, progression driver or overlay driver while closed.
+        local o=Logres.LiveMinimapQuests
+        if o and type(o.Build)=="function" then pcall(o.Build,o) end
+        pcall(shell.BuildLiveProgression,shell)
+        if self.liveMapPreparing then
+            local hidden,reason=self:WritePreparedVisibility(false)
+            self.liveMapVisibilityReason=reason
+            if not hidden then return false end
+            self.liveMapReason="prepared-hidden"
+            return true
+        end
+    elseif self.liveMapPreparing then
+        return false
+    end
+    self:StartLiveMapPresentation()
+    self.liveMapReason = "native-layout-requested"
+    return true
+end
+
+function NativeAccess:StartLiveMapPresentation()
+    local shell=self.liveMapShell
+    if not shell then return end
     shell:SetLiveProgressionWanted(true)
     if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Start,Logres.LiveMinimapQuests,shell.root) end
+    if not mapUnlocked() then
+        if self.liveMapPrepared then self.liveMapCombatResume=true end
+        return
+    end
     local acquired,reason=self:TryCleanBlips()
     -- P0583: the first synchronous overlay tick can confirm indoor context
     -- before a clean trial exists. Retain only a same-lease callback/token;
@@ -2179,13 +2390,64 @@ function NativeAccess:OpenLiveMinimap()
         o.cleanBlipOwner=self
         self:RefreshCleanBlipControl()
     end
-    self.liveMapReason = "native-layout-requested"
-    return true
+end
+
+-- A refused preparation need not block all navigation. Use the existing
+-- originally-shown fold token, and only visibility of the exact ordinary
+-- stock cluster. No styled acquisition or clean suppression while locked.
+function NativeAccess:RequestCombatStockMap(wanted)
+    if not self.liveMapPrepareEnabled or self.liveMapLease or self.liveMapPrior~=nil
+        or self.manualOpen.navigation then return false,"combat-stock-unavailable" end
+    local tokens=self.snapshots.navigation
+    local token=tokens and #tokens==1 and tokens[1]
+    local ok,eligible=pcall(function()
+        local locked=InCombatLockdown()
+        if not mapOrdinary(locked) or locked~=true or not token or token.shown~=true
+            or not mapOrdinary(MinimapCluster) or token.frame~=MinimapCluster
+            or not mapFrameSafe(token.frame) or not mapFrameSafe(Minimap) then return false end
+        local parent=token.frame:GetParent()
+        if not mapOrdinary(parent) or parent~=UIParent then return false end
+        if wanted and C_GameRules and Enum and Enum.GameRule and Enum.GameRule.MinimapDisabled then
+            local blocked=C_GameRules.IsGameRuleActive(Enum.GameRule.MinimapDisabled)
+            if not mapOrdinary(blocked) or blocked~=false then return false end
+        end
+        return true
+    end)
+    if not ok or eligible~=true then return false,"combat-stock-unavailable" end
+    local method=wanted and "Show" or "Hide"
+    local called,result=pcall(token.frame[method],token.frame)
+    if not called or not mapOrdinary(result) or result==false then
+        -- One attempt to retain the prior explicit stock visibility. Do not
+        -- change the fold snapshot or claim the refused action succeeded.
+        local rollback=self.liveMapCombatStock and "Show" or "Hide"
+        pcall(token.frame[rollback],token.frame)
+        self.liveMapVisibilityFailures=(self.liveMapVisibilityFailures or 0)+1
+        return false,"combat-stock-visibility-refused"
+    end
+    self.liveMapCombatStock=wanted;self.liveMapRequested=wanted
+    self.liveMapVisibilityReason=wanted and "combat-stock-visible" or "combat-stock-hidden"
+    self.liveMapReason=self.liveMapVisibilityReason
+    self.liveMapVisibilityChanges=(self.liveMapVisibilityChanges or 0)+1
+    if Logres.TraceEvent then Logres:TraceEvent("navigation","live-minimap",{reason=self.liveMapReason,result=wanted}) end
+    return true,self.liveMapReason
 end
 
 function NativeAccess:RequestLiveMinimap(wanted, source)
     if not self:IsEnabled() or Logres:GetPreference("immersionEnabled") ~= true then
         return false, "immersion-off-or-disabled"
+    end
+    if self.liveMapPrepared and (source=="binding" or source=="command" or source=="close-button") then
+        if not self.liveMapPreparedInvalid then return self:RequestPreparedMap(wanted==true,source) end
+        if not mapUnlocked() or not self:ReleaseLiveMinimap("prepared-invalid") then
+            return false,"prepared-layout-invalid"
+        end
+    end
+    if self.liveMapPrepared and wanted~=true then self.liveMapPreparedInvalid=true end
+    if self.liveMapPrepareEnabled and not self.liveMapLease and not mapUnlocked()
+        and (source=="binding" or source=="command") then
+        local ok,reason=self:RequestCombatStockMap(wanted==true)
+        if ok then return true,reason end
+        self.liveMapVisibilityReason=reason
     end
     self.liveMapRequested = wanted == true
     if not self.liveMapRequested then
@@ -2240,6 +2502,7 @@ function NativeAccess:ToggleLiveMinimap(source)
     -- Pending open can be cancelled; a failed style attempt has a distinct
     -- stock access lease that the same explicit toggle can close.
     local open = self.liveMapRequested == true or self.liveMapLease ~= nil or self.liveMapPrior ~= nil
+    if self.liveMapPrepared then open=self.liveMapVisible==true end
     return self:RequestLiveMinimap(not open, source)
 end
 
@@ -2264,6 +2527,7 @@ end
 
 function NativeAccess:Reconcile(reason)
     self.lastEvent = reason or "reconcile"
+    local wasDesired=self.desired
     self.desired = Logres:GetPreference("immersionEnabled") == true
     -- Never create or expose gameplay HUD click regions for stock access.
     -- The panel routes to the original Toggle handler and retains fallback.
@@ -2271,10 +2535,18 @@ function NativeAccess:Reconcile(reason)
     if not self.desired then
         self.liveMapRequested = false
         self.liveMapStockPending = false
+        self.liveMapCombatStock=false
         self:RestoreAll("immersion-off")
         return
     end
-    if self.liveMapRequested then
+    if reason=="preference" and not wasDesired and self.liveMapPrepareEnabled then self:PrepareLiveMinimap() end
+    if self.liveMapPrepared and self.liveMapPreparedInvalid then
+        if self:ReleaseLiveMinimap("closed") and self.liveMapStockPending then
+            self.manualOpen.navigation=true;self.liveMapStockPending=false
+        end
+    elseif self.liveMapPrepared or (self.liveMapCombatStock and not mapUnlocked()) then
+        -- Prepared/stock combat visibility belongs to explicit input, not reconciliation.
+    elseif self.liveMapRequested then
         self:OpenLiveMinimap()
     elseif self.liveMapLease or self.liveMapClosePending then
         if self:ReleaseLiveMinimap("closed") and self.liveMapStockPending then
@@ -2296,6 +2568,7 @@ function NativeAccess:Toggle(key)
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
         self.liveMapCloseSource = "native-access-requested"
+        if self.liveMapPrepared then self.liveMapPreparedInvalid=true end
         if self.cleanBlipRecoveryLease then
             self:CancelCleanBlipRecovery("stock-request");self:RefreshCleanBlipControl()
         end
@@ -2360,6 +2633,7 @@ function NativeAccess:OnNativeEvent(event, arg)
     if event == "MODIFIER_STATE_CHANGED" then self:UpdateLiveMapMoveMode(); return end
     if event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" then self:RefreshLiveMapLocation(); return end
     if event == "PLAYER_REGEN_DISABLED" then
+        if self.liveMapPrepared and self.liveMapVisible then self.liveMapCombatResume=true end
         if self.blipTrial then self.blipTrial.pending=true;self.blipTrialReason="combat-restore-deferred";self:RefreshCleanBlipControl() end
         if self.liveMapShell then
             cancelMapDirectDrag(self.liveMapLease and self.liveMapLease.directDrag,self.liveMapShell)
@@ -2367,11 +2641,31 @@ function NativeAccess:OnNativeEvent(event, arg)
         end
         return
     end
+    if event=="PLAYER_REGEN_ENABLED" then
+        self.liveMapCombatStock=false
+        if self.liveMapPrepared and not self.liveMapPreparedInvalid and self.liveMapLocationDeferred then
+            self:RefreshLiveMapLocation()
+        end
+    end
     if event=="PLAYER_REGEN_ENABLED" and self.blipTrial then self:RestoreBlipTrial("combat-ended") end
+    if event=="PLAYER_REGEN_ENABLED" and self.liveMapCombatResume then
+        self.liveMapCombatResume=false
+        if self.liveMapPrepared and not self.liveMapPreparedInvalid and self.liveMapVisible and not self.blipTrial then
+            local o=Logres.LiveMinimapQuests
+            if o and o.running and type(o.Tick)=="function" then pcall(o.Tick,o) end
+            if not self.blipTrial then self:StartLiveMapPresentation() end
+        end
+    end
     if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and self.liveMapLease then
         self.liveMapRequested = false
         self:ReleaseLiveMinimap("native-layout-transition")
         if event == "EDIT_MODE_LAYOUTS_UPDATED" then self:Reconcile(event) end
+    end
+    if event=="PLAYER_ENTERING_WORLD" then
+        self.liveMapPrepareEnabled=true
+        if mapUnlocked() then self:PrepareLiveMinimap() else self.liveMapPreparePending=true end
+    elseif event=="PLAYER_REGEN_ENABLED" and self.liveMapPreparePending then
+        self.liveMapPreparePending=false;self:PrepareLiveMinimap()
     end
     if OBJECTIVE_REFRESH_EVENTS[event] then
         self:Refold("objectives", event)
@@ -2402,6 +2696,7 @@ end
 -- P0542: expose owned acquisition intent only; no native pin geometry reads.
 function NativeAccess:GetLiveProjectionIntent()
     local lease, shell = self.liveMapLease, self.liveMapShell
+    if self.liveMapPrepared and (not self.liveMapVisible or self.liveMapPreparedInvalid) then return nil end
     if not lease or not shell or ((self.liveMapClosePending or not self.liveMapRequested) and not self:CanRetainDeferredMinimap())
         or not lease.independentLayout or not mapNumber(lease.terrainWidth,1,10000)
         or not mapNumber(lease.terrainHeight,1,10000) then return nil end
@@ -2464,6 +2759,13 @@ function NativeAccess:GetDebugStatus()
         liveMinimapClosePending = self.liveMapClosePending == true,
         liveMinimapCloseSource = self.liveMapCloseSource,
         liveMinimapCloseRetained = self:CanRetainDeferredMinimap(),
+        liveMinimapPrepared = self.liveMapPrepared==true,
+        liveMinimapVisible = self.liveMapCombatStock==true or (self.liveMapPrepared and self.liveMapVisible==true) or (not self.liveMapPrepared and self.liveMapLease~=nil),
+        liveMinimapCombatStock = self.liveMapCombatStock==true,
+        liveMinimapLocationDeferred = self.liveMapLocationDeferred==true,
+        liveMinimapVisibilityReason = self.liveMapVisibilityReason or "not-attempted",
+        liveMinimapVisibilityChanges = self.liveMapVisibilityChanges or 0,
+        liveMinimapVisibilityFailures = self.liveMapVisibilityFailures or 0,
         liveMinimapTrimLease = self.liveMapLease ~= nil and self.liveMapLease.trim ~= nil,
         liveMinimapTrimReason = self.liveMapTrimReason or "not-attempted",
         liveMinimapMaskReason = self.liveMapMaskReason or "not-attempted",

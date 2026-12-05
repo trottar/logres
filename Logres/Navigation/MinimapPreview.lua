@@ -2375,7 +2375,11 @@ do
     function Overlay:Start(shellRoot)
         if self.running then return end
         self.ordinaryIndoor=false
-        if not unlocked() then self.reason="start-deferred";return end
+        if not unlocked() then
+            local access=Logres:GetModule("NativeAccess")
+            if not self.built or not access or not access.CanStartPreparedOverlay
+                or not access:CanStartPreparedOverlay(shellRoot) then self.reason="start-deferred";return end
+        end
         local ok=pcall(function()
             assert(ordinary(Minimap) and Minimap and read(Minimap.IsProtected,Minimap)==false and read(Minimap.IsForbidden,Minimap)==false)
             self:Build()
@@ -2460,6 +2464,8 @@ do
             detailServiceCount=self.detailServiceCount or 0,detailEdgeCount=self.detailEdgeCount or 0,
             detailMailboxCount=self.detailMailboxCount or 0,detailMailboxOffsetCount=self.detailMailboxOffsetCount or 0,
             detailArtCount=self.detailArtCount or 0,detailArtFallbackCount=self.detailArtFallbackCount or 0,
+            detailCorpseShown=self.detailCorpseShown==true,detailCorpseArt=self.detailCorpseArt==true,
+            detailCorpseDistance=self.detailCorpseDistance,detailCorpseEdge=self.detailCorpseEdge==true,
             detailHoverReadyCount=hoverReady,detailHoverShows=hoverShows,
             detailServiceCollisionOffsetCount=self.detailServiceCollisionOffsetCount or 0,
             detailServiceCollisionOmittedCount=self.detailServiceCollisionOmittedCount or 0,
@@ -2485,8 +2491,12 @@ do
         end
         local title=row.kind=="waypoint" and "Waypoint" or row.kind=="corpse" and "Corpse"
             or row.kind=="party" and ("Party member "..row.label:sub(2))
-        if row.edge then return title,{"Direction only - outside chart"} end
-        return title,{}
+        local lines={}
+        if row.kind=="corpse" and number(row.distance,0,1000000) then
+            lines[#lines+1]=string.format("Distance: %.0f yd",row.distance)
+        end
+        if row.edge then lines[#lines+1]="Direction only - outside chart" end
+        return title,lines
     end
     local DETAIL_STYLE={waypoint={.66,.83,1},corpse={.92,.91,.85},party={.58,.86,.79},service={.83,.73,.51}}
     local function checked(fn,...)
@@ -2586,6 +2596,7 @@ do
         self.detailCount=0;self.detailLiveCount=0;self.detailServiceCount=0;self.detailEdgeCount=0
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
+        self.detailCorpseShown=false;self.detailCorpseArt=false;self.detailCorpseDistance=nil;self.detailCorpseEdge=false
         self.detailServiceCollisionOffsetCount=0;self.detailServiceCollisionOmittedCount=0
         self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
     end
@@ -2620,6 +2631,15 @@ do
                         assert(type(pin.art.SetTexCoord)=="function")
                     end)
                 end
+                -- A separate atlas texture avoids disturbing the service-art
+                -- UVs on pooled pins. The compass uses this same tombstone.
+                pin.corpseArtAvailable=pcall(function()
+                    pin.corpseArt=pin:CreateTexture(nil,"OVERLAY",nil,1)
+                    pin.corpseArt:Hide();pin.corpseArt:SetSize(16,20)
+                    pin.corpseArt:SetPoint("CENTER",pin,"CENTER",0,0)
+                    local loaded=pin.corpseArt:SetAtlas("Navigation-Tombstone-Icon")
+                    assert(ordinary(loaded) and loaded~=false)
+                end)
                 pin.label=pin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
                 pin.label:SetAllPoints(pin)
                 pin.leader=self.root:CreateLine(nil,"ARTWORK")
@@ -2640,7 +2660,15 @@ do
         local policy=Logres.Theme.minimapServiceArt
         local coords=row.kind=="service" and policy and policy.coords[row.label]
         local shown=false
-        if coords and pin.artAvailable then
+        if pin.corpseArt then pin.corpseArt:Hide() end
+        if row.kind=="corpse" and pin.corpseArtAvailable then
+            shown=pcall(function()
+                local value=pin.corpseArt:Show()
+                assert(ordinary(value) and value~=false)
+            end)
+            if not shown then pin.corpseArt:Hide();pin.corpseArtAvailable=false end
+            if pin.art then pin.art:Hide() end
+        elseif coords and pin.artAvailable then
             local ok=pcall(function()
                 pin.art:SetTexCoord(coords[1],coords[2],coords[3],coords[4])
                 pin.art:Show()
@@ -2654,7 +2682,7 @@ do
             pin.bg:Show();pin.label:Show()
         end
         pin.detailArtShown=shown
-        pin.detailArtFallback=not shown and coords~=nil and coords~=false
+        pin.detailArtFallback=not shown and (row.kind=="corpse" or (coords~=nil and coords~=false))
     end
     function Overlay:PlanDetails(view,live,services)
         local used={{x=0,y=0,w=24,h=24}}
@@ -2716,12 +2744,19 @@ do
             -- Carry ordinary historical identity for hover only; placement unchanged.
             local name=kind=="service" and ordinary(row.name) and type(row.name)=="string"
                 and #row.name>0 and #row.name<=128 and row.name or nil
-            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge,name=name}
+            local distance
+            if kind=="corpse" and number(view.playerX,0,1) and number(view.playerY,0,1)
+                and number(view.mapWidth,1,1000000) and number(view.mapHeight,1,1000000) then
+                local dx,dy=(row.x-view.playerX)*view.mapWidth,(row.y-view.playerY)*view.mapHeight
+                distance=math.sqrt(dx*dx+dy*dy)
+            end
+            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge,name=name,distance=distance}
             if kind=="service" then serviceCount=serviceCount+1 else liveCount=liveCount+1 end
             if edge then edges=edges+1 end
             return true
         end
-        for _,row in ipairs(live) do add(row,row.kind,row.label) end
+        for _,row in ipairs(live) do if row.kind=="corpse" then add(row,row.kind,row.label) end end
+        for _,row in ipairs(live) do if row.kind~="corpse" then add(row,row.kind,row.label) end end
         for _,row in ipairs(services) do
             if serviceCount>=SERVICE_CAP then break end
             local label=SERVICE_LABEL[row.kind]
@@ -2762,7 +2797,7 @@ do
                 local row=plan[i]
                 local prior=pin.detailRow
                 if row and (not prior or prior.kind~=row.kind or prior.label~=row.label or prior.x~=row.x or prior.y~=row.y
-                    or prior.ax~=row.ax or prior.ay~=row.ay or prior.edge~=row.edge or prior.name~=row.name) then
+                    or prior.ax~=row.ax or prior.ay~=row.ay or prior.edge~=row.edge or prior.name~=row.name or prior.distance~=row.distance) then
                     if prior and (prior.kind~=row.kind or prior.label~=row.label or prior.name~=row.name or prior.edge~=row.edge) then
                         hideChartMarkerTooltip(pin)
                     end
@@ -2787,10 +2822,15 @@ do
         self.detailServiceCollisionOffsetCount=nCollision or 0;self.detailServiceCollisionOmittedCount=nOmitted or 0
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
+        self.detailCorpseShown=false;self.detailCorpseArt=false;self.detailCorpseDistance=nil;self.detailCorpseEdge=false
         for i,row in ipairs(plan) do
             local pin=self.detailPins[i]
             if pin.detailArtShown then self.detailArtCount=self.detailArtCount+1 end
             if pin.detailArtFallback then self.detailArtFallbackCount=self.detailArtFallbackCount+1 end
+            if row.kind=="corpse" then
+                self.detailCorpseShown=true;self.detailCorpseArt=pin.detailArtShown==true
+                self.detailCorpseDistance=row.distance;self.detailCorpseEdge=row.edge==true
+            end
             if row.kind=="service" and row.label==SERVICE_LABEL.mailbox then
                 self.detailMailboxCount=self.detailMailboxCount+1
                 if row.ax~=row.x or row.ay~=row.y then self.detailMailboxOffsetCount=self.detailMailboxOffsetCount+1 end

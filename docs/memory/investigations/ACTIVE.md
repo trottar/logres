@@ -13,6 +13,13 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0589 — Prepared chart visibility and corpse art (2026-12-05)
+
+R0 PREWRITE REFUSED (419/437, Lua 5.4 local limit in fixture); R1 scope-only fixture correction, runtime unchanged. See P0589 evidence.
+
+P0588 `3bed7ec` Forever71309 session368 #43489 compatibility PASS scoped: square, clean, tracking and player art active, zero query/field failures; L-082 RESOLVED-SCOPE. Corpse API and compass marker present, distance70.86yd, one chart live detail rendered as C, L-084 visual FAIL. User reiterates immediate combat open/close (L-083, P0563/64 failures retained). P0589 OOC prepared ordinary native lease, explicit paired root visibility only, no combat layout/scale writes, stock-only fallback for original shown fold token, preserve intent at regen; tombstone atlas/distance/edge/fallback. Runtime UNVERIFIED; combat projection/taint/floor limitations remain. docs/memory/evidence/P0589_COMBAT_MAP_VISIBILITY_AND_CORPSE.md.
+
+
 ## P0588 — Minimap build compatibility (2026-12-05)
 
 P0587 `4d6c273` accepted by user on 71139 (scoped). New 71309 session366 #43290/93/95: shape-unverified, stock-build-unverified, render0, clean inactive; startup build regression L-082 OPEN. P0588 shared exact-build admission 71139/71309 based on pinned upstream source diff; preserve version/interface, method/layout, OOC, ordinary and replacement readiness, restore and default indoor ON. 71309 runtime UNVERIFIED. docs/memory/evidence/P0588_MINIMAP_BUILD_COMPATIBILITY.md.

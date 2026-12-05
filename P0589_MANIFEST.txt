@@ -1,0 +1,30 @@
+P0589 Prepared chart visibility and corpse art R1
+Verified baseline: 3bed7ec4c559ecc9223bf1ae1fb6ae870c3d756e
+Candidate runtime version: 0.0.446-dev
+PREWRITE: 437/437 STATIC PASS
+POSTWRITE: 437/437 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0589_COMBAT_MAP_VISIBILITY_AND_CORPSE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0538_live_progression_contract.py
+tools/check_p0589_combat_map_visibility_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0544_live_minimap_quests.lua
+P0589_MANIFEST.txt

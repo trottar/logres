@@ -1437,3 +1437,104 @@ end)()
     build="71139";initialContext="outdoor"
     print("P0588 audited new build native clean acquisition, restore, unknown/restricted build refusal PASS")
 end)()
+
+-- P0589: actual prepared native lease, no combat layout writes. The
+-- earlier fixtures deliberately exercise the historical unprepared path.
+;(function()
+    local originalBuildInfo=GetBuildInfo
+    GetBuildInfo=function() return "1.60.1","71309","Dec 5 2026",16001 end
+    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    local origStart,origStop=o.Start,o.Stop
+    local builds=0
+    function o:Build() assert(not locked);self.built=true;builds=builds+1 end
+    function o:Start(root) origStart(self,root);self.view.combat=locked==true end
+    function o:Stop()
+        if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
+        self.running=false;self.presented=false
+    end
+    function o:Tick() self.view.combat=locked==true end
+    local layoutWrites=0
+    local owners={cluster,Minimap,Minimap.parent,zoneButton,zin,zout,tracking,tracking.Button}
+    local restore={}
+    for _,f in ipairs(owners) do
+        for _,key in ipairs({"SetPoint","ClearAllPoints","SetParent","SetScale","SetAlpha","SetFrameStrata","SetFrameLevel","SetSize","SetScript","SetVertexColor"}) do
+            local fn=f[key]
+            if type(fn)=="function" then
+                restore[#restore+1]={f,key,rawget(f,key)}
+                f[key]=function(self,...)
+                    assert(not locked,"combat native layout write: "..key)
+                    layoutWrites=layoutWrites+1;return fn(self,...)
+                end
+            end
+        end
+    end
+    local function hidden()
+        assert(native.liveMapPrepared and not native.liveMapVisible and not native.liveMapRequested and not native.liveMapClosePending)
+        assert(not cluster:IsVisible() and not s.root:IsVisible() and not o.running)
+        assert(not tracking:IsVisible() and not button:IsVisible() and not cue:IsVisible() and not zin:IsVisible() and not zout:IsVisible())
+        assert(not native:GetLiveProjectionIntent() and not Logres.MinimapLiveActive)
+    end
+    local function shown()
+        assert(native.liveMapPrepared and native.liveMapVisible and native.liveMapRequested and not native.liveMapClosePending)
+        assert(cluster:IsVisible() and s.root:IsVisible() and o.running and Logres.MinimapLiveActive)
+        assert(native:GetLiveProjectionIntent())
+    end
+    native:OnNativeEvent("PLAYER_ENTERING_WORLD")
+    hidden();assert(builds==1 and not native.blipTrial and scale==1.25)
+    local lease=native.liveMapLease
+    local beforeLayout,beforeScale=layoutWrites,scaleWrites
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED")
+    assert(native:ToggleLiveMinimap("binding"));shown();assert(not native.blipTrial and tracking:IsVisible())
+    s:Hide();hidden()
+    assert(native:ToggleLiveMinimap("command"));shown()
+    assert(native:ToggleLiveMinimap("binding"));hidden()
+    native:Reconcile("combat-event");hidden()
+    assert(layoutWrites==beforeLayout and scaleWrites==beforeScale and native.liveMapLease==lease)
+    -- Refused protection, unknown lock and native setter rollback leave closed pair.
+    cluster.protected=true;assert(not native:ToggleLiveMinimap("binding"));cluster.protected=false;hidden()
+    locked=secret;assert(not native:ToggleLiveMinimap("binding"));locked=true;hidden()
+    local show=cluster.Show;cluster.Show=function(self) show(self);error("partial show refusal") end
+    assert(not native:ToggleLiveMinimap("binding"));cluster.Show=show;hidden()
+    assert(native:ToggleLiveMinimap("binding"));shown()
+    local hide=cluster.Hide;cluster.Hide=function(self) hide(self);error("partial hide refusal") end
+    assert(not native:ToggleLiveMinimap("binding"));cluster.Hide=hide;shown()
+    -- Location source restriction must not close the visible chart.
+    local oldLocation=location;location=secret;native:OnNativeEvent("ZONE_CHANGED_INDOORS");shown()
+    assert(native.liveMapLocationDeferred and not s.locationHeader.shown)
+    location=oldLocation
+    assert(native:ToggleLiveMinimap("binding"));hidden()
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");hidden()
+    assert(not native.liveMapLocationDeferred and native.liveMapLease==lease)
+    assert(layoutWrites==beforeLayout and scaleWrites==beforeScale)
+    -- Enter combat closed; leave visible -> one clean acquire after regen.
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED")
+    assert(native:ToggleLiveMinimap("binding"));shown();assert(not native.blipTrial)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");shown()
+    assert(native.blipTrial and native.blipTrial.clean and scaleWrites==beforeScale+1 and scale==0)
+    -- Combat close/reopen while scale restore is pending: no native mutation.
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");local writes=scaleWrites
+    assert(native:ToggleLiveMinimap("binding"));hidden();assert(native.blipTrial and native.blipTrial.pending)
+    assert(native:ToggleLiveMinimap("binding"));shown();assert(scaleWrites==writes)
+    assert(native:ToggleLiveMinimap("binding"));hidden();assert(scaleWrites==writes)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");hidden()
+    assert(not native.blipTrial and scale==1.25 and native.liveMapLease==lease)
+    -- Actual release must restore layout and original native shown snapshot.
+    assert(native:Toggle("navigation"));restored532();assert(cluster.shown and not native.liveMapPrepared)
+    assert(native:Toggle("navigation"));assert(not cluster.shown)
+    native:OnNativeEvent("PLAYER_ENTERING_WORLD");hidden()
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED")
+    immersion=false;native:Reconcile("preference");assert(native.liveMapPreparedInvalid and not cluster.shown)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");restored532();assert(cluster.shown and not native.liveMapPrepared)
+    -- Unsupported preparation: guarded originally-shown stock visibility only.
+    GetBuildInfo=function() return "1.60.1","99999","Dec 5 2026",16001 end
+    immersion=true;native:Reconcile("preference");assert(not native.liveMapLease and not cluster.shown)
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");beforeLayout=layoutWrites;beforeScale=scaleWrites
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapCombatStock and cluster.shown and not s.root.shown)
+    native:Reconcile("combat-event");assert(cluster.shown)
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapCombatStock and not cluster.shown)
+    assert(layoutWrites==beforeLayout and scaleWrites==beforeScale)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");assert(not cluster.shown and not native.liveMapLease)
+    for _,v in ipairs(restore) do v[1][v[2]]=v[3] end
+    o.Start,o.Stop=origStart,origStop;GetBuildInfo=originalBuildInfo
+    print("P0589 prepared first combat open/close/reopen, no locked layout/scale writes, rollback, protected refusal, location continuity, regen intent, stock and OFF PASS")
+end)()

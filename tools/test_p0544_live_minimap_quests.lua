@@ -17,6 +17,7 @@ local refusedPassThrough=false
 local refusedConnector,refusedEndpoint=false,false
 local refusedFieldUV=false
 local refusedServiceArt,refusedServiceUV=false,false
+local refusedCorpseAtlas=false
 local refusedHover=false
 local questieLoaded=false
 local refuseLayer=false
@@ -57,6 +58,10 @@ function frameMethods:SetTexture(texture)
     if refusedTiles and texture=="diamond-field.tga" then return false end
     if refusedServiceArt and texture:find("chart_service_markers.tga",1,true) then return false end
     self.texture=texture;return true
+end
+function frameMethods:SetAtlas(atlas)
+    if refusedCorpseAtlas then return false end
+    self.atlas=atlas;return true
 end
 function frameMethods:SetBlendMode(mode) self.blend=mode end
 function frameMethods:SetTexCoord(...) if refusedFieldUV and self.texture=="diamond-field.tga" then error("field UV denied") end;if refusedServiceUV and self.texture and self.texture:find("chart_service_markers.tga",1,true) then error("service UV denied") end;self.coords={...} end
@@ -783,7 +788,7 @@ O.driver.scripts.OnEvent(O.driver,"GROUP_ROSTER_UPDATE");assert(O.detailCount==0
 -- P0576: a historical mailbox remains visible on approach to the player.
 -- The underlying geographic point stays fixed, and the owned leader is
 -- withdrawn when the label can return to its true position.
-do
+;(function()
     local v=O.view
     local mailbox={x=v.playerX,y=v.playerY,kind="mailbox",objectID=142075}
     local far={x=v.playerX+30*v.radius/(v.width/2)/v.mapWidth,y=v.playerY,kind="mailbox",objectID=142075}
@@ -881,7 +886,7 @@ do
     print("P0578 all 19 service UVs, transparent art, role reuse, label fallback and owned leader PASS")
     provider.QueryChartServices=query
     print("P0576 mailbox approach, bounded displacement, saturated fallback and leader withdrawal PASS")
-end
+end)()
 ;(function()
     local shown,owner,title=false,nil,nil
     env.GameTooltip={SetOwner=function(_,f)owner=f end,IsOwned=function(_,f)return owner==f end,
@@ -972,3 +977,46 @@ do
     probe.ReadMinimapProjection=projection;modules.NativeAccess=nil;provider.QueryChartServices=priorQuery
 end
 print("P0586/P0587 default-on indoor geography, explicit OFF across reopen, one explicit acquire, shared cue, context and scope transition PASS")
+
+-- P0589: prepared combat start only after actual OOC frame construction;
+-- corpse atlas, ordinary geographic distance, edge cue, fallback and reuse.
+;(function()
+    locked=false;outdoors=true;inInstance=false;basis="ordinary-world-basis-candidate"
+    prefs.immersionEnabled=true;L.MinimapLiveActive=true;shell:Show()
+    O=fresh();O:Build();assert(O.built and not O.running and not O.root.shown)
+    local originalRoot=O.root
+    locked=true;O:Start(shell);assert(not O.running and O.reason=="start-deferred")
+    local access={CanStartPreparedOverlay=function(_,root)return root==shell end}
+    modules.NativeAccess=access
+    O:Start(shell);assert(O.running and O.root==originalRoot and O.view.combat and not O.lastClickable)
+    for _,pin in ipairs(O.buttons) do assert(not pin.mouse) end
+    O:Stop("chart-hidden");assert(not O.running and not O.root.shown and not next(O.driver.events) and not O.driver.scripts.OnUpdate)
+    O:Start(shell);assert(O.running and O.root==originalRoot and O.view.combat);O:Stop()
+    local unbuilt=fresh();unbuilt:Start(shell);assert(not unbuilt.built and not unbuilt.running)
+    modules.NativeAccess=nil;locked=false
+    px,py=.5,.5;radius=100;zoom=2;dead=true;waypoint=nil;grouped=false;raid=false;corpsePos=vec(.55,.5)
+    O=fresh();O:Start(shell);assert(O.running and O.view)
+    assert(O:UpdateDetails(O.view,true));local p=O.detailPins[1]
+    assert(p.detailRow.kind=="corpse" and p.corpseArt.atlas=="Navigation-Tombstone-Icon" and p.corpseArt.shown)
+    assert(not p.label.shown and not p.bg.shown and not p.art.shown and not p.click and not p.wheel)
+    local d=O:GetDebugStatus();assert(d.detailCorpseShown and d.detailCorpseArt and math.abs(d.detailCorpseDistance-50)<1e-6 and not d.detailCorpseEdge)
+    local title,lines,shown,owner=nil,{},false,nil
+    env.GameTooltip={SetOwner=function(_,f)owner=f end,IsOwned=function(_,f)return owner==f end,
+        SetText=function(_,v)title=v;lines={}end,AddLine=function(_,v)lines[#lines+1]=v end,
+        Show=function()shown=true end,Hide=function()shown=false end}
+    p.scripts.OnEnter(p);assert(shown and title=="Corpse" and lines[1]=="Distance: 50 yd")
+    p.scripts.OnLeave(p);assert(not shown)
+    corpsePos=vec(.9,.5);assert(O:UpdateDetails(O.view,true));d=O:GetDebugStatus()
+    assert(d.detailCorpseEdge and math.abs(d.detailCorpseDistance-400)<1e-6)
+    p=O.detailPins[1];p.scripts.OnEnter(p);assert(lines[1]=="Distance: 400 yd" and lines[2]=="Direction only - outside chart")
+    -- Resurrection and pooled service reuse remove the corpse art/tooltip.
+    dead=false;assert(O:UpdateDetails(O.view,true));d=O:GetDebugStatus();assert(not d.detailCorpseShown and d.detailCorpseDistance==nil and not shown)
+    assert(not p:IsVisible() or not p.corpseArt.shown)
+    O:Stop();env.GameTooltip=nil
+    refusedCorpseAtlas=true;dead=true;corpsePos=vec(.55,.5);O=fresh();O:Start(shell)
+    assert(O:UpdateDetails(O.view,true));p=O.detailPins[1];d=O:GetDebugStatus()
+    assert(d.detailCorpseShown and not d.detailCorpseArt and d.detailArtFallbackCount>=1 and p.label.shown and p.label.text=="C")
+    assert(not p.corpseArt.shown);dead=secret;assert(not O:UpdateDetails(O.view,true));assert(not O:GetDebugStatus().detailCorpseShown)
+    O:Stop();refusedCorpseAtlas=false;dead=false
+    print("P0589 actual prepared combat renderer restart, corpse atlas/distance/edge, resurrection, reuse and restricted/fallback PASS")
+end)()
