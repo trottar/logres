@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0585 — Indoor marker eligibility (2026-12-04)
+
+P0584 `2fb717e` Forever71139 session357 #42466/70/73/76: indoor projection/zoom/outdoor recovery scoped PASS; native retained indoors, historical services18/5/18/16; floor coverage unverified, trial OFF not sampled. P0585 withholds zone density/objectives/quest anchors and unqualified services indoors; only fresh native nearby NPC proof plus <=3yd historical X/Y admits passive candidate art. Stock retained; L-081 OPEN; client UNVERIFIED. docs/memory/evidence/P0585_INDOOR_MARKER_ELIGIBILITY.md.
+
 ## P0584 — Passive indoor chart comparison (2026-12-04)
 
 P0583 `410db87` Forever71139 session353 #42103/06/09/14/17 clean 1/0/1/0/1, attempts 1/1/2/2/3; L-079 RESOLVED-SCOPE. Session354 #42197 indoor probe ordinary zone1433, radius150 zoom0, residual0.044yd, 11 accepted rows; alignment/floors UNVERIFIED. P0584 opt-in passive indoor comparison, stock retained, no native writes or indoor clean acquisition. L-081 OPEN; client UNVERIFIED. docs/memory/evidence/P0584_INDOOR_CHART_COMPARISON.md.

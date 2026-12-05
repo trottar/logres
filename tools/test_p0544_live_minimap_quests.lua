@@ -923,9 +923,37 @@ do
         if view then assert(view.surfaceScope=="outdoor-zone-trial");outdoorCallbacks=outdoorCallbacks+1
         elseif indoor then assert(type(why)=="string");indoorCallbacks=indoorCallbacks+1 end
     end}
+    local beforeQueries=queried
+    local priorQuery=provider.QueryChartServices
+    local priorGUID,priorRange=env.UnitGUID,env.CheckInteractDistance
+    local near={x=px+.002,y=py,kind="inn",npcID=17,name="Nearby innkeeper"}
+    local far={x=px+.02,y=py,kind="repair",npcID=18,name="Far repair"}
+    local wrong={x=px,y=py+.002,kind="vendor",npcID=19}
+    local mailbox={x=px,y=py,kind="mailbox",objectID=17}
+    function provider:QueryChartServices() return {status="historical-service-index",rows={near,far,wrong,mailbox}} end
+    local guid="Creature-0-0-0-0-17-0000000001"
+    local range=true
+    env.UnitGUID=function(unit)
+        if unit=="softinteract" then return guid end
+        if unit=="target" then return "Creature-0-0-0-0-18-0000000001" end
+        if unit=="mouseover" then return secret end
+    end
+    env.CheckInteractDistance=function(unit,index) assert(index==3);return range end
     assert(O:ToggleIndoorTrial());assert(O.view and O.view.surfaceScope=="indoor-zone-comparison" and O.ordinaryIndoor)
-    assert(O:GetDebugStatus().indoorTrialActive and O.indoorTrialCueShown and O.detailServiceCount>0 and O.markers>0)
+    assert(O:GetDebugStatus().indoorTrialActive and O.indoorTrialCueShown and O.detailServiceCount==1)
+    assert(O.detailLiveCount==0 and O.markers==0 and O.tiles==0 and O.territoryStrokes==0 and O.perimeterSegments==0)
+    assert(O.cache.densityReason=="indoor-geography-withheld" and O.detailServiceReason=="indoor-proximity-candidates" and queried==beforeQueries)
+    assert(O.detailPins[1].detailRow.label=="I" and O.detailPins[1].detailRow.name==near.name)
+    assert(O.detailPins[1].detailRow~=near and not O.detailPins[1].click)
     assert(not O.lastClickable and O.cache.floorKey==O.view.floorKey and indoorCallbacks==1)
+    range=false;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0 and O.detailServiceReason=="indoor-service-proof-unavailable")
+    range=secret;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0)
+    range=true;guid=secret;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0)
+    guid="Creature-0-0-0-0-999-0000000001";assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0)
+    local checkRange=env.CheckInteractDistance;env.CheckInteractDistance=nil;assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==0);env.CheckInteractDistance=checkRange
+    guid="Creature-0-0-0-0-17-0000000001";assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==1)
+    local priorX=px;px=px-.006;O:Tick();assert(O.detailServiceCount==0);px=priorX
+    O:Tick();assert(O:UpdateDetails(O.view,true));assert(O.detailServiceCount==1)
     local w=writes;for _,b in ipairs(O.buttons) do assert(not b.mouse);b.scripts.OnClick(b) end;assert(writes==w)
     local generation=O.cache.generation
     access.blipTrial={pending=true};O:Tick();assert(not O.presented and not O.indoorTrialCueShown)
@@ -939,9 +967,12 @@ do
     O:Tick();assert(O.presented)
     local before=O.cache.generation;outdoors=true;O:Tick()
     assert(O.view.surfaceScope=="outdoor-zone-trial" and not O.indoorTrialCueShown and O.cache.generation>before and outdoorCallbacks==1)
+    assert(O.markers>0 and queried>beforeQueries and O.cache.densityReason~="indoor-geography-withheld")
     outdoors=false;O:Tick();assert(O.indoorTrialCueShown and O.cache.generation>generation)
     assert(not O:ToggleIndoorTrial());assert(not O.view and not O.indoorTrialCueShown)
     O:Stop();assert(not O.running and not O.indoorTrialCueShown)
     probe.ReadMinimapProjection=projection;modules.NativeAccess=nil
+    provider.QueryChartServices=priorQuery;env.UnitGUID=priorGUID;env.CheckInteractDistance=priorRange
 end
 print("P0584 opt-in passive indoor comparison, no clean view/click, context isolation and cleanup PASS")
+print("P0585 indoor geography withheld; fresh nearby NPC proof, secret/range/far/mailbox refusal, movement withdrawal and outdoor restore PASS")

@@ -2236,6 +2236,19 @@ do
             cache.densityReason="combat-continuation-deferred"
         end
         if reusable and not cache.pending then return cache end
+        -- P0585: the parent zone is not an indoor floor. Do not query or
+        -- display its opportunity density, objective territories or accepted
+        -- quest anchors here. Keep a geometry-only generation for details.
+        if view.surfaceScope=="indoor-zone-comparison" then
+            self:Clear("indoor-source-refresh")
+            self.dirty=false;self.generation=(self.generation or 0)+1
+            cache={mapID=view.mapID,instanceID=view.instanceID,floorKey=view.floorKey,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
+                revision=revision,rows=rows,state=state,includeTrivial=includeTrivial,x=view.x,y=view.y,
+                playerX=view.playerX,playerY=view.playerY,radius=view.radius+MARGIN,generation=self.generation,
+                pending=false,accepted={},result={},densityReason="indoor-geography-withheld"}
+            self.cache=cache
+            return cache
+        end
         -- A finite pending generation advances on the existing leased driver.
         -- Keep the original query footprint and ordinary memo; a context,
         -- revision or coverage change drops the entire continuation.
@@ -2526,6 +2539,9 @@ do
         return true
     end
     function Overlay:ReadLiveDetails(view)
+        -- Same-zone waypoint/corpse/party coordinates are not floor-qualified.
+        -- Native markers stay available throughout the indoor comparison.
+        if view.surfaceScope=="indoor-zone-comparison" then return {},"indoor-native-live-details" end
         local rows={}
         if type(C_Map)~="table" then return nil,"detail-map-api-unavailable" end
         local ok,wp=checked(C_Map.GetUserWaypoint)
@@ -2574,6 +2590,41 @@ do
         end
         return rows,"ordinary-live-details"
     end
+    function Overlay:QualifyIndoorServices(view,rows)
+        -- Historical X/Y is not live position. Only a very nearby candidate
+        -- with fresh ordinary creature identity AND native interaction range
+        -- may be drawn. This is corroboration, never same-floor certification.
+        -- Reuse the P0480 token/range approach, without forcing targets or
+        -- reading arbitrary nameplate slots. No GUID survives this call.
+        local candidates,qualified={},{}
+        if read(InCombatLockdown)~=false then return qualified,"indoor-service-proof-unavailable" end
+        for _,row in ipairs(rows) do
+            if number(row.npcID,1,10000000) and row.npcID%1==0
+                and number(row.x,0,1) and number(row.y,0,1) then
+                local dx,dy=row.x*view.mapWidth-view.x,row.y*view.mapHeight-view.y
+                if dx*dx+dy*dy<=9 then candidates[row.npcID]=true end
+            end
+        end
+        if not next(candidates) then return qualified,"indoor-no-near-service-candidates" end
+        local proved={}
+        for _,unit in ipairs({"softinteract","npc","mouseover","target"}) do
+            local guid=read(UnitGUID,unit)
+            if type(guid)=="string" then
+                local id=tonumber(guid:match("^Creature%-[^%-]+%-[^%-]+%-[^%-]+%-[^%-]+%-(%d+)%-"))
+                if id and candidates[id] and not proved[id] and read(CheckInteractDistance,unit,3)==true then
+                    proved[id]=true
+                end
+            end
+        end
+        for _,row in ipairs(rows) do
+            if number(row.npcID,1,10000000) and proved[row.npcID]
+                and number(row.x,0,1) and number(row.y,0,1) then
+                local dx,dy=row.x*view.mapWidth-view.x,row.y*view.mapHeight-view.y
+                if dx*dx+dy*dy<=9 then qualified[#qualified+1]=row end
+            end
+        end
+        return qualified,#qualified>0 and "indoor-proximity-candidates" or "indoor-service-proof-unavailable"
+    end
     function Overlay:ReadChartServices(view)
         local provider=Logres:GetModule("QuestieDBNearby")
         local cache=self.cache
@@ -2586,6 +2637,7 @@ do
         if prev and prev.generation==cache.generation and prev.rows==provider.serviceRows
             and prev.status==provider.serviceStatus and prev.revision==prefs.revision
             and prev.mailboxes==provider.mailboxRows and prev.objectStatus==provider.objectIndexStatus then
+            if view.surfaceScope=="indoor-zone-comparison" then return self:QualifyIndoorServices(view,prev.result.rows) end
             return prev.result.rows,prev.result.status
         end
         local policy=type(Logres.GetChartTrackingPolicy)=="function" and Logres:GetChartTrackingPolicy() or Logres:GetAmbientNPCPolicy()
@@ -2594,6 +2646,7 @@ do
         if not ok or type(result)~="table" or type(result.rows)~="table" then return {},"service-query-failed" end
         self.detailServiceCache={generation=cache.generation,rows=provider.serviceRows,status=provider.serviceStatus,
             revision=prefs.revision,mailboxes=provider.mailboxRows,objectStatus=provider.objectIndexStatus,result=result}
+        if view.surfaceScope=="indoor-zone-comparison" then return self:QualifyIndoorServices(view,result.rows) end
         return result.rows,result.status
     end
     function Overlay:ClearDetails(reason)
@@ -2774,7 +2827,16 @@ do
             and last.radius==view.radius and last.width==view.width and last.height==view.height
             and last.rotating==view.rotating and (not view.rotating or last.facing==view.facing)
             and self.detailDrawReservations==self.detailReservations then return true,self.detailReason end
-        local plan,nLive,nService,nEdge,missing,nCollision,nOmitted=self:PlanDetails(view,self.detailLive,self.detailServices or {})
+        local services=self.detailServices or {}
+        if view.surfaceScope=="indoor-zone-comparison" then
+            local nearby={}
+            for _,row in ipairs(services) do
+                local dx,dy=row.x*view.mapWidth-view.x,row.y*view.mapHeight-view.y
+                if dx*dx+dy*dy<=9 then nearby[#nearby+1]=row end
+            end
+            self.detailServices=nearby;services=nearby
+        end
+        local plan,nLive,nService,nEdge,missing,nCollision,nOmitted=self:PlanDetails(view,self.detailLive,services)
         if missing>0 then self:ClearDetails("detail-live-placement-unavailable");return false,self.detailReason end
         local ok=pcall(function()
             for i,pin in ipairs(self.detailPins) do
@@ -2815,7 +2877,7 @@ do
                 if row.ax~=row.x or row.ay~=row.y then self.detailMailboxOffsetCount=self.detailMailboxOffsetCount+1 end
             end
         end
-        self.detailReason="ordinary-live-details"
+        self.detailReason=view.surfaceScope=="indoor-zone-comparison" and "indoor-native-live-details" or "ordinary-live-details"
         return true,self.detailReason
     end
 end
