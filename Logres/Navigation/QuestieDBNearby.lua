@@ -1448,7 +1448,7 @@ function Nearby:QueryChartServices(map, cx, cy, width, height, reach, enabled)
         kind=kind or secondary
         if kind then
             local d2=(row.x*width-cx)^2+(row.y*height-cy)^2
-            if d2<=reach2 then hits[#hits+1]={x=row.x,y=row.y,npcID=row.npcID,kind=kind,distance=d2} end
+            if d2<=reach2 then hits[#hits+1]={x=row.x,y=row.y,npcID=row.npcID,name=row.name,kind=kind,distance=d2} end
         end
     end
     if enabled.mailbox==true and mailboxReady then

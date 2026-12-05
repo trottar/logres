@@ -389,7 +389,7 @@ function Logres:CaptureBugIncident()
     end), {"status","enabled","locked","secure","readOnly","setterPresent"})
     incident.snapshot.nativeBlipTrial=pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("NativeAccess"):GetBlipTrialStatus()
-    end), {"active","step","pending","requestedScale","restorePolicy","wheelPolicy","reason","clean","cleanWanted","cleanReason","cleanRecoveryPending","cleanRecoveryAttempts","cleanRecoveryResult"})
+    end), {"active","step","pending","requestedScale","restorePolicy","wheelPolicy","reason","clean","cleanWanted","cleanReason","cleanRecoveryPending","cleanRecoveryAttempts","cleanRecoveryResult","playerCueArt","playerCueHoverReady","playerCueHoverShows"})
     incident.snapshot.liveMinimapProgression=pickTraceStatus(ownedTraceStatus(function()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and shell:GetLiveProgressionStatus()
@@ -580,7 +580,7 @@ function Logres:CaptureBugIncident()
         "densityNativeRows","densityProviderRows","densityChecks","densityTotalChecks","densityPasses","densityPending","densityBatchReason","densityBudgetSubset","densityLimited","densityVetoed","densityWithheld","densityFailures","densityLineStatus","fieldReady","playerX","playerY",
         "objectIndexStatus","objectIndexedRows","objectIndexWithheld","objectQualifiedRows","objectModelStatus","objectChecked","objectLimited","objectDeferred","objectWithheld","objectFailures","nearestObjectID","nearestObjectQuestID","nearestObjectReason",
         "densityCompletenessReason","densityLocalHistoryIncomplete",
-        "acceptedRows","markers","overlapGroups","connectorReady","offsetMarkers","territoryReady","territorySource","territoryChecked","territoryWithheld","territoryRegions","territoryPoints","territoryLastWithheld","territoryStrokes","territoryRenderReason","territoryLogStatus","territoryProjected","territoryProjectionRejected","territoryOffscreen","territoryVisibleSupports","focusHaloReady","queryCount","renderCount","queryFailures","focusAttempts","focusQuestID","focusResult","detailReady","detailCount","detailLiveCount","detailServiceCount","detailEdgeCount","detailReason","detailServiceReason","detailMailboxCount","detailMailboxOffsetCount","detailArtCount","detailArtFallbackCount","detailServiceCollisionOffsetCount","detailServiceCollisionOmittedCount"})
+        "acceptedRows","markers","overlapGroups","connectorReady","offsetMarkers","territoryReady","territorySource","territoryChecked","territoryWithheld","territoryRegions","territoryPoints","territoryLastWithheld","territoryStrokes","territoryRenderReason","territoryLogStatus","territoryProjected","territoryProjectionRejected","territoryOffscreen","territoryVisibleSupports","focusHaloReady","queryCount","renderCount","queryFailures","focusAttempts","focusQuestID","focusResult","detailReady","detailCount","detailLiveCount","detailServiceCount","detailEdgeCount","detailReason","detailServiceReason","detailMailboxCount","detailMailboxOffsetCount","detailArtCount","detailArtFallbackCount","detailServiceCollisionOffsetCount","detailServiceCollisionOmittedCount","detailHoverReadyCount","detailHoverShows"})
     -- P0560: the existing scalar gate permits at most 72 characters.
     -- Preserve one bounded ordinary decision per quest, not a concatenated string.
     local territoryDecisions=liveMinimapStatus and liveMinimapStatus.territoryDecisions

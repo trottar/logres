@@ -1,3 +1,9 @@
+## P0581 — Engraved player marker and hover (2026-12-04)
+
+P0580 `e6e52b7` Forever71139 session348 #41520/22/24/26 clean 1/1/0/1, services18/18/0/18; indoor suspended, one outdoor reacquire, zero sampled field/perimeter/query/art fallback; L-079 RESOLVED-SCOPE. P0581 original 24-unit engraved player arrow rotates with existing facing, fallback diamond; optional motion-only owned hover for player/services/live labels, historical names/roles, no native input or geometry change. L-025/072/074 PARTIAL, L-075/076/078 OPEN; client UNVERIFIED. docs/memory/evidence/P0581_PLAYER_MARKER_HOVER.md.
+
+Audit: exact reconstructed baseline tree matches remote; initial full suite 428/429, P0535 historical controller digest failed because new hover helper was placed in archived source range. Move helper unchanged into the later live-chart section, preserve historical digest/checker. Rerun all checkers on exact candidate. Full syntax, asset alpha/radius, ZIP binary/hash/path/rollback simulation and byte verification required; no client PASS.
+
 ## P0580 — Clean map indoor recovery (2026-12-04)
 
 P0579 `66e9f4f` Forever71139 session347 #41434–41442 FAIL: clean active/18 services outside; indoor restores stock; outside ordinary projection resumes but clean0/services0, wanted true. Both initial captures cap18/collision offsets0, omitted23/24; cluster runtime unverified. P0580 one-shot same-lease recovery only after confirmed indoor non-instanced loss and OOC ordinary ready return; Keep stock cancels, restoration unchanged, no new polling/native setters. Failed acquire consumes token; other loss remains manual. Terrain L-072 and layering L-025 separate; L-078 OPEN; L-079 OPEN, client UNVERIFIED. docs/memory/evidence/P0580_CLEAN_MAP_RECOVERY.md.

@@ -13,3 +13,7 @@ Existing P0572 outdoor-only projection gate withdraws overlay; clean restoration
 ## Validation
 
 Actual-source lease tests and renderer callbacks cover indoor classification, repeated invalid frames, source readiness, repeat natural cycles, one-shot refusal, Keep stock, unrelated context loss, combat deferral, close/developer cancellation and original wheel/restore behavior. Full historical suite required. Runtime 0.0.437-dev UNVERIFIED: revisit inn, capture outdoor/indoor/outdoor without pressing map toggle, verify stock indoors and one recovery after return; test Keep stock cancellation. No need to manufacture combat. L-079 remains OPEN until runtime evidence.
+
+## P0581 follow-up
+
+P0580 `e6e52b7` Forever71139 session348 #41520/22/24/26 clean 1/1/0/1, services18/18/0/18; indoor suspended, one outdoor reacquire, zero sampled field/perimeter/query/art fallback; L-079 RESOLVED-SCOPE. P0581 original 24-unit engraved player arrow rotates with existing facing, fallback diamond; optional motion-only owned hover for player/services/live labels, historical names/roles, no native input or geometry change. L-025/072/074 PARTIAL, L-075/076/078 OPEN; client UNVERIFIED. docs/memory/evidence/P0581_PLAYER_MARKER_HOVER.md. See exact runtime intake in P0581 evidence.

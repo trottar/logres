@@ -687,6 +687,58 @@ function Preview:GetLiveProgressionStatus()
         hearthState=h.state or "unknown",hearthReason=h.reason or "not-sampled",hearthSpellID=h.spellID,hearthDuration=h.duration,hearthExpiration=h.expiration}
 end
 
+-- P0581: optional motion-only tooltips on addon-owned chart markers.
+-- No click/wheel/drag bindings and no native frame mutation. If the client
+-- cannot prove separate motion and click capability, keep the marker passive.
+local function hideChartMarkerTooltip(frame)
+    pcall(function()
+        if GameTooltip and type(GameTooltip.IsOwned)=="function" then
+            local owned=GameTooltip:IsOwned(frame)
+            if ordinary(owned) and owned==true then GameTooltip:Hide() end
+        end
+    end)
+end
+
+local function prepareChartMarkerHover(frame,describe)
+    local ok=pcall(function()
+        assert(type(frame.SetMouseClickEnabled)=="function" and type(frame.SetMouseMotionEnabled)=="function"
+            and type(frame.IsMouseClickEnabled)=="function" and type(frame.IsMouseMotionEnabled)=="function"
+            and type(frame.SetPropagateMouseMotion)=="function" and type(frame.IsVisible)=="function")
+        local clickSet=frame:SetMouseClickEnabled(false)
+        assert(ordinary(clickSet) and clickSet~=false)
+        local propagate=frame:SetPropagateMouseMotion(true)
+        assert(ordinary(propagate) and propagate~=false)
+        local motionSet=frame:SetMouseMotionEnabled(true)
+        assert(ordinary(motionSet) and motionSet~=false)
+        local click,motion=frame:IsMouseClickEnabled(),frame:IsMouseMotionEnabled()
+        assert(ordinary(click) and click==false and ordinary(motion) and motion==true)
+        frame:SetScript("OnEnter",function(f)
+            pcall(function()
+                local visible=f:IsVisible()
+                if not f.chartHoverReady or not ordinary(visible) or visible~=true or not GameTooltip then return end
+                local title,lines=describe(f)
+                if not title then return end
+                GameTooltip:SetOwner(f,"ANCHOR_RIGHT")
+                GameTooltip:SetText(title)
+                for _,line in ipairs(lines or {}) do GameTooltip:AddLine(line,.94,.84,.62,true) end
+                GameTooltip:Show()
+                f.chartHoverShows=(f.chartHoverShows or 0)+1
+            end)
+        end)
+        frame:SetScript("OnLeave",hideChartMarkerTooltip)
+        frame:SetScript("OnHide",hideChartMarkerTooltip)
+    end)
+    if not ok then
+        -- Undo any partial motion setup; markers are precreated passive.
+        pcall(frame.EnableMouse,frame,false)
+        pcall(frame.SetMouseMotionEnabled,frame,false)
+        pcall(frame.SetMouseClickEnabled,frame,false)
+        hideChartMarkerTooltip(frame)
+    end
+    frame.chartHoverReady=ok
+    return ok
+end
+
 -- P0572: a visible stock-blip fallback and minimal player cue, owned by the
 -- live shell. No native frame is a parent, and no native input is installed here.
 function Preview:BuildCleanBlipControls(owner)
@@ -761,7 +813,7 @@ function Preview:BuildCleanBlipControls(owner)
     end)
     button:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
     local cue=CreateFrame("Frame",nil,self.root)
-    self.cleanBlipCue=cue;cue:Hide();cue:SetSize(1,1)
+    self.cleanBlipCue=cue;cue:Hide();cue:SetSize(24,24)
     cue:SetFrameStrata("HIGH");cue:SetFrameLevel(25)
     if type(cue.SetFixedFrameStrata)=="function" then cue:SetFixedFrameStrata(true) end
     if type(cue.SetFixedFrameLevel)=="function" then cue:SetFixedFrameLevel(true) end
@@ -773,11 +825,24 @@ function Preview:BuildCleanBlipControls(owner)
         t:SetSize(w,h);t:SetVertexColor(r,g,b,1);return t
     end
     local rim=ink(11,11,0.14,0.11,0.08,"ARTWORK")
+    self.cleanBlipRim=rim
     rim:SetRotation(math.pi/4);rim:SetPoint("CENTER",cue,"CENTER",0,0)
     local dot=ink(7,7,1,0.96,0.81,"OVERLAY")
+    self.cleanBlipDot=dot
     dot:SetRotation(math.pi/4);dot:SetPoint("CENTER",cue,"CENTER",0,0)
     self.cleanBlipHeading=ink(2.5,11,1,0.96,0.81,"OVERLAY")
     self.cleanBlipHeading:Hide()
+    local policy=Logres.Theme.minimapPlayerArt
+    self.cleanBlipArtAvailable=policy~=nil and pcall(function()
+        local art=cue:CreateTexture(nil,"OVERLAY",nil,1)
+        self.cleanBlipArt=art;art:Hide();art:SetAllPoints(cue)
+        local loaded=art:SetTexture(policy.texture)
+        assert(ordinary(loaded) and loaded~=false and type(art.SetRotation)=="function")
+    end)
+    prepareChartMarkerHover(cue,function()
+        if self.cleanBlipAngle==nil then return "You",{"Player position"} end
+        return "You",{"Player position and facing"}
+    end)
     button:Show();host:Show();self.cleanBlipReady=true
     return true
 end
@@ -788,7 +853,12 @@ function Preview:RenderCleanBlipState(active,pending,clean,recovering)
     if not clean then
         local overlay=Logres.LiveMinimapQuests
         if overlay and overlay.ClearDetails then overlay:ClearDetails("stock-mode") end
+        hideChartMarkerTooltip(self.cleanBlipCue)
         self.cleanBlipCue:Hide();self.cleanBlipHeading:Hide();self.cleanBlipAngle=nil
+        if self.cleanBlipArt then self.cleanBlipArt:Hide() end
+        self.cleanBlipArtShown=false
+    elseif pending then
+        hideChartMarkerTooltip(self.cleanBlipCue)
     end
 end
 
@@ -804,14 +874,36 @@ function Preview:RenderCleanBlipCue(view,map)
         elseif ordinary(view.facing) and type(view.facing)=="number"
             and view.facing==view.facing and math.abs(view.facing)<=2*math.pi+0.001 then angle=view.facing end
     end
+    local art=self.cleanBlipArt
     if angle==nil then
+        hideChartMarkerTooltip(cue)
+        if art then art:Hide() end
+        self.cleanBlipArtShown=false
+        self.cleanBlipRim:Show();self.cleanBlipDot:Show()
         heading:Hide();self.cleanBlipAngle=nil
         return false
     end
-    if self.cleanBlipAngle~=angle then
-        heading:ClearAllPoints()
-        heading:SetPoint("CENTER",cue,"CENTER",-math.sin(angle)*10,math.cos(angle)*10)
-        heading:SetRotation(angle);heading:Show();self.cleanBlipAngle=angle
+    if self.cleanBlipAngle~=angle or not self.cleanBlipArtShown and self.cleanBlipArtAvailable then
+        local shown=false
+        if self.cleanBlipArtAvailable then
+            shown=pcall(function()
+                local rotated=art:SetRotation(angle)
+                assert(ordinary(rotated) and rotated~=false)
+                art:Show()
+            end)
+            if not shown then self.cleanBlipArtAvailable=false end
+        end
+        self.cleanBlipArtShown=shown
+        if shown then
+            self.cleanBlipRim:Hide();self.cleanBlipDot:Hide();heading:Hide()
+        else
+            if art then art:Hide() end
+            self.cleanBlipRim:Show();self.cleanBlipDot:Show()
+            heading:ClearAllPoints()
+            heading:SetPoint("CENTER",cue,"CENTER",-math.sin(angle)*10,math.cos(angle)*10)
+            heading:SetRotation(angle);heading:Show()
+        end
+        self.cleanBlipAngle=angle
     end
     if not cue:IsShown() then cue:Show() end
     local visible,shown=pcall(cue.IsVisible,cue)
@@ -2257,6 +2349,11 @@ do
     function Overlay:GetDebugStatus()
         local v,c=self.view or {},self.cache or {}
         local d=c.result or {}
+        local hoverReady,hoverShows=0,0
+        for _,pin in ipairs(self.detailPins or {}) do
+            if pin.chartHoverReady then hoverReady=hoverReady+1 end
+            hoverShows=hoverShows+(pin.chartHoverShows or 0)
+        end
         return {running=self.running==true,reason=self.reason or "inactive",mapID=v.mapID,instanceID=v.instanceID,
             combatPresentation=v.combat==true and self.presented==true,markerInputEnabled=self.presented==true and self.lastClickable==true,
             surfaceScope=v.surfaceScope,zoom=v.zoom,radius=v.radius,
@@ -2307,6 +2404,7 @@ do
             detailServiceCount=self.detailServiceCount or 0,detailEdgeCount=self.detailEdgeCount or 0,
             detailMailboxCount=self.detailMailboxCount or 0,detailMailboxOffsetCount=self.detailMailboxOffsetCount or 0,
             detailArtCount=self.detailArtCount or 0,detailArtFallbackCount=self.detailArtFallbackCount or 0,
+            detailHoverReadyCount=hoverReady,detailHoverShows=hoverShows,
             detailServiceCollisionOffsetCount=self.detailServiceCollisionOffsetCount or 0,
             detailServiceCollisionOmittedCount=self.detailServiceCollisionOmittedCount or 0,
             detailReason=self.detailReason or "inactive",detailServiceReason=self.detailServiceReason or "inactive"}
@@ -2317,6 +2415,23 @@ do
     local SERVICE_LABEL={flight="F",inn="I",repair="R",vendor="V",trainer="T",banker="B",
         auction="A",stable="St",battle="Pv",mailbox="M",classTrainer="Ct",professionTrainer="Pt",healer="H",guide="G",tabard="Tb",petition="Pe",
         barber="Ba",reforge="Rf",transmog="Tm"}
+    local SERVICE_TITLE={A="Auctioneer",B="Banker",Pv="Battlemaster",I="Innkeeper",M="Mailbox",
+        Ct="Class trainer",Pt="Profession trainer",R="Repair",St="Stable master",F="Flight master",G="Guide",
+        V="Vendor",T="Trainer",H="Healer",Tb="Tabard",Pe="Petition",Ba="Barber",Rf="Reforge",Tm="Transmogrifier"}
+    local function detailTooltip(pin)
+        local row=pin.detailRow
+        if not row then return end
+        if row.kind=="service" then
+            local title=SERVICE_TITLE[row.label]
+            if not title then return end
+            if row.name and row.name~="Unknown NPC" then return row.name,{title,"Historical service location"} end
+            return title,{"Historical service location"}
+        end
+        local title=row.kind=="waypoint" and "Waypoint" or row.kind=="corpse" and "Corpse"
+            or row.kind=="party" and ("Party member "..row.label:sub(2))
+        if row.edge then return title,{"Direction only - outside chart"} end
+        return title,{}
+    end
     local DETAIL_STYLE={waypoint={.66,.83,1},corpse={.92,.91,.85},party={.58,.86,.79},service={.83,.73,.51}}
     local function checked(fn,...)
         if type(fn)~="function" then return false end
@@ -2407,7 +2522,9 @@ do
         return result.rows,result.status
     end
     function Overlay:ClearDetails(reason)
-        for _,pin in ipairs(self.detailPins or {}) do pin:Hide();pin.leader:Hide();pin.detailRow=nil end
+        for _,pin in ipairs(self.detailPins or {}) do
+            hideChartMarkerTooltip(pin);pin:Hide();pin.leader:Hide();pin.detailRow=nil
+        end
         self.detailLive=nil;self.detailServiceCache=nil;self.detailServices=nil;self.detailSampleTicks=0
         self.detailDrawView=nil;self.detailDrawReservations=nil
         self.detailCount=0;self.detailLiveCount=0;self.detailServiceCount=0;self.detailEdgeCount=0
@@ -2453,6 +2570,7 @@ do
                 pin.leader:Hide();pin.leader:SetThickness(1);pin.leader:SetHitRectThickness(0)
                 if type(pin.leader.EnableMouse)=="function" then pin.leader:EnableMouse(false) end
                 if type(pin.leader.EnableMouseWheel)=="function" then pin.leader:EnableMouseWheel(false) end
+                prepareChartMarkerHover(pin,detailTooltip)
                 self.detailPins[i]=pin
             end
         end)
@@ -2539,7 +2657,10 @@ do
                 end
             end
             used[#used+1]={x=x,y=y,w=20,h=16,kind=kind}
-            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge}
+            -- Carry ordinary historical identity for hover only; placement unchanged.
+            local name=kind=="service" and ordinary(row.name) and type(row.name)=="string"
+                and #row.name>0 and #row.name<=128 and row.name or nil
+            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge,name=name}
             if kind=="service" then serviceCount=serviceCount+1 else liveCount=liveCount+1 end
             if edge then edges=edges+1 end
             return true
@@ -2585,7 +2706,10 @@ do
                 local row=plan[i]
                 local prior=pin.detailRow
                 if row and (not prior or prior.kind~=row.kind or prior.label~=row.label or prior.x~=row.x or prior.y~=row.y
-                    or prior.ax~=row.ax or prior.ay~=row.ay or prior.edge~=row.edge) then
+                    or prior.ax~=row.ax or prior.ay~=row.ay or prior.edge~=row.edge or prior.name~=row.name) then
+                    if prior and (prior.kind~=row.kind or prior.label~=row.label or prior.name~=row.name or prior.edge~=row.edge) then
+                        hideChartMarkerTooltip(pin)
+                    end
                     local c=DETAIL_STYLE[row.kind]
                     pin:ClearAllPoints();pin:SetPoint("CENTER",self.root,"CENTER",row.x,row.y)
                     pin.label:SetText(row.label);pin.label:SetTextColor(c[1],c[2],c[3],1)
@@ -2595,8 +2719,8 @@ do
                         pin.leader:SetStartPoint("CENTER",self.root,row.ax,row.ay)
                         pin.leader:SetEndPoint("CENTER",self.root,row.x,row.y);pin.leader:Show()
                     else pin.leader:Hide() end
-                    pin:Show();pin.detailRow=row
-                elseif not row and prior then pin:Hide();pin.leader:Hide();pin.detailRow=nil end
+                    pin.detailRow=row;pin:Show()
+                elseif not row and prior then hideChartMarkerTooltip(pin);pin:Hide();pin.leader:Hide();pin.detailRow=nil end
             end
         end)
         if not ok then self:ClearDetails("detail-render-refused");self.detailReady=false;return false,self.detailReason end

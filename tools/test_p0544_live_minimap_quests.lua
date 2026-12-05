@@ -17,6 +17,7 @@ local refusedPassThrough=false
 local refusedConnector,refusedEndpoint=false,false
 local refusedFieldUV=false
 local refusedServiceArt,refusedServiceUV=false,false
+local refusedHover=false
 local questieLoaded=false
 local refuseLayer=false
 local unknownQuestie=false
@@ -27,11 +28,17 @@ local frameMethods={}
 local function frame(parent)
     return setmetatable({parent=parent,scripts={},shown=true,events={},width=280,height=280},{__index=frameMethods})
 end
-function frameMethods:Hide() self.shown=false end
+function frameMethods:Hide() self.shown=false;if self.scripts.OnHide then self.scripts.OnHide(self) end end
+function frameMethods:IsVisible() return self.shown and (not self.parent or not self.parent.IsVisible or self.parent:IsVisible()) end
 function frameMethods:IsShown() return self.shown end
 function frameMethods:Show() self.shown=true end
 function frameMethods:SetAllPoints(parent) self.anchor=parent end
-function frameMethods:EnableMouse(on) assert(type(on)=="boolean");self.mouse=on end
+function frameMethods:EnableMouse(on) assert(type(on)=="boolean");self.mouse=on;if not on then self.motion=false;self.click=false end end
+function frameMethods:SetMouseClickEnabled(on) self.click=on end
+function frameMethods:IsMouseClickEnabled() return self.click==true end
+function frameMethods:SetMouseMotionEnabled(on) self.motion=on;if on and refusedHover then error("partial hover refusal") end end
+function frameMethods:IsMouseMotionEnabled() return self.motion==true end
+function frameMethods:SetPropagateMouseMotion(on) self.propagateMotion=on end
 function frameMethods:EnableMouseWheel(on) self.wheel=on end
 function frameMethods:CreateFontString(_,layer,font) local f=frame(self);f.font=font;return f end
 function frameMethods:SetText(t) self.text=t end
@@ -720,7 +727,7 @@ function L:GetAmbientNPCPolicy()return {enabled={flight=true,inn=true,repair=tru
 provider.serviceRows={};provider.serviceStatus="ready"
 function provider:QueryChartServices(m,x,y,w,h,r,enabled)
     assert(m==map and enabled.flight and r>=radius);serviceCalls=serviceCalls+1
-    return {status="historical-service-index",rows={{x=.47,y=.46,kind="flight"},{x=.47,y=.46,kind="inn"},{x=.9,y=.9,kind="repair"}}}
+    return {status="historical-service-index",rows={{x=.47,y=.46,kind="flight",name="Historical flight master"},{x=.47,y=.46,kind="inn",name="Historical innkeeper"},{x=.9,y=.9,kind="repair"}}}
 end
 assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==2 and O.detailEdgeCount==1 and O.detailServiceCount==2)
 assert(calls==1 and serviceCalls==1 and #O.detailPins==24)
@@ -730,6 +737,26 @@ assert(O.detailPins[3].art.shown and not O.detailPins[3].label.shown and not O.d
 assert(O.detailArtCount==2 and O.detailArtFallbackCount==0 and O.detailServiceCollisionOffsetCount==1)
 assert(O.detailPins[4].label.text=="I" and O.detailPins[4].leader.shown)
 for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and pin.shown==(i<=4) and not pin.leader.mouse and not pin.leader.wheel)end
+;(function()
+    local shown,owner,title,lines=false,nil,nil,{}
+    env.GameTooltip={SetOwner=function(_,f)owner=f end,IsOwned=function(_,f)return f==owner end,
+        SetText=function(_,t)title=t;lines={} end,AddLine=function(_,t)lines[#lines+1]=t end,
+        Show=function()shown=true end,Hide=function()shown=false end}
+    for _,pin in ipairs(O.detailPins) do
+        assert(pin.chartHoverReady and pin.motion and not pin.click and pin.propagateMotion and not pin.wheel)
+        assert(not pin.scripts.OnClick and not pin.scripts.OnMouseDown)
+    end
+    local p=O.detailPins[3]
+    p.scripts.OnEnter(p);assert(shown and title=="Historical flight master" and lines[1]=="Flight master" and lines[2]=="Historical service location")
+    local q=O.detailPins[1];q.scripts.OnEnter(q);assert(shown and title=="Waypoint" and lines[1]=="Direction only - outside chart")
+    p.scripts.OnLeave(p);assert(shown);q.scripts.OnLeave(q);assert(not shown)
+    local member=O.detailPins[2];member.scripts.OnEnter(member);assert(shown and title=="Party member 1")
+    member.scripts.OnLeave(member)
+    O.detailPins[5].scripts.OnEnter(O.detailPins[5]);assert(not shown)
+    local status=O:GetDebugStatus();assert(status.detailHoverReadyCount==24 and status.detailHoverShows==3)
+    env.GameTooltip=nil
+    print("P0581 chart service name, historical provenance, live labels, hover-only inputs and owner cleanup PASS")
+end)()
 -- Stationary samples don't rescan the service index, moving units resample on the existing cadence.
 for i=1,5 do assert(O:UpdateDetails(O.view,false)) end;assert(calls==1 and serviceCalls==1)
 pos=vec(.54,.46);assert(O:UpdateDetails(O.view,false));assert(calls==2 and serviceCalls==1)
@@ -850,5 +877,25 @@ do
     provider.QueryChartServices=query
     print("P0576 mailbox approach, bounded displacement, saturated fallback and leader withdrawal PASS")
 end
+;(function()
+    local shown,owner,title=false,nil,nil
+    env.GameTooltip={SetOwner=function(_,f)owner=f end,IsOwned=function(_,f)return owner==f end,
+        SetText=function(_,t)title=t end,AddLine=function()end,Show=function()shown=true end,Hide=function()shown=false end}
+    local v=O.view;local prior=provider.QueryChartServices
+    local row={kind="vendor",x=v.playerX-.02,y=v.playerY-.02,name="Vendor one"}
+    function provider:QueryChartServices()return {status="historical-service-index",rows={row}}end
+    O:ClearDetails();assert(O:UpdateDetails(v,true));local pin=O.detailPins[1]
+    pin.scripts.OnEnter(pin);assert(shown and title=="Vendor one")
+    row.name="Vendor two";O.detailServiceCache=nil;assert(O:UpdateDetails(v,true));assert(not shown)
+    pin.scripts.OnEnter(pin);assert(shown and title=="Vendor two")
+    O:ClearDetails("stock-mode");assert(not shown)
+    row.name=secret;assert(O:UpdateDetails(v,true));pin=O.detailPins[1];pin.scripts.OnEnter(pin);assert(shown and title=="Vendor")
+    O:ClearDetails();assert(not shown)
+    O.detailReady=nil;O.detailPins=nil;refusedHover=true
+    assert(O:UpdateDetails(v,true));assert(O.detailCount==1 and O.detailPins[1].shown)
+    for _,p in ipairs(O.detailPins)do assert(not p.chartHoverReady and not p.motion and not p.click and not p.wheel)end
+    refusedHover=false;provider.QueryChartServices=prior;env.GameTooltip=nil
+    print("P0581 reused tooltip identity, secret name fallback, stock cleanup and partial hover refusal PASS")
+end)()
 O:Stop();for _,pin in ipairs(O.detailPins)do assert(not pin.shown and not pin.leader.shown)end
 print("P0573 actual live/edge/service detail rendering, secret/raid refusal, bounded cadence, collisions, and clear PASS")

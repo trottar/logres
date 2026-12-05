@@ -375,6 +375,9 @@ theme.minimapServiceArt = {
     },
 }
 
+-- P0581: player compass arrow, north-up source, transparent 24-unit footprint.
+theme.minimapPlayerArt = {texture = MEDIA_ROOT .. "Compass\\chart_player_arrow.tga"}
+
 theme.compass = {
     width = 400,
     height = 54,

@@ -137,12 +137,12 @@ print("P0562 exact tuple text, alias collision, restricted/format refusal and bo
 
 -- P0573: chart-specific service geography does not alter compass quotas or eligibility.
 map=1436;N.moduleEnabled=true;N.complete=true;N.serviceEnabled=true;N.serviceStatus="ready";N.serviceTruncated=false
-N.serviceRows={{x=.51,y=.5,npcID=1,serviceKinds={"flight","vendor"}},
+N.serviceRows={{x=.51,y=.5,npcID=1,name="Historical vendor",serviceKinds={"flight","vendor"}},
  {x=.52,y=.5,npcID=1,serviceKinds={"flight","vendor"}}, {x=.48,y=.5,npcID=2,serviceKinds={"repair"}},
  {x=.6,y=.6,npcID=3,serviceKinds={"inn"}},{x=.9,y=.9,npcID=4,serviceKinds={"inn"}}}
 local function services(enabled)return N:QueryChartServices(1436,500,500,1000,1000,100,enabled)end
 local sr=services({vendor=true,repair=true,inn=true});assert(sr.status=="historical-service-index" and #sr.rows==3)
-assert(sr.rows[1].npcID==1 and sr.rows[1].kind=="vendor" and sr.rows[1].x==.51 and sr.rows[2].npcID==2)
+assert(sr.rows[1].npcID==1 and sr.rows[1].name=="Historical vendor" and sr.rows[1].kind=="vendor" and sr.rows[1].x==.51 and sr.rows[2].npcID==2)
 assert(#services({flight=false,repair=true}).rows==1)
 map=1437;assert(services({inn=true}).status=="service-map-unverified");map=1436
 N.serviceRows={};for i=1,70 do N.serviceRows[i]={npcID=i,x=.5+i/10000,y=.5,serviceKind="inn"}end

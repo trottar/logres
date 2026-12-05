@@ -1782,6 +1782,8 @@ function NativeAccess:UpdateCleanBlipView(view,why,ordinaryIndoor)
 end
 function NativeAccess:GetBlipTrialStatus()
     local t=self.blipTrial
+    local s=self.liveMapShell
+    local cue=s and s.cleanBlipCue
     return {active=t~=nil,step=t and t.step or 0,pending=t and t.pending==true or false,
         requestedScale=self.blipTrialLastScale,restorePolicy=self.blipTrialRestorePolicy,
         wheelPolicy="native-unchanged",reason=self.blipTrialReason or "not-requested",
@@ -1789,7 +1791,10 @@ function NativeAccess:GetBlipTrialStatus()
         cleanReason=self.cleanBlipReason or "not-requested",
         cleanRecoveryPending=self.cleanBlipRecoveryLease~=nil,
         cleanRecoveryAttempts=self.cleanBlipRecoveryAttempts or 0,
-        cleanRecoveryResult=self.cleanBlipRecoveryResult or "not-requested"}
+        cleanRecoveryResult=self.cleanBlipRecoveryResult or "not-requested",
+        playerCueArt=s and s.cleanBlipArtShown==true or false,
+        playerCueHoverReady=cue and cue.chartHoverReady==true or false,
+        playerCueHoverShows=cue and cue.chartHoverShows or 0}
 end
 
 -- Only a deferred close of the still-valid lease may keep its read-only

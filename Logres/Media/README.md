@@ -259,3 +259,5 @@ P0548: `Compass/minimap_quest_field.tga` is an original 1024x1024 BGRA atlas for
 ## P0578 R1 expanded chart service symbols
 
 P0578 expands that same family to 19 roles (V, T, H, Tb, Pe, Ba, Rf, Tm added); the 1024x512 atlas preserves all eleven original 100x80 RGBA cells byte-for-byte. Current generator: `tools/render_p0578_service_markers.py`; source: `docs/design/navigation/P0578_SERVICE_MARKER_SOURCE.json`. P0577 generator is historical only. New artwork follows the approved palette; the individual additional silhouettes remain subject to user visual review. Existing 20x16 footprint, fallback, placement and navigation semantics unchanged.
+
+P0581 adds `Compass/chart_player_arrow.tga`, original 64x64 transparent engraved arrow, authored in `docs/design/navigation/P0581_PLAYER_ARROW.svg` and rendered by `tools/render_p0581_player_arrow.py` (authoring only). North-up art rotates around its center within the existing 24-unit reservation. No imported artwork; previous diamond/heading remains fallback. The 19-category service atlas is unchanged.

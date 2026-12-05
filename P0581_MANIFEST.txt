@@ -1,0 +1,37 @@
+P0581 Engraved player marker and chart hover
+Verified baseline: e6e52b76a257f498a46c3c0771b57d473456fdfd
+Candidate runtime version: 0.0.438-dev
+PREWRITE: 429/429 STATIC PASS
+POSTWRITE: 429/429 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Media/Compass/chart_player_arrow.tga
+Logres/Media/README.md
+Logres/Media/Theme.lua
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/QuestieDBNearby.lua
+docs/ROADMAP.md
+docs/design/navigation/P0581_PLAYER_ARROW.svg
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0580_CLEAN_MAP_RECOVERY.md
+docs/memory/evidence/P0581_PLAYER_MARKER_HOVER.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0581_player_marker_hover_contract.py
+tools/render_p0581_player_arrow.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0544_live_minimap_quests.lua
+tools/test_p0559_objective_territory.lua
+P0581_MANIFEST.txt

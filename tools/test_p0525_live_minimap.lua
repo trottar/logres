@@ -26,6 +26,9 @@ function methods:SetText(t) self.text=t end
 function methods:SetJustifyH(v) self.justify=v end
 function methods:SetFixedFrameStrata(v) self.fixedStrata=v end
 function methods:SetMouseClickEnabled(v) self.clickEnabled=v end
+function methods:IsMouseClickEnabled() return self.clickEnabled==true end
+function methods:SetMouseMotionEnabled(v) self.motionEnabled=v end
+function methods:IsMouseMotionEnabled() return self.motionEnabled==true end
 function methods:SetPropagateMouseClicks(v) self.propagateClicks=v end
 function methods:SetPropagateMouseMotion(v) self.propagateMotion=v end
 function methods:SetParent(parent) self.parent=parent;self.strata=parent:GetFrameStrata();self.level=parent:GetFrameLevel()+1 end
@@ -1086,7 +1089,34 @@ local button,cue,heading=s.cleanBlipButton,s.cleanBlipCue,s.cleanBlipHeading
 assert(s.cleanBlipReady and button and cue and heading and not cue.mouse and not cue.wheel)
 scale=1.25;local writes=scaleWrites
 open532();assert(native:GetBlipTrialStatus().clean and scale==0 and scaleWrites==writes+1)
-assert(button:IsVisible() and s.cleanBlipLabel.text=="Stock blips" and cue:IsVisible() and heading:IsVisible())
+assert(button:IsVisible() and s.cleanBlipLabel.text=="Stock blips" and cue:IsVisible())
+;(function()
+    local art=s.cleanBlipArt
+    assert(s.cleanBlipArtAvailable and art and art:IsVisible() and not heading:IsVisible())
+    assert(cue.point[2]==Minimap and cue.width==24 and cue.height==24 and art.rotation==0)
+    assert(cue.chartHoverReady and cue.motionEnabled and not cue.clickEnabled and cue.propagateMotion and not cue.wheel)
+    assert(not cue.scripts.OnClick and not cue.scripts.OnMouseDown)
+    assert(native:GetBlipTrialStatus().playerCueArt and native:GetBlipTrialStatus().playerCueHoverReady)
+    local shown,owner,title,lines=false,nil,nil,{}
+    GameTooltip={SetOwner=function(_,f)owner=f end,IsOwned=function(_,f)return f==owner end,
+        SetText=function(_,t)title=t;lines={} end,AddLine=function(_,t)lines[#lines+1]=t end,
+        Show=function()shown=true end,Hide=function()shown=false end}
+    cue.scripts.OnEnter(cue);assert(shown and title=="You" and lines[1]=="Player position and facing")
+    assert(native:GetBlipTrialStatus().playerCueHoverShows==1)
+    owner=button;cue.scripts.OnLeave(cue);assert(shown) -- don't hide another owner's tooltip
+    owner=cue;cue.scripts.OnLeave(cue);assert(not shown)
+    GameTooltip=nil
+    o.view.facing=math.pi/2;native:UpdateCleanBlipView(o.view);assert(art.rotation==math.pi/2 and art:IsVisible())
+    o.view.rotating=true;native:UpdateCleanBlipView(o.view);assert(art.rotation==0)
+    -- Force an optional artwork failure and retain the proven fallback.
+    local rotate=art.SetRotation;art.SetRotation=function()error("rotation refused")end
+    o.view.rotating=false;o.view.facing=math.pi;native:UpdateCleanBlipView(o.view)
+    assert(not art.shown and not s.cleanBlipArtAvailable and heading:IsVisible() and s.cleanBlipDot.shown and s.cleanBlipRim.shown)
+    assert(native:GetBlipTrialStatus().clean and scale==0 and scaleWrites==writes+1)
+    art.SetRotation=rotate
+    o.view.facing=0;native:UpdateCleanBlipView(o.view)
+    print("P0581 player arrow north-up, rotating, passive hover, optional rotation fallback PASS")
+end)()
 assert(cue.point[2]==Minimap and heading.point[4]==0 and heading.point[5]==10)
 assert(not click and not motion and wheel and wheelReads==0 and wheelWrites==0)
 assert(o.cleanBlipOwner==native and detailUpdates>0)
@@ -1211,4 +1241,22 @@ open532();assert(status().clean);indoor();assert(native:StepBlipTrial());assert(
 assert(native:RestoreBlipTrial("manual"));assert(native:ToggleLiveMinimap("binding"));restored532()
 assert(wheelReads==0 and wheelWrites==0)
 print("P0580 indoor restore, readiness wait, one-shot recovery, repeated cycles, Keep stock, refusal, combat and close PASS")
+end)()
+;(function()
+    local shell=Logres.MinimapPreview:NewLiveShell();assert(shell:Build())
+    local set=methods.SetTexture;methods.SetTexture=function(self,t)
+        if t:find("chart_player_arrow.tga",1,true) then return false end
+        return set(self,t)
+    end
+    local motion=methods.SetMouseMotionEnabled
+    methods.SetMouseMotionEnabled=nil
+    assert(shell:BuildCleanBlipControls(native))
+    methods.SetTexture=set;methods.SetMouseMotionEnabled=motion
+    shell.root:Show()
+    assert(not shell.cleanBlipArtAvailable and not shell.cleanBlipCue.chartHoverReady)
+    assert(not shell.cleanBlipCue.mouse and not shell.cleanBlipCue.wheel and not shell.cleanBlipCue.clickEnabled)
+    assert(shell:RenderCleanBlipCue({rotating=false,facing=0},Minimap))
+    assert(shell.cleanBlipHeading:IsVisible() and not shell.cleanBlipArt.shown)
+    shell:RenderCleanBlipState(false,false,false);assert(not shell.cleanBlipCue.shown)
+    print("P0581 player asset and hover capability refusal retain passive fallback PASS")
 end)()
