@@ -3712,7 +3712,7 @@ local function printHelp()
     emit("  /logres aurastatusprobe")
     emit("  /logres worldtargetprobe")
     emit("  /logres ambientnpc [radius 10–200|category on/off]")
-    emit("  /logres minimapartpreview | minimapcapability | nativeui minimap")
+    emit("  /logres minimapartpreview | minimapcapability | nativeui minimap | indoorchart")
     emit("  /logres bliptrial [toggle|next|refresh|restore] (developer trial; normal scale 1 reset if no getter)")
     emit("  /logres questiedbprobe")
     emit("  /logres navigationsourceprobe")
@@ -3822,6 +3822,12 @@ local function handleCommand(message)
         local s=native:GetBlipTrialStatus()
         emit("Blip trial: "..reason.."; requested scale="..tostring(s.requestedScale).."; restore="..tostring(s.restorePolicy))
         if not ok then emit("Trial refused/deferred; restore before leaving map. Reload out of combat if restoration fails.") end
+        return
+    end
+
+    if command == "indoorchart" then
+        local enabled=Logres.LiveMinimapQuests:ToggleIndoorTrial()
+        emit("Indoor chart comparison: "..(enabled and "ON (stock retained)" or "OFF"))
         return
     end
 

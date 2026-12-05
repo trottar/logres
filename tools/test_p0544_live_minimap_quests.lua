@@ -904,3 +904,44 @@ end
 end)()
 O:Stop();for _,pin in ipairs(O.detailPins)do assert(not pin.shown and not pin.leader.shown)end
 print("P0573 actual live/edge/service detail rendering, secret/raid refusal, bounded cadence, collisions, and clear PASS")
+
+-- P0584: opt-in indoor preview is passive and never reaches clean acquisition.
+do
+    locked=false;outdoors=false;inInstance=false;basis="ordinary-world-basis-candidate"
+    local access={liveMapLease={},liveMapRequested=true,cleanBlipsWanted=true}
+    modules.NativeAccess=access
+    local projection=probe.ReadMinimapProjection
+    local trialBuild="71139"
+    function probe:ReadMinimapProjection(...)
+        local v=projection(self,...);v.build=trialBuild;return v
+    end
+    function frameMethods:SetRotation(angle)self.rotation=angle;return true end
+    L.Theme.minimapPlayerArt=authored.Theme.minimapPlayerArt
+    O=fresh();O:Start(shell);assert(not O.view and O.ordinaryIndoor)
+    local indoorCallbacks,outdoorCallbacks=0,0
+    O.cleanBlipOwner={UpdateCleanBlipView=function(_,view,why,indoor)
+        if view then assert(view.surfaceScope=="outdoor-zone-trial");outdoorCallbacks=outdoorCallbacks+1
+        elseif indoor then assert(type(why)=="string");indoorCallbacks=indoorCallbacks+1 end
+    end}
+    assert(O:ToggleIndoorTrial());assert(O.view and O.view.surfaceScope=="indoor-zone-comparison" and O.ordinaryIndoor)
+    assert(O:GetDebugStatus().indoorTrialActive and O.indoorTrialCueShown and O.detailServiceCount>0 and O.markers>0)
+    assert(not O.lastClickable and O.cache.floorKey==O.view.floorKey and indoorCallbacks==1)
+    local w=writes;for _,b in ipairs(O.buttons) do assert(not b.mouse);b.scripts.OnClick(b) end;assert(writes==w)
+    local generation=O.cache.generation
+    access.blipTrial={pending=true};O:Tick();assert(not O.presented and not O.indoorTrialCueShown)
+    access.blipTrial=nil;O:Tick();assert(O.presented and O.indoorTrialCueShown)
+    access.cleanBlipsWanted=false;O:Tick();assert(not O.presented and not O.indoorTrialCueShown)
+    access.cleanBlipsWanted=true;O:Tick();assert(O.presented)
+    locked=true;O:Tick();assert(not O.presented and not O.indoorTrialCueShown);locked=false
+    inInstance=true;O:Tick();assert(not O.presented and not O.ordinaryIndoor);inInstance=false
+    trialBuild="other";O:Tick();assert(not O.presented and O.ordinaryIndoor);trialBuild="71139"
+    basis="player-world-mismatch";O:Tick();assert(not O.presented);basis="ordinary-world-basis-candidate"
+    O:Tick();assert(O.presented)
+    local before=O.cache.generation;outdoors=true;O:Tick()
+    assert(O.view.surfaceScope=="outdoor-zone-trial" and not O.indoorTrialCueShown and O.cache.generation>before and outdoorCallbacks==1)
+    outdoors=false;O:Tick();assert(O.indoorTrialCueShown and O.cache.generation>generation)
+    assert(not O:ToggleIndoorTrial());assert(not O.view and not O.indoorTrialCueShown)
+    O:Stop();assert(not O.running and not O.indoorTrialCueShown)
+    probe.ReadMinimapProjection=projection;modules.NativeAccess=nil
+end
+print("P0584 opt-in passive indoor comparison, no clean view/click, context isolation and cleanup PASS")

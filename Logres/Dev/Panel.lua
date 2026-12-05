@@ -69,6 +69,7 @@ local WORLD_TRIAL_PANEL_ACTIONS = {
     {id = "blipScaleRefresh", label = "Refresh Native Blips", command = "bliptrial refresh"},
     {id = "blipScaleRestore", label = "Restore Blips", command = "bliptrial restore"},
     {id = "cleanStockToggle", label = "Clean / Stock Blips", command = "bliptrial toggle"},
+    {id = "indoorChartComparison", label = "Indoor Chart Trial", command = "indoorchart"},
 }
 
 local function ensureDiagnosticsDB()
@@ -577,7 +578,7 @@ function Logres:CaptureBugIncident()
     local liveMinimapStatus = ownedTraceStatus(function()
         return Logres.LiveMinimapQuests:GetDebugStatus()
     end)
-    incident.snapshot.liveMinimapQuests = pickTraceStatus(liveMinimapStatus, {"running","reason","combatPresentation","markerInputEnabled","mapID","instanceID","surfaceScope","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldMeshGrid","fieldMotionInterval","fieldRebuilds","fieldTranslations","fieldTileWrites","fieldPool","fieldFailures","perimeterReady","perimeterSegments","perimeterFailures","perimeterPool",
+    incident.snapshot.liveMinimapQuests = pickTraceStatus(liveMinimapStatus, {"running","reason","combatPresentation","markerInputEnabled","mapID","instanceID","surfaceScope","indoorTrialWanted","indoorTrialActive","indoorTrialCueShown","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldMeshGrid","fieldMotionInterval","fieldRebuilds","fieldTranslations","fieldTileWrites","fieldPool","fieldFailures","perimeterReady","perimeterSegments","perimeterFailures","perimeterPool",
         "densityNativeRows","densityProviderRows","densityChecks","densityTotalChecks","densityPasses","densityPending","densityBatchReason","densityBudgetSubset","densityLimited","densityVetoed","densityWithheld","densityFailures","densityLineStatus","fieldReady","playerX","playerY",
         "objectIndexStatus","objectIndexedRows","objectIndexWithheld","objectQualifiedRows","objectModelStatus","objectChecked","objectLimited","objectDeferred","objectWithheld","objectFailures","nearestObjectID","nearestObjectQuestID","nearestObjectReason",
         "densityCompletenessReason","densityLocalHistoryIncomplete",

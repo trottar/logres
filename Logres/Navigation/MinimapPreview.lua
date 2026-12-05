@@ -1807,6 +1807,7 @@ do
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
         self.lastDraw=nil;self.fieldMesh=nil;self.fieldOffsetX=nil;self.fieldOffsetY=nil;self.lastClickable=false
         self.turnInDirections=nil;self.offsetMarkers=0;self.detailReservations=nil
+        self:ClearIndoorTrialCue()
         self:ClearDetails(reason);self:ClearTerritory();self:ClearPerimeter()
         if not self.presented then return end
         self.presented=false
@@ -1839,29 +1840,79 @@ do
         end
         self.combatMode=combat==true
         if not self.shellRoot or read(self.shellRoot.IsShown,self.shellRoot)~=true then return nil,"shell-hidden" end
-        -- A zone map is not proof of multi-floor compatibility. Limit this
-        -- first live trial to ordinary outdoor, non-instanced zone charts.
+        -- P0584: an explicitly enabled, passive comparison is not floor
+        -- qualification. Keep the normal indoor stock/recovery path intact.
         local outdoors,instanced=read(IsOutdoors),read(IsInInstance)
+        local indoor=outdoors==false and instanced==false
         if outdoors~=true or instanced~=false then
-            return nil,"surface-context-unavailable",outdoors==false and instanced==false
+            local access=Logres:GetModule("NativeAccess")
+            if not (indoor and self.indoorTrialWanted==true and combat==false
+                and access and access.cleanBlipsWanted~=false and access.liveMapLease
+                and access.liveMapRequested and not access.liveMapClosePending) then
+                return nil,"surface-context-unavailable",outdoors==false and instanced==false
+            end
         end
         if not ordinary(Minimap) or Minimap~=self.nativeMap then return nil,"native-map-identity-changed" end
         local probe=Logres:GetModule("NavigationSourceProbe")
-        if not probe or not probe.ReadMinimapProjection then return nil,"projection-unavailable" end
+        if not probe or not probe.ReadMinimapProjection then return nil,"projection-unavailable",indoor end
         local view=probe:ReadMinimapProjection(nil,false)
-        if view.reason~="ordinary-world-basis-candidate" then return nil,view.reason end
-        if view.mapType~=3 then return nil,"surface-map-type-unsupported" end
-        if view.shape~="SQUARE" then return nil,"surface-shape-unsupported" end
+        if view.reason~="ordinary-world-basis-candidate" then return nil,view.reason,indoor end
+        if view.mapType~=3 then return nil,"surface-map-type-unsupported",indoor end
+        if view.shape~="SQUARE" then return nil,"surface-shape-unsupported",indoor end
+        if indoor and view.build~="71139" then return nil,"indoor-trial-build-unverified",true end
         view.combat=self.combatMode
         view.surfaceScope="outdoor-zone-trial"
         view.floorKey="outdoor-zone:"..view.mapID
+        if indoor then
+            view.surfaceScope="indoor-zone-comparison"
+            view.floorKey="indoor-comparison:"..view.mapID
+        end
         -- Dimensions are those of our own anchored frame in its local scale.
         -- Using the screen-space lease size here would double-scale offsets.
         local w,h=read(self.root.GetWidth,self.root),read(self.root.GetHeight,self.root)
-        if not number(w,32,2000) or not number(h,32,2000) or math.abs(w-h)>1 then return nil,"owned-geometry-unavailable" end
+        if not number(w,32,2000) or not number(h,32,2000) or math.abs(w-h)>1 then return nil,"owned-geometry-unavailable",indoor end
         view.width,view.height=w,h
         view.x,view.y=view.playerX*view.mapWidth,view.playerY*view.mapHeight
-        return view
+        return view,nil,indoor
+    end
+    function Overlay:ToggleIndoorTrial()
+        self.indoorTrialWanted=self.indoorTrialWanted~=true
+        if self.running then self:Tick() end
+        return self.indoorTrialWanted
+    end
+    function Overlay:ClearIndoorTrialCue()
+        local cue=self.indoorTrialCue
+        if cue then hideChartMarkerTooltip(cue);cue:Hide() end
+        self.indoorTrialCueShown=false;self.indoorTrialAngle=nil
+    end
+    function Overlay:RenderIndoorTrialCue(view)
+        -- Independent owned comparison artwork: never acquire the clean cue
+        -- or hide the stock arrow. A missing texture just leaves stock usable.
+        local policy=Logres.Theme.minimapPlayerArt
+        local angle=view.rotating and 0 or view.facing
+        if not policy or not number(angle,-2*math.pi,2*math.pi) then self:ClearIndoorTrialCue();return end
+        if self.indoorTrialCueReady==nil then
+            self.indoorTrialCueReady=pcall(function()
+                local cue=CreateFrame("Frame",nil,self.root);self.indoorTrialCue=cue
+                cue:Hide();cue:EnableMouse(false);cue:EnableMouseWheel(false)
+                cue:SetSize(24,24);cue:SetPoint("CENTER",self.root,"CENTER",0,0)
+                cue:SetFrameStrata(OVERLAY_STRATA);cue:SetFrameLevel(MARKER_LEVEL+2)
+                local art=cue:CreateTexture(nil,"OVERLAY");self.indoorTrialArt=art
+                art:SetAllPoints(cue)
+                local loaded=art:SetTexture(policy.texture)
+                assert(ordinary(loaded) and loaded~=false and type(art.SetRotation)=="function")
+                prepareChartMarkerHover(cue,function() return "You",{"Indoor comparison — alignment unverified"} end)
+            end)
+        end
+        if not self.indoorTrialCueReady then self:ClearIndoorTrialCue();return end
+        if self.indoorTrialCueShown and self.indoorTrialAngle==angle then return end
+        local ok=pcall(function()
+            local rotated=self.indoorTrialArt:SetRotation(angle)
+            assert(ordinary(rotated) and rotated~=false)
+            self.indoorTrialCue:Show()
+        end)
+        self.indoorTrialCueShown=ok;self.indoorTrialAngle=ok and angle or nil
+        if not ok then self.indoorTrialCueReady=false;self:ClearIndoorTrialCue() end
     end
     function Overlay:FocusedID()
         local id=read(C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID)
@@ -1877,7 +1928,7 @@ do
         return "unknown"
     end
     function Overlay:CanClick()
-        if self.markerClickReady~=true or not modifierFree() or not unlocked()
+        if self.ordinaryIndoor==true or self.markerClickReady~=true or not modifierFree() or not unlocked()
             or Logres:GetPreference("activeQuestEnabled")~=true then return false end
         if type(ChatEdit_GetActiveWindow)=="function" then
             local ok,window=pcall(ChatEdit_GetActiveWindow)
@@ -1895,7 +1946,8 @@ do
         if not button.choices or not self.cache or not self:CanClick() then return end
         local view=self:Context()
         local prior=self.lastDraw
-        if not view or not prior or view.mapID~=prior.mapID or view.instanceID~=prior.instanceID
+        if not view or not prior or view.surfaceScope=="indoor-zone-comparison"
+            or view.mapID~=prior.mapID or view.instanceID~=prior.instanceID
             or view.radius~=prior.radius or view.rotating~=prior.rotating
             or (view.x-prior.x)^2+(view.y-prior.y)^2>25
             or (view.rotating and math.abs(view.facing-prior.facing)>0.05) then return end
@@ -2172,7 +2224,7 @@ do
         local rows=provider and provider.rows
         local state=provider and provider.state
         local reusable=not self.dirty and cache and cache.mapID==view.mapID and cache.instanceID==view.instanceID
-            and cache.mapWidth==view.mapWidth and cache.mapHeight==view.mapHeight
+            and cache.floorKey==view.floorKey and cache.mapWidth==view.mapWidth and cache.mapHeight==view.mapHeight
             and cache.revision==revision and cache.rows==rows and cache.state==state and cache.includeTrivial==includeTrivial
             and view.radius+math.sqrt((view.x-cache.x)^2+(view.y-cache.y)^2)<=cache.radius
         if reusable and view.combat and cache.pending then
@@ -2218,7 +2270,7 @@ do
         if view.combat and result.densityPending==true then
             result.densityPending=false;result.densityBatchReason="combat-continuation-deferred"
         end
-        cache={mapID=view.mapID,instanceID=view.instanceID,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
+        cache={mapID=view.mapID,instanceID=view.instanceID,floorKey=view.floorKey,mapWidth=view.mapWidth,mapHeight=view.mapHeight,
             revision=revision,rows=rows,state=state,includeTrivial=includeTrivial,x=x,y=y,playerX=px,playerY=py,radius=result.radius,generation=self.generation,
             pending=result.densityPending==true,batch=result.densityPending==true and batch or nil,
             model=(qualified or budgetSubset) and model or nil,accepted=accepted or {},result=result,territory=territory,
@@ -2307,7 +2359,7 @@ do
         self.markerDirty=false;self.lastFocus=focused;self.lastClickable=click
         self.markers,self.overlapGroups=#groups,overlaps
         self.renderCount=(self.renderCount or 0)+1
-        self.reason="outdoor-zone-trial";self.root:Show()
+        self.reason=view.surfaceScope;self.root:Show()
     end
     function Overlay:Tick()
         self.ordinaryIndoor=false
@@ -2318,11 +2370,23 @@ do
                 if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil,why,ordinaryIndoor) end
                 self.view=nil;self.cache=nil;self.dirty=true;self:Clear(why);return
             end
+            if ordinaryIndoor then
+                -- The clean owner must see the original indoor-loss signal,
+                -- never the comparison view. Restore native state first.
+                if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil,"surface-context-unavailable",true) end
+                local access=Logres:GetModule("NativeAccess")
+                if not access or access.blipTrial or access.cleanBlipsWanted==false then
+                    self.view=nil;self.cache=nil;self.dirty=true;self:Clear("indoor-trial-stock-not-ready");return
+                end
+            end
             if self.view and self.view.combat and not view.combat then self.dirty=true end
             self.view=view
             local cache=self:RefreshCache(view)
             self:Draw(view,cache)
-            if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(view) end
+            if ordinaryIndoor then
+                self:RenderIndoorTrialCue(view)
+                self:UpdateDetails(view,false)
+            elseif self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(view) end
         end)
         if not ok then
             self.queryFailures=(self.queryFailures or 0)+1
@@ -2365,6 +2429,9 @@ do
         return {running=self.running==true,reason=self.reason or "inactive",mapID=v.mapID,instanceID=v.instanceID,
             combatPresentation=v.combat==true and self.presented==true,markerInputEnabled=self.presented==true and self.lastClickable==true,
             surfaceScope=v.surfaceScope,zoom=v.zoom,radius=v.radius,
+            indoorTrialWanted=self.indoorTrialWanted==true,
+            indoorTrialActive=v.surfaceScope=="indoor-zone-comparison" and self.presented==true,
+            indoorTrialCueShown=self.indoorTrialCueShown==true,
             densityReason=self.fieldReady==false and "field-capability-unavailable" or c.densityReason or d.densityStatus,
             densitySource=d.densityStatus,acceptedSource=d.densityMapStatus,markerReady=self.markerReady==true,
             densityNativeRows=d.densityNativeRows,densityProviderRows=d.densityProviderRows,

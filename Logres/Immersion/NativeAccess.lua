@@ -1733,7 +1733,8 @@ function NativeAccess:TryCleanBlips()
         or Logres:GetPreference("immersionEnabled")~=true or not l or not mapFrameSafe(l.map)
         or not mapOrdinary(Minimap) or l.map~=Minimap then return refuse("live-map-unavailable") end
     if not s or not s.cleanBlipReady or not s.chartTrackingButton or not o or o.nativeMap~=l.map
-        or not o.running or not o.presented or not o.view or o.view.combat~=false
+        or not o.running or o.ordinaryIndoor==true or not o.presented or not o.view or o.view.combat~=false
+        or o.view.surfaceScope=="indoor-zone-comparison"
         or not mapOrdinary(o.view.build) or o.view.build~="71139"
         or not o.fieldReady or not o.markerReady or not o.territoryReady
         or not o.cache or not o.cache.result or o.cache.result.densityMapStatus~="ordinary-list" then
@@ -1796,6 +1797,7 @@ function NativeAccess:UpdateCleanBlipView(view,why,ordinaryIndoor)
             or (not view and (not why or why=="shell-hidden" or why=="inactive" or why=="native-map-identity-changed")) then
             self:CancelCleanBlipRecovery("lease-or-context-ended");self:RefreshCleanBlipControl()
         elseif not t and view and view.combat==false and blipUnlocked()
+            and o.ordinaryIndoor~=true and view.surfaceScope~="indoor-zone-comparison"
             and o.presented and o.fieldReady and o.markerReady and o.territoryReady
             and o.cache and o.cache.result and o.cache.result.densityMapStatus=="ordinary-list" then
             -- Consume before the attempt, including refusal. Repeated ordinary

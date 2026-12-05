@@ -1325,6 +1325,11 @@ end)()
     open532();assert(status().cleanRecoveryPending and status().cleanRecoveryResult=="indoor-open-pending")
     assert(not status().active and o.cleanBlipOwner==native and tracking:IsVisible() and not button:IsVisible() and scaleWrites==before)
     for i=1,4 do o.cleanBlipOwner:UpdateCleanBlipView(nil,"surface-context-unavailable",true) end
+    -- P0584: even a fully drawn indoor comparison cannot acquire or consume.
+    o.presented=true;o.view.surfaceScope="indoor-zone-comparison"
+    local acquired,reason=native:TryCleanBlips();assert(not acquired and reason=="chart-replacement-unavailable")
+    o.cleanBlipOwner:UpdateCleanBlipView(o.view)
+    assert(status().cleanRecoveryPending and status().cleanRecoveryAttempts==attempts and scaleWrites==before)
     outdoor(true);outdoor(false,"unknown");assert(scaleWrites==before and status().cleanRecoveryPending)
     locked=true;outdoor(false);assert(scaleWrites==before and status().cleanRecoveryPending);locked=false
     outdoor(false);assert(status().clean and status().trackingReplacement and scale==0 and scaleWrites==before+1)
