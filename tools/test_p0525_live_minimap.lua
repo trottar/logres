@@ -640,7 +640,9 @@ assert(s.locationName.text==location and s.locationName.color[1]==0.94)
 s.locationHeader.scripts.OnMouseDown();s.locationHeader.scripts.OnClick();assert(worldOpens==1)
 s.locationHeader.scripts.OnMouseDown();s.locationHeader.scripts.OnDragStart();assert(s.dragging)
 s.locationHeader.scripts.OnDragStop();s.locationHeader.scripts.OnClick();assert(worldOpens==1)
-assert(s.locationHeader.strata=="HIGH" and s.moveOverlay.strata=="DIALOG" and s.moveOverlay.fixedStrata)
+assert(s.root.strata=="LOW" and s.root.level==1 and MinimapCluster.strata=="LOW" and MinimapCluster.level==3)
+assert(s.locationHeader.strata=="LOW" and s.locationHeader.level==30 and s.moveOverlay.strata=="LOW" and s.moveOverlay.level==81 and s.moveOverlay.fixedStrata)
+assert(s.terrainInset.level==41 and s.terrainInset.level<s.moveOverlay.level)
 alt=true;native:OnNativeEvent("MODIFIER_STATE_CHANGED");assert(s.moveOverlay.shown and s.moveOverlay.clickEnabled and s.moveOverlay.propagateClicks==false)
 local before=native:GetDebugStatus()
 s.moveOverlay.scripts.OnMouseDown(s.moveOverlay,"RightButton");assert(not s.dragging)
@@ -1112,6 +1114,8 @@ function o:Stop() self.running=false;self.presented=false;assert(not self.cleanB
 Logres.LiveMinimapQuests=o
 local button,cue,heading=s.chartTrackingButton,s.cleanBlipCue,s.cleanBlipHeading
 assert(s.cleanBlipReady and button and cue and heading and not cue.mouse and not cue.wheel)
+assert(button.strata=="LOW" and button.level==25 and cue.strata=="LOW" and cue.level==25)
+assert(s.chartTrackingMenu.strata=="LOW" and s.chartTrackingMenu.level==40 and s.chartTrackingMenu.fixedStrata)
 scale=1.25;local writes=scaleWrites
 open532();assert(native:GetBlipTrialStatus().clean and scale==0 and scaleWrites==writes+1)
 assert(button:IsVisible() and not tracking:IsShown() and not tracking.Button:IsVisible() and cue:IsVisible() and native:GetBlipTrialStatus().trackingReplacement)

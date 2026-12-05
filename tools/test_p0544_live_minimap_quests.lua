@@ -135,11 +135,13 @@ O:Start(shell);local d=O:GetDebugStatus()
 assert(O.running and O.root.shown and d.regions==1 and d.tiles>0 and d.peakDensity>0.99 and d.peakDensity<=1 and d.fieldGrid==64 and d.fieldPool<=4356,d.reason)
 assert(d.markers==1 and d.overlapGroups==1 and d.acceptedRows==3 and queried==1)
 assert(O.root.parent==env.UIParent and O.root.anchor==native and O.root.mouse==false and O.root.wheel==false)
-assert(d.layerPolicy=="independent-high-terrain-anchor" and d.overlayStrata=="HIGH" and d.overlayLevel==20 and d.overlayShown==true)
-assert(d.markerStrata=="HIGH" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
+assert(d.layerPolicy=="independent-low-terrain-anchor" and d.overlayStrata=="LOW" and d.overlayLevel==20 and d.overlayShown==true)
+assert(d.markerStrata=="LOW" and d.markerLevel==22 and O.root.fixedStrata and O.root.fixedLevel and d.markerClickReady)
 local first=O.buttons[1];assert(first.mouse and first.shown and #first.choices==2 and first.passThrough=="RightButton")
 assert(#O.field<=4356 and d.renderPolicy=="merged-gaussian-diamond-perimeter")
 assert(O.fieldRoot.alpha==.65 and O.fieldRoot.parent==O.root and O.fieldRoot.mouse==false and O.fieldRoot.wheel==false and O.fieldRoot.level==21)
+assert(O.fieldRoot.strata=="LOW" and O.territoryRoot.strata=="LOW" and O.territoryRoot.level==22)
+assert(O.buttons[1].turnInLine.parent.strata=="LOW")
 local R=L.MinimapQuestRegions
 -- P0567 actual material planner: separated compact clusters, non-overlap,
 -- boundary-only connections, deterministic grading and clipped segments.

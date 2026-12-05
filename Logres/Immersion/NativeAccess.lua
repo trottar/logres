@@ -1448,7 +1448,7 @@ function NativeAccess:BuildLiveMinimap()
         Logres.MinimapPreview.StopDrag(s)
         if moving and owner:SaveLiveMinimapPosition() then s.moveSaves=(s.moveSaves or 0)+1 end
     end
-    shell.root:SetFrameStrata("MEDIUM")
+    shell.root:SetFrameStrata("LOW")
     shell:ConfigureLiveInputLayers()
     pcall(shell.BuildCleanBlipControls,shell,owner)
     shell.OpenWorldMap=function()
@@ -2291,7 +2291,7 @@ function NativeAccess:OpenLiveMinimap()
         -- Keep the parchment shell translucent; restore the captured stock alpha on release.
         frame:SetAlpha(1)
         lease.requestedAlpha = 1
-        frame:SetFrameStrata("MEDIUM")
+        frame:SetFrameStrata("LOW")
         frame:SetFrameLevel(shell.root:GetFrameLevel() + 2)
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", shell.viewport, "CENTER", 0, 0)

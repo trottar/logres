@@ -15,7 +15,7 @@ opening=n.split('function NativeAccess:OpenLiveMinimap()',1)[1].split('function 
 assert opening.index('Logres.LiveMinimapQuests.Start')<opening.index('self:TryCleanBlips()')
 assert 'SetTracking' not in trial and 'ClearAllTracking' not in trial and 'OnUpdate' not in n
 cue=v.split('function Preview:BuildCleanBlipControls(owner)',1)[1].split('-- P0535: isolated',1)[0]
-for t in ('host:Hide()','cue:EnableMouse(false);cue:EnableMouseWheel(false)','button:SetFrameStrata("HIGH")','PrepareChartTracking(stockButton)','self.chartTrackingHost:Hide()','chart_tracking.tga','cue:SetPoint("CENTER",map,"CENTER",0,0)','-math.sin(angle)*10,math.cos(angle)*10','ordinary(view.facing)','heading:Hide()'):
+for t in ('host:Hide()','cue:EnableMouse(false);cue:EnableMouseWheel(false)','button:SetFrameStrata("LOW")','PrepareChartTracking(stockButton)','self.chartTrackingHost:Hide()','chart_tracking.tga','cue:SetPoint("CENTER",map,"CENTER",0,0)','-math.sin(angle)*10,math.cos(angle)*10','ordinary(view.facing)','heading:Hide()'):
     assert t in cue,t
 assert 'self.cleanBlipOwner:UpdateCleanBlipView(view)' in v and 'self.cleanBlipOwner:UpdateCleanBlipView(nil)' in v
 assert 'TryCleanBlips' not in v and '"clean","cleanWanted","cleanReason","cleanRecoveryPending"' in d

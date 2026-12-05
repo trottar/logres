@@ -1,0 +1,32 @@
+P0590 Unified live chart stacking
+Verified baseline: 8aeec52618976e3faab4140347eca0ec5fc92d0d
+Candidate runtime version: 0.0.447-dev
+PREWRITE: 438/438 STATIC PASS
+POSTWRITE: 438/438 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0590_CHART_STACKING.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0532_minimap_interaction_contract.py
+tools/check_p0535_chart_prototype_contract.py
+tools/check_p0545_minimap_overlay_layers_contract.py
+tools/check_p0572_clean_chart_blips_contract.py
+tools/check_p0590_chart_stacking_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0544_live_minimap_quests.lua
+P0590_MANIFEST.txt

@@ -94,10 +94,10 @@ P0356 XP/P0355 primary stock ownership: evidence/handoffs. P0321/L-019 BLOCKED, 
 
 ## Safety gates and negative evidence
 
-P0321 GossipFrame restoration FIRST contingent in-client gate; L-022 focused-quest artifact, L-027 native popup, L-028 target debuffs OPEN; L-019 public distribution BLOCKED; L-031 natural compass validation DEFERRED. Runtime UNVERIFIED. P0354 R0 Git SHA guard, P0354 R1 check_checker_version_policy.py, P0354 R2 check_memory_health.py: REFUSED with zero tracked writes; P0354 R3 passed. P0355 R0 handoff assertion REFUSED before shadow checks, zero tracked writes. P0355 R1 historical P0354 checker REFUSED at 191/226 because check_memory_health.py marker missing; zero tracked writes. P0353 R0 checker refusal preserved. See `docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md`, `docs/memory/handoffs/P0353_FULL_HANDOFF_ARCHIVE.md`, and P0355 evidence. P0337 `cfdc07af` and D-046 preview-first, D-047 frozen camera, D-048 offline only preserved.
+P0321 GossipFrame restoration FIRST contingent in-client gate; L-022 focused-quest artifact, L-027 native popup, L-028 target debuffs OPEN; L-019 public distribution BLOCKED; L-031 natural compass validation DEFERRED. Runtime UNVERIFIED. P0354 R0 SHA guard, P0354 R1 check_checker_version_policy.py, P0354 R2 check_memory_health.py: REFUSED with zero writes; P0354 R3 passed. P0355 R0 handoff assertion REFUSED pre-shadow, zero writes. P0355 R1 historical P0354 checker REFUSED at 191/226 because check_memory_health.py marker missing; zero tracked writes. P0353 R0 checker refusal preserved. See `docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md`, `docs/memory/handoffs/P0353_FULL_HANDOFF_ARCHIVE.md`, and P0355 evidence. P0337 `cfdc07af` and D-046 preview-first, D-047 frozen camera, D-048 offline only preserved.
 
 ## Next action
 
-P0583/84/86–88 PASS;P0585 FAIL;P0589 R0 REFUSED/R1.
+P0583/84/86–88 PASS;P0585 FAIL;P0589 R0 REFUSED/R1 PASS;P0590 L-025.
 
 P0317 P0318 P0319 P0320 P0321 P0322 P0323 P0324 P0325 P0326 P0327 P0328 P0329 P0330 P0331 P0332 P0333 P0334 P0335 P0336 P0337 P0338 P0339 P0340 P0341 P0342 P0343 P0344 P0345 P0346 P0347 P0348 P0349 P0350 P0351 P0352 P0353 P0354 P0355
