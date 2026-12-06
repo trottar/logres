@@ -8,7 +8,10 @@ n=read('Logres/Immersion/NativeAccess.lua');v=read('Logres/Navigation/MinimapPre
 d=read('Logres/Quest/Dialogue.lua');f=read('Logres/Quest/FlightWindow.lua')
 lease=n.split('-- P0593: chart artwork remains HIGH;',1)[1].split('-- P0591: preserve the proven',1)[0]
 registry=lease.split('local CHART_FOREGROUND_ROOTS = {',1)[1].split('}',1)[0]
-names=('MerchantFrame','CharacterFrame','PlayerSpellsFrame','ProfessionsFrame','WorldMapFrame','QuestLogPopupDetailFrame','QuestFrame','GossipFrame','ClassTrainerFrame','BankFrame','TradeFrame','GuildRegistrarFrame','PetitionFrame','TabardFrame','MailFrame','AuctionHouseFrame','TaxiFrame')
+names=('MerchantFrame','CharacterFrame','PlayerSpellsFrame','ProfessionsFrame','QuestFrame','GossipFrame','ClassTrainerFrame','BankFrame','TradeFrame','GuildRegistrarFrame','PetitionFrame','TabardFrame','MailFrame','AuctionHouseFrame','TaxiFrame')
+# P0594 explicitly removes native world-map owners after the reproduced blank
+# quest list. Retain exact allowlist verification for all other P0593 roots.
+registry="\n".join(line.split("--",1)[0] for line in registry.splitlines())
 assert set(registry.replace('"','').replace(',',' ').split())==set(names)
 for token in ('CHART_FOREGROUND_NAMES[name]==true','mapOrdinary(_G[name])','_G[name]==frame','foregroundParent(frame,UIParent)','not mapFrameSafe(frame)','mapOrdinary(current)','FOREGROUND_LIMIT=1024','depth>24','foregroundMethod(node,"GetNumChildren")','foregroundMethod(node,"GetChildren")','mapNumber(count,0,FOREGROUND_LIMIT,true)','not visit(children[i],node,depth+1)','rows[#rows+1]={frame=node,parent=parent,original=strata','target=FOREGROUND_ORDER[strata]>=FOREGROUND_ORDER[original]','not mapUnlocked()','self:IsChartBuildSupported(b)','leases[name]=t;t.acquiring=true','foregroundWrite(row.frame,row.parent,row.target)','foregroundWrite(row.frame,row.parent,row.restore)','if existing.applied and not existing.pending then return true end','external-root-preserved','restore-readback-refused','acquire-rolled-back','"OnHide"','"OnShow"','name=="TaxiFrame"','self.chartFlightRecovery~=frame'):
     assert token in lease,token

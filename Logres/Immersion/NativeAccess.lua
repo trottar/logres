@@ -1887,13 +1887,15 @@ end
 -- Exact native roots are source-defined, never discovered by frame enumeration.
 local CHART_FOREGROUND_ROOTS = {
     "MerchantFrame", "CharacterFrame", "PlayerSpellsFrame", "ProfessionsFrame",
-    "WorldMapFrame", "QuestLogPopupDetailFrame", "QuestFrame", "GossipFrame",
+    -- P0594: the world map and its quest-detail popup are native-owned.
+    -- Their independently managed strata must not enter this transaction.
+    "QuestFrame", "GossipFrame",
     "ClassTrainerFrame", "BankFrame", "TradeFrame", "GuildRegistrarFrame",
     "PetitionFrame", "TabardFrame", "MailFrame", "AuctionHouseFrame", "TaxiFrame",
 }
 local CHART_FOREGROUND_ADDONS = {
     Blizzard_UIPanels_Game=true, Blizzard_CharacterFrame=true,
-    Blizzard_PlayerSpells=true, Blizzard_Professions=true, Blizzard_WorldMap=true,
+    Blizzard_PlayerSpells=true, Blizzard_Professions=true,
     Blizzard_TrainerUI=true, Blizzard_MailFrame=true, Blizzard_AuctionHouseUI=true,
     Blizzard_Bank=true,
 }
@@ -2038,6 +2040,7 @@ function NativeAccess:ChartForegroundEligible()
 end
 
 function NativeAccess:AcquireChartForeground(name,frame)
+    if not mapOrdinary(name) or type(name)~="string" or CHART_FOREGROUND_NAMES[name]~=true then return false end
     if not self:ChartForegroundWanted() then return false end
     if not mapUnlocked() then self.chartForegroundPending=true;return false end
     if not self:ChartForegroundEligible() or not foregroundRoot(name,frame) then return false end

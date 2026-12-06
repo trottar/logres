@@ -1,3 +1,9 @@
+## P0594 — Native world map and quest-log ownership (2026-12-06)
+
+P0593 `078ccf13` Forever71309 #45815/18/21/45958: world-map lease blanks quest list, close restores; merchant/trainer/flight visual PASS, user confirms foreground works. L-025 PARTIAL/FAIL. P0594 excludes WorldMapFrame/QuestLogPopupDetailFrame (QuestMapFrame native child), no chart/lifecycle/other panel changes; native ownership and zero map layer access; overlap variants/client UNVERIFIED. docs/memory/evidence/P0594_WORLD_MAP_NATIVE_OWNERSHIP.md.
+
+Exact P0593 baseline tree `0d1ff6c79fd0ba5a8d388272bc8645b60332af43`. Historical P0593 exact registry deliberately narrows two owners; no relaxation of restoration, combat, bag or other layer gates. New MEDIUM/HIGH/LOW world-map fixture checks zero map calls, including direct excluded requests and load/mode transitions. Complete exact candidate suite, real Lua 5.4 syntax, canonical ZIP/diff/guards/rollback audit required; no runtime PASS.
+
 ## P0593 — Shared chart foreground (2026-12-06)
 
 P0591 `7e1bf3d` backpack scoped PASS user 2026-12-06; Astranaar Maliyyn screenshot confirms Logres live merchant obstructed by complete chart, L-025 PARTIAL/FAIL. P0592 unpublished bag-only candidate rejected/discarded. P0593 common exact-root foreground leases (16 native panel families + explicit taxi recovery), bounded ordinary subtree strata tokens, OOC lift/restore; dialogue/action DIALOG; unchanged chart/combined bag, combat deferral, no polling. Trainer/host/settings already DIALOG; source-only other owners, client UNVERIFIED. docs/memory/evidence/P0593_SHARED_CHART_FOREGROUND.md.

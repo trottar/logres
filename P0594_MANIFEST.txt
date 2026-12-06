@@ -1,0 +1,27 @@
+P0594 Native world map and quest-log ownership
+Verified baseline: 078ccf13b70ed841c058ed4bb782910ceaf8befe
+Candidate runtime version: 0.0.451-dev
+PREWRITE: 440/440 STATIC PASS
+POSTWRITE: 440/440 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0594_WORLD_MAP_NATIVE_OWNERSHIP.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0593_shared_chart_foreground_contract.py
+tools/check_p0594_world_map_native_ownership_contract.py
+tools/test_p0525_live_minimap.lua
+P0594_MANIFEST.txt

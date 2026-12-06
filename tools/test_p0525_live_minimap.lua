@@ -1673,7 +1673,22 @@ end)()
     local info=panel(character,"HIGH")
     local spell=panel(UIParent,"MEDIUM",false);PlayerSpellsFrame=spell
     local spellChild=panel(spell,"HIGH");spellChild.protected=true
-    local world=panel(UIParent,"FULLSCREEN",true);WorldMapFrame=world
+    -- P0594: actual regression is the non-fullscreen world map, not the
+    -- already-foreground fullscreen mock used for P0593. Native root,
+    -- blackout, border, quest list, and popup must never be sampled or lifted.
+    local world=panel(UIParent,"MEDIUM",true,true);WorldMapFrame=world
+    local mapBlackout=panel(world,"LOW")
+    local mapBorder=panel(world,"HIGH")
+    local questLog=panel(world,"HIGH");QuestMapFrame=questLog
+    local popup=panel(UIParent,"MEDIUM",true,true);QuestLogPopupDetailFrame=popup
+    local popupDetails=panel(popup,"HIGH")
+    local mapTouches=0
+    for _,frame in ipairs({world,mapBlackout,mapBorder,questLog,popup,popupDetails}) do
+        for _,method in ipairs({"GetParent","GetFrameStrata","SetFrameStrata","GetNumChildren","GetChildren","HookScript","IsShown"}) do
+            local original=frame[method]
+            frame[method]=function(...) mapTouches=mapTouches+1;return original(...) end
+        end
+    end
     local taxi=panel(UIParent,"MEDIUM",true,true);TaxiFrame=taxi
     local route=panel(taxi,"HIGH")
     local unrelated=panel(UIParent,"MEDIUM",true)
@@ -1690,7 +1705,23 @@ end)()
     local before=writes
     assert(native:ToggleLiveMinimap("binding"));merchantRaised()
     assert(native.liveMapVisible and cluster.strata=="MEDIUM" and s.locationHeader.strata=="HIGH")
-    assert(character.strata=="MEDIUM" and unrelated.strata=="MEDIUM" and world.strata=="FULLSCREEN")
+    assert(character.strata=="MEDIUM" and unrelated.strata=="MEDIUM")
+    local function mapOriginal(expected)
+        assert(world.strata==expected and mapBlackout.strata=="LOW" and mapBorder.strata=="HIGH")
+        assert(questLog.strata=="HIGH" and popup.strata=="MEDIUM" and popupDetails.strata=="HIGH")
+        assert(not lease("WorldMapFrame") and not lease("QuestMapFrame") and not lease("QuestLogPopupDetailFrame"))
+        assert(not native.chartForegroundHooks[world] and not native.chartForegroundHooks[popup] and mapTouches==0)
+    end
+    mapOriginal("MEDIUM")
+    assert(not native:AcquireChartForeground("WorldMapFrame",world))
+    assert(not native:AcquireChartForeground("QuestMapFrame",questLog))
+    assert(not native:AcquireChartForeground("QuestLogPopupDetailFrame",popup))
+    -- World map opened after chart and native display mode transition;
+    -- these visibility and strata assignments model Blizzard's ownership.
+    world:Hide();world:Show();popup:Hide();popup:Show()
+    native:OnNativeEvent("ADDON_LOADED","Blizzard_WorldMap");mapOriginal("MEDIUM")
+    world.strata="FULLSCREEN";native:SyncChartForeground(true);mapOriginal("FULLSCREEN")
+    world.strata="MEDIUM";mapOriginal("MEDIUM");merchantRaised()
     -- Do not touch TaxiFrame before the flight host chooses its recovery path.
     assert(taxi.strata=="MEDIUM" and route.strata=="HIGH" and not lease("TaxiFrame") and not taxi.scripts.OnShow)
     assert(native:SetChartFlightRecovery(taxi,true));assert(taxi.strata=="DIALOG" and route.strata=="DIALOG" and lease("TaxiFrame").applied)
@@ -1708,7 +1739,7 @@ end)()
     local professions=panel(UIParent,"MEDIUM",true);ProfessionsFrame=professions
     native:OnNativeEvent("ADDON_LOADED","Blizzard_Professions")
     assert(professions.strata=="DIALOG" and lease("ProfessionsFrame").applied)
-    local others={"QuestLogPopupDetailFrame","QuestFrame","GossipFrame","ClassTrainerFrame","BankFrame","TradeFrame","GuildRegistrarFrame","PetitionFrame","TabardFrame","MailFrame","AuctionHouseFrame"}
+    local others={"QuestFrame","GossipFrame","ClassTrainerFrame","BankFrame","TradeFrame","GuildRegistrarFrame","PetitionFrame","TabardFrame","MailFrame","AuctionHouseFrame"}
     for _,name in ipairs(others) do _G[name]=panel(UIParent,"MEDIUM",false) end
     native:OnNativeEvent("ADDON_LOADED","Blizzard_UIPanels_Game")
     for _,name in ipairs(others) do
@@ -1716,7 +1747,7 @@ end)()
         f:Hide();assert(f.strata=="MEDIUM" and not lease(name),name)
     end
     assert(not native:AcquireChartForeground("UnrelatedFrame",unrelated) and unrelated.strata=="MEDIUM")
-    assert(native:ToggleLiveMinimap("binding"));merchantOriginal();assert(professions.strata=="MEDIUM")
+    assert(native:ToggleLiveMinimap("binding"));merchantOriginal();assert(professions.strata=="MEDIUM");mapOriginal("MEDIUM")
     -- Exact restoration after a parent propagation and partial child setter.
     spellChild.reject="DIALOG";spell:Show();before=writes
     assert(native:ToggleLiveMinimap("binding"));merchantRaised()
@@ -1728,7 +1759,8 @@ end)()
     assert(merchant.strata=="MEDIUM" and merchantModal.strata=="FULLSCREEN_DIALOG" and not lease("MerchantFrame"));merchantModal.strata="TOOLTIP"
     -- Locked first open/close/reopen: never read or write native layer state.
     locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");before=writes;local readBefore=reads
-    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and native.chartForegroundPending);merchantOriginal()
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and native.chartForegroundPending);merchantOriginal();mapOriginal("MEDIUM")
+    assert(not native:AcquireChartForeground("WorldMapFrame",world));mapOriginal("MEDIUM")
     assert(native:ToggleLiveMinimap("binding"));merchantOriginal()
     assert(native:ToggleLiveMinimap("binding"));assert(writes==before and reads==readBefore)
     locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");merchantRaised()
@@ -1749,7 +1781,10 @@ end)()
     merchant.reject=nil;native:OnNativeEvent("PLAYER_REGEN_ENABLED");merchantOriginal()
     assert(native:ToggleLiveMinimap("binding"));merchantRaised();immersion=false;native:Reconcile("preference");merchantOriginal();assert(not native.liveMapLease)
     for _,name in ipairs(others) do _G[name]=nil end
+    mapOriginal("MEDIUM")
+    QuestMapFrame=nil;QuestLogPopupDetailFrame=nil
     MerchantFrame=nil;CharacterFrame=nil;PlayerSpellsFrame=nil;WorldMapFrame=nil;ProfessionsFrame=nil;TaxiFrame=nil
     immersion=true;GetBuildInfo=originalBuildInfo;o.Start,o.Stop=origStart,origStop
     print("P0593 exact foreground family, native merchant children, late load/show/hide, independent restoration, combat, protected/secret refusal, rollback and OFF PASS")
+    print("P0594 native world map/quest log/popup exclusion: zero reads/writes/hooks, both opening orders, mode change, addon load, combat, close/OFF PASS")
 end)()

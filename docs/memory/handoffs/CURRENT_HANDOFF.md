@@ -27,7 +27,7 @@
 # P0463: #13743/#13745/#13748 regression.
 Aura layout; cached replay/OOC secure gate/refold. P0460 HP retained; UNVERIFIED.
 # P0462: pending ON implemented, aura layout deferred; latest user FAIL.
-Native tracker visible #13745; actual NPC QuestFrame not shown.
+Tracker #13745; NPC QuestFrame hidden.
 # P0461: prior main `edf37197`, session 132 #13580 P0460 HP PASS.
 Native nameplate aura fallback VISUAL FAIL in #13659; keep selected/
 secondary geometry and identity. P0449 icons PASS, P0450 duplicate FAIL.
@@ -98,6 +98,6 @@ P0321 GossipFrame restoration FIRST client gate; L-022 focused-quest artifact, L
 
 ## Next action
 
-P0583/84/86–88 PASS;P0585 FAIL;P0589 R1 PASS;P0590 FAIL;P0591 PASS bag;P0592 rejected;P0593.
+P0583/84/86–88 PASS;P0585 FAIL;P0589 R1 PASS;P0590 FAIL;P0591 PASS bag;P0592 rejected;P0593 PARTIAL;P0594 map.
 
 P0317 P0318 P0319 P0320 P0321 P0322 P0323 P0324 P0325 P0326 P0327 P0328 P0329 P0330 P0331 P0332 P0333 P0334 P0335 P0336 P0337 P0338 P0339 P0340 P0341 P0342 P0343 P0344 P0345 P0346 P0347 P0348 P0349 P0350 P0351 P0352 P0353 P0354 P0355
