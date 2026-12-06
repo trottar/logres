@@ -373,6 +373,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapCloseSource", "liveMinimapCloseRetained",
         "liveMinimapPrepared", "liveMinimapVisible", "liveMinimapCombatStock", "liveMinimapLocationDeferred", "liveMinimapVisibilityReason", "liveMinimapVisibilityChanges", "liveMinimapVisibilityFailures",
         "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
+        "liveMinimapWorldMapPriorityRegistered", "liveMinimapWorldMapPriorityOpen", "liveMinimapWorldMapResume", "liveMinimapWorldMapPriorityPending", "liveMinimapWorldMapPriorityReason", "liveMinimapWorldMapPriorityFailures",
         "liveMinimapForegroundCount", "liveMinimapForegroundPending", "liveMinimapForegroundReason", "liveMinimapForegroundFailures", "liveMinimapForegroundRefusals",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
         "liveMinimapMaskReason", "liveMinimapMaskObserved", "liveMinimapMaskObserver", "liveMinimapMaskLease",

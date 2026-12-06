@@ -137,11 +137,13 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
         end)
         self:InstallRefoldHooks()
         self:InstallLiveMapMaskObserver()
+        self:InstallWorldMapPriority()
         self:Reconcile("module-enable")
     end,
 
     OnDisable = function(self)
         self.desired = false
+        self.worldMapResume=false;self.worldMapPriorityPending=false
         self.liveMapRequested = false
         if not self:RestoreAll("module-disable") then
             -- Deferred stock restoration is still armed on regen; the
@@ -2805,7 +2807,19 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
     if not self:IsEnabled() or Logres:GetPreference("immersionEnabled") ~= true then
         return false, "immersion-off-or-disabled"
     end
-    if self.liveMapPrepared and (source=="binding" or source=="command" or source=="close-button") then
+    local explicit=source=="binding" or source=="command" or source=="close-button"
+    local priority=source=="world-map-priority" or source=="world-map-resume"
+    if self.worldMapPriorityOpen and explicit then
+        self.worldMapResume=wanted==true
+        -- No visibility/layout write while the chart is suspended. A new
+        -- explicit close can make one attempt to complete a refused hide.
+        if not wanted and not self:SuspendChartForWorldMap() then return false,self.worldMapPriorityReason end
+        self.worldMapPriorityReason=wanted and "chart-open-queued" or "chart-close-queued"
+        return true,self.worldMapPriorityReason
+    end
+    if explicit then self.worldMapPriorityPending=false end
+    if self.worldMapPriorityOpen and not priority and not wanted then self.worldMapResume=false end
+    if self.liveMapPrepared and (explicit or priority) then
         if not self.liveMapPreparedInvalid then return self:RequestPreparedMap(wanted==true,source) end
         if not mapUnlocked() or not self:ReleaseLiveMinimap("prepared-invalid") then
             return false,"prepared-layout-invalid"
@@ -2813,7 +2827,7 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
     end
     if self.liveMapPrepared and wanted~=true then self.liveMapPreparedInvalid=true end
     if self.liveMapPrepareEnabled and not self.liveMapLease and not mapUnlocked()
-        and (source=="binding" or source=="command") then
+        and (source=="binding" or source=="command" or priority) then
         local ok,reason=self:RequestCombatStockMap(wanted==true)
         if ok then return true,reason end
         self.liveMapVisibilityReason=reason
@@ -2868,11 +2882,93 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
 end
 
 function NativeAccess:ToggleLiveMinimap(source)
+    if self.worldMapPriorityOpen then return self:RequestLiveMinimap(not self.worldMapResume,source) end
     -- Pending open can be cancelled; a failed style attempt has a distinct
     -- stock access lease that the same explicit toggle can close.
     local open = self.liveMapRequested == true or self.liveMapLease ~= nil or self.liveMapPrior ~= nil
     if self.liveMapPrepared then open=self.liveMapVisible==true end
     return self:RequestLiveMinimap(not open, source)
+end
+
+-- P0595: WorldMap owns its hierarchy. Only the chart's existing reversible
+-- visibility path yields to the native map. The queued selection is separate
+-- from actual chart visibility, and never triggers a native map mutation.
+function NativeAccess:SuspendChartForWorldMap()
+    self.worldMapPriorityPending=false
+    if not self.worldMapPriorityOpen then return false end
+    if self.liveMapPrepared and not self.liveMapVisible then
+        self.worldMapPriorityReason="chart-already-hidden";return true
+    end
+    if not self.liveMapRequested and not self.liveMapLease and self.liveMapPrior==nil
+        and not self.liveMapCombatStock then
+        self.worldMapPriorityReason="chart-already-hidden";return true
+    end
+    local ok,reason=self:RequestLiveMinimap(false,"world-map-priority")
+    self.worldMapPriorityReason=ok and "chart-suspended" or reason
+    if not ok then
+        self.worldMapPriorityFailures=(self.worldMapPriorityFailures or 0)+1
+        self.worldMapPriorityPending=not mapUnlocked()
+    end
+    return ok
+end
+
+function NativeAccess:OnWorldMapPriority(open)
+    if not self.worldMapPriorityRegistered or self.worldMapPriorityOpen==open then return end
+    self.worldMapPriorityOpen=open
+    -- OnEnable runs before the module enabled flag is set. Record native
+    -- priority then, without requesting a chart from a disabled module.
+    if not self:IsEnabled() then self.worldMapResume=false;self.worldMapPriorityPending=false;return end
+    if open then
+        self.worldMapResume=self.liveMapRequested==true or self.liveMapCombatStock==true
+            or (self.liveMapPrepared and self.liveMapVisible==true)
+            or (not self.liveMapPrepared and (self.liveMapLease~=nil or self.liveMapPrior~=nil))
+        if Logres:GetPreference("immersionEnabled")==true then self:SuspendChartForWorldMap()
+        else self.worldMapResume=false end
+    else
+        local resume=self.worldMapResume==true
+        self.worldMapResume=false;self.worldMapPriorityPending=false
+        if Logres:GetPreference("immersionEnabled")~=true then return end
+        if resume then
+            local ok,reason=self:RequestLiveMinimap(true,"world-map-resume")
+            self.worldMapPriorityReason=ok and "chart-resumed" or reason
+            if not ok then self.worldMapPriorityFailures=(self.worldMapPriorityFailures or 0)+1 end
+        elseif self.liveMapRequested or self.liveMapCombatStock or (self.liveMapPrepared and self.liveMapVisible) then
+            local ok,reason=self:RequestLiveMinimap(false,"world-map-priority")
+            self.worldMapPriorityReason=ok and "chart-selection-closed" or reason
+            if not ok then
+                self.worldMapPriorityFailures=(self.worldMapPriorityFailures or 0)+1
+                self.worldMapPriorityPending=not mapUnlocked()
+            end
+        else self.worldMapPriorityReason="chart-selection-closed" end
+    end
+end
+
+function NativeAccess:InstallWorldMapPriority()
+    if self.worldMapPriorityRegistered then return true end
+    local registry=EventRegistry
+    if not mapOrdinary(registry) or not registry or type(registry.RegisterCallback)~="function"
+        or type(registry.UnregisterCallback)~="function" then return false end
+    local function register(event,open)
+        local ok,result=pcall(registry.RegisterCallback,registry,event,function() self:OnWorldMapPriority(open) end,self)
+        return ok and mapOrdinary(result) and result~=false
+    end
+    local function cleanup()
+        self.worldMapPriorityRegistered=false;self.worldMapPriorityOpen=false
+        self.worldMapResume=false;self.worldMapPriorityPending=false
+        pcall(registry.UnregisterCallback,registry,"WorldMapOnShow",self)
+        pcall(registry.UnregisterCallback,registry,"WorldMapOnHide",self)
+    end
+    if not register("WorldMapOnShow",true) or not register("WorldMapOnHide",false) then cleanup();return false end
+    self.worldMapPriorityRegistered=true;self.worldMapPriorityOpen=false
+    self:OwnCleanup(cleanup)
+    -- A module re-enable may occur with a map already open. At this single
+    -- installation edge, sample only ordinary unprotected visibility; the
+    -- callbacks thereafter carry the native event, not protected state.
+    if mapUnlocked() and mapFrameSafe(WorldMapFrame) then
+        local ok,shown=pcall(WorldMapFrame.IsShown,WorldMapFrame)
+        if ok and mapOrdinary(shown) and shown==true then self:OnWorldMapPriority(true) end
+    end
+    return true
 end
 
 BINDING_NAME_LOGRES_TOGGLE_MINIMAP = "Toggle Logres Minimap"
@@ -2904,6 +3000,7 @@ function NativeAccess:Reconcile(reason)
     -- The panel routes to the original Toggle handler and retains fallback.
     self.dock:Hide()
     if not self.desired then
+        self.worldMapResume=false;self.worldMapPriorityPending=false
         self.liveMapRequested = false
         self.liveMapStockPending = false
         self.liveMapCombatStock=false
@@ -2936,6 +3033,7 @@ end
 
 function NativeAccess:Toggle(key)
     if key == "minimap" then return self:ToggleLiveMinimap("command") end
+    if key=="navigation" or key=="all" then self.worldMapResume=false;self.worldMapPriorityPending=false end
     if (key == "navigation" or key == "all") and (self.liveMapLease or self.liveMapPrior ~= nil or self.liveMapRequested) then
         self.liveMapRequested = false
         self.liveMapCloseSource = "native-access-requested"
@@ -3020,6 +3118,15 @@ function NativeAccess:OnNativeEvent(event, arg)
         end
     end
     if event=="PLAYER_REGEN_ENABLED" and self.blipTrial then self:RestoreBlipTrial("combat-ended") end
+    if event=="PLAYER_REGEN_ENABLED" and self.worldMapPriorityPending then
+        if self.worldMapPriorityOpen then self:SuspendChartForWorldMap()
+        else
+            self.worldMapPriorityPending=false
+            local ok,reason=self:RequestLiveMinimap(false,"world-map-priority")
+            self.worldMapPriorityReason=ok and "chart-selection-closed" or reason
+            if not ok then self.worldMapPriorityFailures=(self.worldMapPriorityFailures or 0)+1 end
+        end
+    end
     if event=="PLAYER_REGEN_ENABLED" and self.liveMapCombatResume then
         self.liveMapCombatResume=false
         if self.liveMapPrepared and not self.liveMapPreparedInvalid and self.liveMapVisible and not self.blipTrial then
@@ -3029,6 +3136,7 @@ function NativeAccess:OnNativeEvent(event, arg)
         end
     end
     if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and self.liveMapLease then
+        self.worldMapResume=false;self.worldMapPriorityPending=false
         self.liveMapRequested = false
         self:ReleaseLiveMinimap("native-layout-transition")
         if event == "EDIT_MODE_LAYOUTS_UPDATED" then self:Reconcile(event) end
@@ -3136,6 +3244,12 @@ function NativeAccess:GetDebugStatus()
     for _,t in pairs(self.chartForegroundLeases or {}) do if t.applied then foregroundCount=foregroundCount+1 end end
     return {
         moduleEnabled = self:IsEnabled(),
+        liveMinimapWorldMapPriorityRegistered=self.worldMapPriorityRegistered==true,
+        liveMinimapWorldMapPriorityOpen=self.worldMapPriorityOpen==true,
+        liveMinimapWorldMapResume=self.worldMapResume==true,
+        liveMinimapWorldMapPriorityPending=self.worldMapPriorityPending==true,
+        liveMinimapWorldMapPriorityReason=self.worldMapPriorityReason or "not-attempted",
+        liveMinimapWorldMapPriorityFailures=self.worldMapPriorityFailures or 0,
         liveMinimapForegroundCount=foregroundCount,
         liveMinimapForegroundPending=self.chartForegroundPending==true,
         liveMinimapForegroundReason=self.chartForegroundReason or "not-attempted",

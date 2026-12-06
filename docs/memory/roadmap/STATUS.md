@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0595 — World-map presentation priority (2026-12-06)
+
+P0594 `3307c36` session383 #46215/18/21/23: native quest-list restored scoped PASS, chart covers pane or independent markers escape above native map; L-025 PARTIAL/FAIL. Foreground count 0, no lease mutation failure. User approves temporary chart priority behind UI, action bars untouched. P0595 exact WorldMapOnShow/Hide callbacks suspend/resume the existing chart pair/overlay, keep prepared lease, separate queued user selection, OFF/native access/rotation invalidate, combat-safe/refuse and one regen edge only. P0594 native hierarchy exclusion and P0591/P0593 successful foreground remain; no renderer or strata change. Client UNVERIFIED; docs/memory/evidence/P0595_WORLD_MAP_PRIORITY.md.
+
 ## P0594 — Native world map and quest-log ownership (2026-12-06)
 
 P0593 `078ccf13` Forever71309 #45815/18/21/45958: world-map lease blanks quest list, close restores; merchant/trainer/flight visual PASS, user confirms foreground works. L-025 PARTIAL/FAIL. P0594 excludes WorldMapFrame/QuestLogPopupDetailFrame (QuestMapFrame native child), no chart/lifecycle/other panel changes; native ownership and zero map layer access; overlap variants/client UNVERIFIED. docs/memory/evidence/P0594_WORLD_MAP_NATIVE_OWNERSHIP.md.

@@ -1788,3 +1788,126 @@ end)()
     print("P0593 exact foreground family, native merchant children, late load/show/hide, independent restoration, combat, protected/secret refusal, rollback and OFF PASS")
     print("P0594 native world map/quest log/popup exclusion: zero reads/writes/hooks, both opening orders, mode change, addon load, combat, close/OFF PASS")
 end)()
+
+-- P0595: source-backed WorldMapOnShow/OnHide event priority. No native
+-- world-map layer writer or hook; keep one prepared chart lease and queue
+-- the user selection independently from the actual visible pair.
+;(function()
+    local originalBuildInfo=GetBuildInfo
+    GetBuildInfo=function() return "1.60.1","71309","Dec 6 2026",16001 end
+    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    local origStart,origStop=o.Start,o.Stop
+    function o:Start(root) origStart(self,root);self.view.combat=locked==true end
+    function o:Stop()
+        if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
+        self.running=false;self.presented=false
+    end
+    local callbacks,cleanup,regFail={},nil,nil
+    local oldCleanup=native.OwnCleanup
+    native.OwnCleanup=function(_,fn) cleanup=fn end
+    EventRegistry={}
+    function EventRegistry:RegisterCallback(event,fn,owner)
+        assert(owner==native and not callbacks[event]);if event==regFail then return false end
+        callbacks[event]=fn
+    end
+    function EventRegistry:UnregisterCallback(event,owner) assert(owner==native);callbacks[event]=nil end
+    local world=widget(UIParent);WorldMapFrame=world;world.shown=false;world.strata="MEDIUM"
+    local questLog=widget(world);QuestMapFrame=questLog;questLog.strata="HIGH"
+    local popup=widget(UIParent);QuestLogPopupDetailFrame=popup;popup.strata="HIGH"
+    local worldReads=0
+    local function forbid() error("P0595 native world map hierarchy accessed") end
+    for _,frame in ipairs({world,questLog,popup}) do
+        for _,key in ipairs({"GetParent","GetFrameStrata","SetFrameStrata","SetFrameLevel","SetPoint","SetAlpha","SetParent","GetChildren","GetNumChildren","HookScript"}) do frame[key]=forbid end
+    end
+    world.IsShown=function(self) assert(not locked and not self.protected);worldReads=worldReads+1;return self.shown end
+    questLog.IsShown=forbid;popup.IsShown=forbid
+    local function showWorld() world.shown=true;callbacks.WorldMapOnShow() end
+    local function hideWorld() world.shown=false;callbacks.WorldMapOnHide() end
+    local function hidden()
+        assert(native.liveMapPrepared and not native.liveMapVisible and not native.liveMapRequested)
+        assert(not cluster.shown and not s.root.shown and not o.running and not Logres.MinimapLiveActive)
+        assert(not tracking:IsVisible() and not cue:IsVisible() and not native:GetLiveProjectionIntent())
+    end
+    local function shown()
+        assert(native.liveMapPrepared and native.liveMapVisible and native.liveMapRequested)
+        assert(cluster.shown and s.root.shown and o.running and Logres.MinimapLiveActive)
+        assert(native:GetLiveProjectionIntent())
+    end
+    native:OnNativeEvent("PLAYER_ENTERING_WORLD");hidden()
+    local lease=native.liveMapLease
+    -- Partial event registration refuses and removes the first callback.
+    regFail="WorldMapOnHide";assert(not native:InstallWorldMapPriority() and not next(callbacks))
+    regFail=nil;assert(native:InstallWorldMapPriority() and worldReads==1)
+    assert(native:ToggleLiveMinimap("binding"));shown();assert(native.blipTrial and native.blipTrial.clean)
+    showWorld();hidden();assert(native.worldMapResume and native.worldMapPriorityOpen and not native.blipTrial)
+    assert(native.liveMapLease==lease and native.worldMapPriorityReason=="chart-suspended")
+    showWorld();hidden();assert(native.worldMapResume) -- duplicate native edge
+    hideWorld();shown();assert(native.liveMapLease==lease and native.worldMapPriorityReason=="chart-resumed")
+    hideWorld();shown() -- duplicate close edge is inert
+    showWorld();hidden();assert(native:ToggleLiveMinimap("binding"));hidden();assert(not native.worldMapResume)
+    hideWorld();hidden();assert(native.worldMapPriorityReason=="chart-selection-closed")
+    -- Opposite opening order: queue and cancel, queue and resume.
+    showWorld();hidden();assert(not native.worldMapResume)
+    assert(native:ToggleLiveMinimap("command"));hidden();assert(native.worldMapResume)
+    assert(native:ToggleLiveMinimap("binding"));hidden();assert(not native.worldMapResume)
+    assert(native:ToggleLiveMinimap("command"));hidden();assert(native.worldMapResume)
+    hideWorld();shown();assert(native.liveMapLease==lease)
+    -- Combat: no native layer/layout mutation and no clean icon-scale writes
+    -- while suspended/resumed. Existing pending scale restore runs on regen.
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");local writes=scaleWrites
+    showWorld();hidden();assert(native.worldMapResume and native.blipTrial and native.blipTrial.pending)
+    hideWorld();shown();assert(native.liveMapLease==lease and scaleWrites==writes)
+    showWorld();hidden();assert(native:ToggleLiveMinimap("binding"));hideWorld();hidden();assert(scaleWrites==writes)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");hidden();assert(not native.blipTrial)
+    -- Protected native chart root refuses; retain the chart and queue one
+    -- retry on existing regen (never force protected visibility).
+    assert(native:ToggleLiveMinimap("binding"));shown()
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");cluster.protected=true
+    local fails=native.worldMapPriorityFailures or 0
+    showWorld();assert(native.liveMapVisible and native.worldMapPriorityPending and native.worldMapPriorityFailures==fails+1)
+    cluster.protected=false;locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");hidden()
+    assert(native.worldMapResume and not native.worldMapPriorityPending);hideWorld();shown()
+    -- User cancels the suspended selection during a refused locked hide.
+    -- Close of world map must not lose that request before regen.
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");cluster.protected=true
+    showWorld();assert(native.worldMapPriorityPending)
+    assert(not native:ToggleLiveMinimap("command") and not native.worldMapResume)
+    hideWorld();assert(native.liveMapVisible and native.worldMapPriorityPending)
+    locked=false;cluster.protected=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");hidden()
+    assert(not native.worldMapPriorityPending)
+    assert(native:ToggleLiveMinimap("binding"));shown()
+    -- Rotation/native access/OFF invalidate the queued selection, never
+    -- resurrect an obsolete chart after leaving the world map.
+    showWorld();hidden();immersion=false;native:Reconcile("preference")
+    assert(not native.worldMapResume and not native.liveMapLease);hideWorld();assert(not native.liveMapLease)
+    immersion=true;native:Reconcile("preference");hidden();showWorld();assert(native:ToggleLiveMinimap("command"));hidden()
+    assert(native:Toggle("navigation"));assert(not native.worldMapResume);hideWorld();assert(not native.liveMapLease)
+    assert(native:Toggle("navigation"));native:OnNativeEvent("PLAYER_ENTERING_WORLD");hidden()
+    -- Re-enable while world map is already open: guarded one-shot visibility
+    -- sample only, no native map hooks or reads during subsequent callbacks.
+    cleanup();assert(not next(callbacks) and not native.worldMapPriorityRegistered)
+    world.shown=true;local oldEnabled=native.IsEnabled;native.IsEnabled=function() return false end
+    assert(native:InstallWorldMapPriority());assert(worldReads==2 and native.worldMapPriorityOpen)
+    native.IsEnabled=oldEnabled
+    assert(native:ToggleLiveMinimap("binding"));hidden();hideWorld();shown()
+    showWorld();hidden();native:OnNativeEvent("CVAR_UPDATE","rotateMinimap");assert(not native.worldMapResume)
+    hideWorld();assert(not native.liveMapLease and not native.liveMapRequested)
+    -- Unsupported prepared build retains the existing combat stock fallback;
+    -- only that addon-requested stock map yields, not manual native access.
+    GetBuildInfo=function() return "1.60.1","99999","Dec 6 2026",16001 end
+    native:OnNativeEvent("PLAYER_ENTERING_WORLD");assert(not native.liveMapLease and not cluster.shown)
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED")
+    assert(native:ToggleLiveMinimap("binding") and native.liveMapCombatStock and cluster.shown)
+    showWorld();assert(native.worldMapResume and not native.liveMapCombatStock and not cluster.shown)
+    hideWorld();assert(native.liveMapCombatStock and cluster.shown)
+    assert(native:ToggleLiveMinimap("binding"));locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED")
+    assert(not cluster.shown and not native.liveMapLease)
+    assert(native:Toggle("navigation") and cluster.shown);showWorld();hideWorld();assert(cluster.shown and not native.worldMapResume)
+    assert(native:Toggle("navigation"));assert(not cluster.shown)
+    assert(worldReads==2 and world.strata=="MEDIUM" and questLog.strata=="HIGH" and popup.strata=="HIGH")
+    cleanup();assert(not next(callbacks));native.OwnCleanup=oldCleanup
+    EventRegistry=nil;WorldMapFrame=nil;QuestMapFrame=nil;QuestLogPopupDetailFrame=nil
+    immersion=false;native:Reconcile("preference");immersion=true
+    o.Start,o.Stop=origStart,origStop;GetBuildInfo=originalBuildInfo
+    print("P0595 world map event priority, exact lease, queued selection, combat, protection, re-enable and OFF PASS")
+end)()
