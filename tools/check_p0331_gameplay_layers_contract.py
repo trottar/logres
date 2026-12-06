@@ -45,9 +45,14 @@ need('feedbackFrame:SetAllPoints(button)' in B and
 need('feedbackFrame:SetFrameStrata("BACKGROUND")' in legacy and
      'feedbackFrame:SetFrameStrata("HIGH")' not in legacy,
      'P0040 feedback static checker not migrated to new source policy')
-for p in ('Logres/Quest/Dialogue.lua','Logres/Immersion/NativeAccess.lua'):
-    need('SetFrameStrata("HIGH")' in read(p),
-         'native fallback/dialogue presentation must remain unchanged: '+p)
+# P0593: foreground dialogue and its sibling action surface must be above
+# the HIGH chart. The native-access dock and every BACKGROUND gameplay lane
+# retain the P0331 hierarchy; only the intentional interactive panel moves.
+need('root:SetFrameStrata("DIALOG")' in read('Logres/Quest/Dialogue.lua') and
+     'offerActionRoot:SetFrameStrata("DIALOG")' in read('Logres/Quest/Dialogue.lua'),
+     'foreground dialogue/action strata must match')
+need('dock:SetFrameStrata("HIGH")' in read('Logres/Immersion/NativeAccess.lua'),
+     'native fallback dock strata changed')
 need('UnitHealthPercent("player", true, band.curve)' in H and
      'band.texture:SetAlpha(alpha)' in H and
      'if self.deathTravelMode then' in H,

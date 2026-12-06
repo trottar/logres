@@ -3081,7 +3081,8 @@ function Dialogue:OnInitialize()
     )
     Logres.Layout.Bind(root, panelConfig.placement.key,
         panelConfig.placement.point, panelConfig.placement.relativePoint)
-    root:SetFrameStrata("HIGH")
+    -- P0593: interaction panels stay above the independent HIGH chart art.
+    root:SetFrameStrata("DIALOG")
     root:EnableMouse(false)
     root:Hide()
     -- P0375: observe this addon-owned root; never hook Blizzard frames.
@@ -3334,7 +3335,7 @@ function Dialogue:OnInitialize()
             nil,
             UIParent
         )
-    offerActionRoot:SetFrameStrata("HIGH")
+    offerActionRoot:SetFrameStrata("DIALOG")
     -- A UIParent sibling has no inherited dialogue level. Preserve the
     -- panel-relative hit priority for Accept/Decline as well as completion.
     local ownedLevel = readOwnedFrameValue(root, "GetFrameLevel")

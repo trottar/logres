@@ -6,11 +6,11 @@ s=(r/'Logres/Quest/Dialogue.lua').read_text()
 c=(r/'Logres/Quest/CompletionControl.lua').read_text()
 e=(r/'docs/memory/evidence/P0383_COMPLETION_HIT_SURFACE.md').read_text()
 assert 'local offerActionRoot =\n        CreateFrame(\n            "Frame",\n            nil,\n            UIParent\n        )' in s
-assert s.count('offerActionRoot:SetFrameStrata("HIGH")') == 1
+assert s.count('offerActionRoot:SetFrameStrata("DIALOG")') == 1
 assert 'local ownedLevel = readOwnedFrameValue(root, "GetFrameLevel")' in s
 assert 'if ownedLevel then offerActionRoot:SetFrameLevel(ownedLevel + 8) end' in s
 assert 'if self.offerActionRoot then self.offerActionRoot:Hide() end' in s
-assert 'root:SetFrameStrata("HIGH")' in s and 'root:EnableMouse(false)' in s
+assert 'root:SetFrameStrata("DIALOG")' in s and 'root:EnableMouse(false)' in s
 assert 'self.offerActionRoot:SetPoint(\n        "TOP", self.root, "BOTTOM"' in s
 for owner in ('self.offerActionRoot:EnableMouse(true)', 'self.offerActionRoot:EnableMouse(false)',
               'self.acceptButton:EnableMouse(true)', 'self:UpdateProgressPagePresentation()',

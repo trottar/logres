@@ -1627,3 +1627,129 @@ end)()
     ContainerFrameCombinedBags=nil;immersion=true;GetBuildInfo=originalBuildInfo;o.Start,o.Stop=origStart,origStop
     print("P0591 Combined Backpack exact foreground token, count cascade, rollback, combat deferral, foreign/protected/secret refusal, close/OFF and unchanged chart strata PASS")
 end)()
+
+-- P0593: actual shared foreground lease, exact roots and native child strata.
+-- Separate function keeps this growing fixture below Lua 5.4's local limit.
+;(function()
+    local originalBuildInfo=GetBuildInfo
+    GetBuildInfo=function() return "1.60.1","71309","Dec 6 2026",16001 end
+    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    local origStart,origStop=o.Start,o.Stop
+    function o:Start(root) origStart(self,root);self.view.combat=locked==true end
+    function o:Stop()
+        if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
+        self.running=false;self.presented=false
+    end
+    local writes,reads=0,0
+    local function panel(parent,strata,visible,cascade)
+        local f=widget(parent);f.strata=strata;f.shown=visible~=false
+        function f:GetFrameStrata() assert(not locked and not self.protected);reads=reads+1;return self.strata end
+        function f:SetFrameStrata(value)
+            assert(not locked and not self.protected);writes=writes+1;self.strata=value
+            if cascade then
+                local function propagate(node)
+                    for _,child in ipairs(frames) do
+                        if child.parent==node then child.strata=value;propagate(child) end
+                    end
+                end
+                propagate(self)
+            end
+            if self.reject==value then error("partial foreground setter refusal") end
+        end
+        function f:HookScript(event,callback)
+            assert(not locked and not self.protected)
+            local old=self.scripts[event]
+            self.scripts[event]=function(...) if old then old(...) end;callback(...) end
+        end
+        return f
+    end
+    local merchant=panel(UIParent,"MEDIUM",true,true)
+    local merchantArt=panel(merchant,"MEDIUM")
+    local merchantButton=panel(merchant,"HIGH")
+    local merchantModal=panel(merchant,"TOOLTIP")
+    local merchantBack=panel(merchant,"LOW")
+    MerchantFrame=merchant
+    local character=panel(UIParent,"MEDIUM",false,true);CharacterFrame=character
+    local info=panel(character,"HIGH")
+    local spell=panel(UIParent,"MEDIUM",false);PlayerSpellsFrame=spell
+    local spellChild=panel(spell,"HIGH");spellChild.protected=true
+    local world=panel(UIParent,"FULLSCREEN",true);WorldMapFrame=world
+    local taxi=panel(UIParent,"MEDIUM",true,true);TaxiFrame=taxi
+    local route=panel(taxi,"HIGH")
+    local unrelated=panel(UIParent,"MEDIUM",true)
+    local function lease(name) return native.chartForegroundLeases and native.chartForegroundLeases[name] end
+    local function merchantOriginal()
+        assert(merchant.strata=="MEDIUM" and merchantArt.strata=="MEDIUM" and merchantButton.strata=="HIGH")
+        assert(merchantModal.strata=="TOOLTIP" and merchantBack.strata=="LOW" and not lease("MerchantFrame"))
+    end
+    local function merchantRaised()
+        assert(merchant.strata=="DIALOG" and merchantArt.strata=="DIALOG" and merchantButton.strata=="DIALOG")
+        assert(merchantModal.strata=="TOOLTIP" and merchantBack.strata=="LOW" and lease("MerchantFrame").applied)
+    end
+    native:OnNativeEvent("PLAYER_ENTERING_WORLD");merchantOriginal();assert(native.liveMapPrepared and not native.liveMapVisible)
+    local before=writes
+    assert(native:ToggleLiveMinimap("binding"));merchantRaised()
+    assert(native.liveMapVisible and cluster.strata=="MEDIUM" and s.locationHeader.strata=="HIGH")
+    assert(character.strata=="MEDIUM" and unrelated.strata=="MEDIUM" and world.strata=="FULLSCREEN")
+    -- Do not touch TaxiFrame before the flight host chooses its recovery path.
+    assert(taxi.strata=="MEDIUM" and route.strata=="HIGH" and not lease("TaxiFrame") and not taxi.scripts.OnShow)
+    assert(native:SetChartFlightRecovery(taxi,true));assert(taxi.strata=="DIALOG" and route.strata=="DIALOG" and lease("TaxiFrame").applied)
+    assert(native:SetChartFlightRecovery(taxi,false));assert(taxi.strata=="MEDIUM" and route.strata=="HIGH" and not lease("TaxiFrame"))
+    assert(writes>before);before=writes;native:SyncChartForeground(true);assert(writes==before)
+    character:Show();assert(character.strata=="DIALOG" and info.strata=="DIALOG" and lease("CharacterFrame").applied)
+    character:Hide();assert(character.strata=="MEDIUM" and info.strata=="HIGH" and not lease("CharacterFrame"))
+    -- Protected child is classified before reading its presentation state;
+    -- no write on any part of a refused owner, other panels stay active.
+    before=writes;spell:Show();assert(writes==before and spell.strata=="MEDIUM" and not lease("PlayerSpellsFrame"));merchantRaised()
+    spell:Hide();spellChild.protected=false;spell:Show();assert(spell.strata=="DIALOG" and spellChild.strata=="DIALOG")
+    spell:Hide();assert(spell.strata=="MEDIUM" and spellChild.strata=="HIGH")
+    spellChild.strata=secret;before=writes;spell:Show();assert(writes==before and not lease("PlayerSpellsFrame"));spell:Hide();spellChild.strata="HIGH"
+    -- Load-on-demand roots and independent owner identities, not frame scans.
+    local professions=panel(UIParent,"MEDIUM",true);ProfessionsFrame=professions
+    native:OnNativeEvent("ADDON_LOADED","Blizzard_Professions")
+    assert(professions.strata=="DIALOG" and lease("ProfessionsFrame").applied)
+    local others={"QuestLogPopupDetailFrame","QuestFrame","GossipFrame","ClassTrainerFrame","BankFrame","TradeFrame","GuildRegistrarFrame","PetitionFrame","TabardFrame","MailFrame","AuctionHouseFrame"}
+    for _,name in ipairs(others) do _G[name]=panel(UIParent,"MEDIUM",false) end
+    native:OnNativeEvent("ADDON_LOADED","Blizzard_UIPanels_Game")
+    for _,name in ipairs(others) do
+        local f=_G[name];f:Show();assert(f.strata=="DIALOG" and lease(name).applied,name)
+        f:Hide();assert(f.strata=="MEDIUM" and not lease(name),name)
+    end
+    assert(not native:AcquireChartForeground("UnrelatedFrame",unrelated) and unrelated.strata=="MEDIUM")
+    assert(native:ToggleLiveMinimap("binding"));merchantOriginal();assert(professions.strata=="MEDIUM")
+    -- Exact restoration after a parent propagation and partial child setter.
+    spellChild.reject="DIALOG";spell:Show();before=writes
+    assert(native:ToggleLiveMinimap("binding"));merchantRaised()
+    assert(spell.strata=="MEDIUM" and spellChild.strata=="HIGH" and not lease("PlayerSpellsFrame"))
+    assert(native.chartForegroundFailures>0 and writes>before)
+    spellChild.reject=nil;spell:Hide()
+    -- Foreign explicit child layer must survive the root's restore cascade.
+    merchantModal.strata="FULLSCREEN_DIALOG";assert(native:ToggleLiveMinimap("binding"))
+    assert(merchant.strata=="MEDIUM" and merchantModal.strata=="FULLSCREEN_DIALOG" and not lease("MerchantFrame"));merchantModal.strata="TOOLTIP"
+    -- Locked first open/close/reopen: never read or write native layer state.
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");before=writes;local readBefore=reads
+    assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapVisible and native.chartForegroundPending);merchantOriginal()
+    assert(native:ToggleLiveMinimap("binding"));merchantOriginal()
+    assert(native:ToggleLiveMinimap("binding"));assert(writes==before and reads==readBefore)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");merchantRaised()
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");before=writes;readBefore=reads
+    merchant:Hide();merchant:Show();assert(writes==before and reads==readBefore and lease("MerchantFrame").pending)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");merchantRaised()
+    locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED");before=writes;readBefore=reads
+    assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapVisible and lease("MerchantFrame").pending==nil and native.chartForegroundPending)
+    assert(writes==before and reads==readBefore)
+    locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");merchantOriginal()
+    -- Root external supersession wins; never repeat native setters.
+    assert(native:ToggleLiveMinimap("binding"));merchantRaised();merchant.strata="FULLSCREEN";before=writes
+    assert(native:ToggleLiveMinimap("binding"));assert(merchant.strata=="FULLSCREEN" and not lease("MerchantFrame"))
+    merchant.strata="MEDIUM";merchantArt.strata="MEDIUM";merchantButton.strata="HIGH"
+    -- Restore error retains a token for existing regen edge.
+    assert(native:ToggleLiveMinimap("binding"));merchantRaised();merchant.reject="MEDIUM"
+    assert(native:ToggleLiveMinimap("binding"));assert(native.chartForegroundPending and lease("MerchantFrame"))
+    merchant.reject=nil;native:OnNativeEvent("PLAYER_REGEN_ENABLED");merchantOriginal()
+    assert(native:ToggleLiveMinimap("binding"));merchantRaised();immersion=false;native:Reconcile("preference");merchantOriginal();assert(not native.liveMapLease)
+    for _,name in ipairs(others) do _G[name]=nil end
+    MerchantFrame=nil;CharacterFrame=nil;PlayerSpellsFrame=nil;WorldMapFrame=nil;ProfessionsFrame=nil;TaxiFrame=nil
+    immersion=true;GetBuildInfo=originalBuildInfo;o.Start,o.Stop=origStart,origStop
+    print("P0593 exact foreground family, native merchant children, late load/show/hide, independent restoration, combat, protected/secret refusal, rollback and OFF PASS")
+end)()

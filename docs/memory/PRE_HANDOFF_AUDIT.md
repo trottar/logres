@@ -1,3 +1,9 @@
+## P0593 — Shared chart foreground (2026-12-06)
+
+P0591 `7e1bf3d` backpack scoped PASS user 2026-12-06; Astranaar Maliyyn screenshot confirms Logres live merchant obstructed by complete chart, L-025 PARTIAL/FAIL. P0592 unpublished bag-only candidate rejected/discarded. P0593 common exact-root foreground leases (16 native panel families + explicit taxi recovery), bounded ordinary subtree strata tokens, OOC lift/restore; dialogue/action DIALOG; unchanged chart/combined bag, combat deferral, no polling. Trainer/host/settings already DIALOG; source-only other owners, client UNVERIFIED. docs/memory/evidence/P0593_SHARED_CHART_FOREGROUND.md.
+
+Exact baseline tree cf439ff07caeebe4b80b11d33fb4c2c597d33b71; historical P0331/P0383 migrate only the two intentional dialogue layers to DIALOG, preserve all ownership, input and BACKGROUND invariants. P0525–P0529 map-only button audit unchanged; new bounded exact foreground owner capture separate, not general map traversal. P0591/P0589 unchanged. Actual-source scoped Lua 5.4 fixture, canonical exact candidate, complete checker suite and syntax, diff, transaction guards/rollback required. No client pixels/taint PASS asserted.
+
 ## P0591 — Exact Combined Backpack foreground (2026-12-05)
 
 P0589 R1 `8aeec52` #44576–82 combat toggles PASS scoped L-083; L-084 corpse UNVERIFIED. P0590 `2b4add54` LOW chart runtime FAIL (all artwork gone per user), revert `3d702b9` exact P0589 tree/user restored. P0591 exact Combined Backpack MEDIUM/HIGH count -> DIALOG only while chart visible, OOC guarded tokens/restore, no map layer changes or combat setters; L-025 PARTIAL, client UNVERIFIED. docs/memory/evidence/P0591_CHART_FOREGROUND.md; retained P0590 evidence.

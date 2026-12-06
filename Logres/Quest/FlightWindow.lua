@@ -359,6 +359,14 @@ local function restore(reason, closing)
         result = "combat-restore-deferred"
         return false
     end
+    -- P0593: release the shared chart foreground token before the native
+    -- recovery layout is restored. Centered-host pin adoption never uses it.
+    if not live.centered then
+        local owner=Logres:GetModule("NativeAccess")
+        if not owner:SetChartFlightRecovery(live.root,false) then
+            live.pending=reason;result="foreground-restore-pending";return false
+        end
+    end
     local restored = true
     for i = live.applied, 1, -1 do
         if not pcall(live.plan[i].undo) then restored = false end
@@ -648,6 +656,11 @@ local function activate(root, routeMap, art, plan, hostedPins)
     if not pcall(art.Show, art) then return false, "stock-art-restored" end
     pcall(bindPins, root, routeMap, art.view)
     if not pcall(refreshRoutes, live) then return false, "stock-routes-unavailable" end
+    if not hostedPins then
+        -- The recovery root owns all native children until restore; only
+        -- now may the shared chart policy take its reversible layer lease.
+        Logres:GetModule("NativeAccess"):SetChartFlightRecovery(root,true)
+    end
     opens = opens + 1
     result = "taxi-layout-active"
     return true

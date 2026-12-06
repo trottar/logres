@@ -1882,6 +1882,270 @@ function NativeAccess:CanRetainDeferredMinimap()
     return ok and mapOrdinary(locked) and locked==true
 end
 
+-- P0593: chart artwork remains HIGH; lift only known foreground panel owners
+-- when the chart is actually visible. No inventory changes or global hooks.
+-- Exact native roots are source-defined, never discovered by frame enumeration.
+local CHART_FOREGROUND_ROOTS = {
+    "MerchantFrame", "CharacterFrame", "PlayerSpellsFrame", "ProfessionsFrame",
+    "WorldMapFrame", "QuestLogPopupDetailFrame", "QuestFrame", "GossipFrame",
+    "ClassTrainerFrame", "BankFrame", "TradeFrame", "GuildRegistrarFrame",
+    "PetitionFrame", "TabardFrame", "MailFrame", "AuctionHouseFrame", "TaxiFrame",
+}
+local CHART_FOREGROUND_ADDONS = {
+    Blizzard_UIPanels_Game=true, Blizzard_CharacterFrame=true,
+    Blizzard_PlayerSpells=true, Blizzard_Professions=true, Blizzard_WorldMap=true,
+    Blizzard_TrainerUI=true, Blizzard_MailFrame=true, Blizzard_AuctionHouseUI=true,
+    Blizzard_Bank=true,
+}
+local FOREGROUND_ORDER = {BACKGROUND=1,LOW=2,MEDIUM=3,HIGH=4,DIALOG=5,
+    FULLSCREEN=6,FULLSCREEN_DIALOG=7,TOOLTIP=8}
+local FOREGROUND_LIMIT=1024
+local CHART_FOREGROUND_NAMES={}
+for _,name in ipairs(CHART_FOREGROUND_ROOTS) do CHART_FOREGROUND_NAMES[name]=true end
+
+local function foregroundMethod(frame,key)
+    local ok,fn=pcall(function() return frame[key] end)
+    if ok and mapOrdinary(fn) and type(fn)=="function" then return fn end
+end
+
+local function foregroundParent(frame,parent)
+    -- The parent is an identity token only; UIParent is never inspected or
+    -- mutated. The actual frame must be ordinary, unprotected and nonforbidden.
+    if not mapFrameSafe(frame) or not mapOrdinary(parent) then return false end
+    local get=foregroundMethod(frame,"GetParent")
+    if not get then return false end
+    local ok,current=pcall(get,frame)
+    return ok and mapOrdinary(current) and current==parent
+end
+
+local function foregroundRoot(name, frame)
+    return CHART_FOREGROUND_NAMES[name]==true and mapOrdinary(frame) and frame~=nil
+        and mapOrdinary(_G[name]) and _G[name]==frame and foregroundParent(frame,UIParent)
+end
+
+local function foregroundStrata(frame, parent)
+    if not foregroundParent(frame,parent) then return nil end
+    local get=foregroundMethod(frame,"GetFrameStrata")
+    if not get then return nil end
+    local ok,v=pcall(get,frame)
+    if ok and mapOrdinary(v) and type(v)=="string" and FOREGROUND_ORDER[v] then return v end
+end
+
+local function foregroundWrite(frame, parent, value)
+    if not mapUnlocked() or not foregroundStrata(frame,parent) then return false end
+    local set=foregroundMethod(frame,"SetFrameStrata")
+    if not set then return false end
+    local ok,v=pcall(set,frame,value)
+    return ok and mapOrdinary(v) and v~=false and foregroundStrata(frame,parent)==value
+end
+
+-- Record all ordinary descendants of this exact foreground root BEFORE the
+-- first setter. Native SetFrameStrata can propagate to descendants; explicit
+-- HIGH children (paper doll, spell book, map border etc.) need independent
+-- restoration tokens. No frame levels, anchors, input, visibility or content
+-- reads/writes. Refuse the entire owner if any required token is unavailable.
+local function captureForeground(name,frame)
+    if not foregroundRoot(name,frame) then return nil,"owner-refused" end
+    local original=foregroundStrata(frame,UIParent)
+    if not original then return nil,"strata-refused" end
+    if FOREGROUND_ORDER[original]>=FOREGROUND_ORDER.DIALOG then return nil,"already-foreground" end
+    local rows,seen={},{}
+    local function visit(node,parent,depth)
+        if depth>24 or #rows>=FOREGROUND_LIMIT or not mapOrdinary(node) or node==nil or seen[node] then return false end
+        local strata=foregroundStrata(node,parent)
+        if not strata or not foregroundMethod(node,"SetFrameStrata") then return false end
+        seen[node]=true
+        rows[#rows+1]={frame=node,parent=parent,original=strata,
+            -- Preserve native modal/tooltip strata and intentionally lower
+            -- background layers. Only bring foreground descendants to DIALOG.
+            target=FOREGROUND_ORDER[strata]>=FOREGROUND_ORDER[original]
+                and FOREGROUND_ORDER[strata]<FOREGROUND_ORDER.DIALOG and "DIALOG" or strata}
+        local getCount=foregroundMethod(node,"GetNumChildren")
+        if not getCount then return false end
+        local count=getCount(node)
+        if not mapNumber(count,0,FOREGROUND_LIMIT,true) or #rows+count>FOREGROUND_LIMIT then return false end
+        if count==0 then return true end
+        local getChildren=foregroundMethod(node,"GetChildren")
+        if not getChildren then return false end
+        local children={getChildren(node)}
+        if #children~=count then return false end
+        for i=1,count do
+            if not visit(children[i],node,depth+1) then return false end
+        end
+        return true
+    end
+    local ok,complete=pcall(visit,frame,UIParent,0)
+    if not ok or complete~=true then return nil,"descendant-capability-refused" end
+    return {name=name,root=frame,rows=rows,original=original},"captured"
+end
+
+function NativeAccess:RestoreChartForeground(name)
+    local leases=self.chartForegroundLeases
+    local t=leases and leases[name]
+    if not t then return true end
+    if not mapUnlocked() or not foregroundRoot(name,t.root) then
+        t.pending=true;self.chartForegroundPending=true;self.chartForegroundReason=name..":restore-deferred";return false
+    end
+    -- Preflight the entire captured group before another propagating write.
+    -- A newer foreign layer wins, even when an independent child changed.
+    local current={}
+    for i,row in ipairs(t.rows) do
+        local actual=foregroundStrata(row.frame,row.parent)
+        if not actual then
+            t.pending=true;self.chartForegroundPending=true;self.chartForegroundReason=name..":restore-capability-refused";return false
+        end
+        current[i]=actual
+    end
+    if not t.restoring and not t.acquiring and current[1]~="DIALOG" and current[1]~=t.original then
+        leases[name]=nil;self.chartForegroundReason=name..":external-root-preserved";return true
+    end
+    if not t.restoring then
+        for i,row in ipairs(t.rows) do
+            row.restore=(t.acquiring or current[i]==row.target or current[i]==row.original) and row.original or current[i]
+        end
+        t.restoring=true;t.applied=false
+    end
+    -- Parent-first, then distinct children: undo any inherited cascade.
+    for _,row in ipairs(t.rows) do
+        local actual=foregroundStrata(row.frame,row.parent)
+        if not actual or (actual~=row.restore and not foregroundWrite(row.frame,row.parent,row.restore)) then
+            t.pending=true;self.chartForegroundPending=true;self.chartForegroundReason=name..":restore-refused";return false
+        end
+    end
+    for _,row in ipairs(t.rows) do
+        if foregroundStrata(row.frame,row.parent)~=row.restore then
+            t.pending=true;self.chartForegroundPending=true;self.chartForegroundReason=name..":restore-readback-refused";return false
+        end
+    end
+    leases[name]=nil;self.chartForegroundReason=name..":restored"
+    return true
+end
+
+function NativeAccess:ChartForegroundWanted()
+    return self.chartForegroundWanted==true and self.liveMapLease~=nil
+        and self.liveMapRequested==true and Logres.MinimapLiveActive==true
+        and not self.liveMapPreparedInvalid and Logres:GetPreference("immersionEnabled")==true
+end
+
+function NativeAccess:ChartForegroundEligible()
+    if not self:ChartForegroundWanted() or not mapUnlocked() then return false end
+    local ok,yes=pcall(function()
+        local v,b,_,i=GetBuildInfo()
+        return mapOrdinary(v) and v=="1.60.1" and mapOrdinary(i) and i==16001
+            and self:IsChartBuildSupported(b)
+    end)
+    return ok and yes==true
+end
+
+function NativeAccess:AcquireChartForeground(name,frame)
+    if not self:ChartForegroundWanted() then return false end
+    if not mapUnlocked() then self.chartForegroundPending=true;return false end
+    if not self:ChartForegroundEligible() or not foregroundRoot(name,frame) then return false end
+    if name=="TaxiFrame" and self.chartFlightRecovery~=frame then return false end
+    self.chartForegroundLeases=self.chartForegroundLeases or {}
+    local leases=self.chartForegroundLeases
+    local existing=leases[name]
+    if existing then
+        -- Never reassert a layer during the same lease or acquire over an
+        -- incomplete restoration. The next explicit show/open is a new edge.
+        if existing.applied and not existing.pending then return true end
+        local failedAcquire=existing.acquiring
+        if not self:RestoreChartForeground(name) or failedAcquire then return false end
+        -- A deferred hide followed by an explicit reopen may need one fresh
+        -- acquisition at the regen edge; never retry a failed acquisition.
+    end
+    local isShown=foregroundMethod(frame,"IsShown")
+    if not isShown then return false end
+    local ok,shown=pcall(isShown,frame)
+    if not ok or not mapOrdinary(shown) or shown~=true then return false end
+    local t,reason=captureForeground(name,frame)
+    self.chartForegroundReason=name..":"..reason
+    if not t then
+        if reason~="already-foreground" then self.chartForegroundRefusals=(self.chartForegroundRefusals or 0)+1 end
+        return reason=="already-foreground"
+    end
+    leases[name]=t;t.acquiring=true
+    for _,row in ipairs(t.rows) do
+        local actual=foregroundStrata(row.frame,row.parent)
+        if not actual or (actual~=row.target and not foregroundWrite(row.frame,row.parent,row.target)) then
+            self.chartForegroundFailures=(self.chartForegroundFailures or 0)+1
+            if self:RestoreChartForeground(name) then self.chartForegroundReason=name..":acquire-rolled-back" end
+            return false
+        end
+    end
+    for _,row in ipairs(t.rows) do
+        if foregroundStrata(row.frame,row.parent)~=row.target then
+            self.chartForegroundFailures=(self.chartForegroundFailures or 0)+1
+            if self:RestoreChartForeground(name) then self.chartForegroundReason=name..":acquire-rolled-back" end
+            return false
+        end
+    end
+    t.acquiring=false;t.applied=true
+    self.chartForegroundReason=name..":foreground-requested"
+    return true
+end
+
+function NativeAccess:SyncChartForeground(wanted)
+    self.chartForegroundWanted=wanted==true
+    self.chartForegroundLeases=self.chartForegroundLeases or {}
+    self.chartForegroundHooks=self.chartForegroundHooks or setmetatable({}, {__mode="k"})
+    if not mapUnlocked() then
+        self.chartForegroundPending=self.chartForegroundWanted or next(self.chartForegroundLeases)~=nil
+        return false
+    end
+    self.chartForegroundPending=false
+    if not self:ChartForegroundEligible() then
+        for _,name in ipairs(CHART_FOREGROUND_ROOTS) do self:RestoreChartForeground(name) end
+        return not self.chartForegroundPending
+    end
+    -- Only exact, audited foreground roots get show/hide observers. No
+    -- global Show hook, no per-frame work, no native mutation on mere load.
+    for _,name in ipairs(CHART_FOREGROUND_ROOTS) do
+        local frame=_G[name]
+        -- The centered flight host adopts native pins; never acquire a taxi
+        -- subtree before that transaction. Only its explicit recovery owner
+        -- may request foreground, after its own plan has completed.
+        if name=="TaxiFrame" then
+            if mapOrdinary(frame) and frame~=nil and self.chartFlightRecovery==frame then
+                self:AcquireChartForeground(name,frame)
+            end
+        elseif foregroundRoot(name,frame) then
+            local hooks=self.chartForegroundHooks[frame]
+            if not hooks then hooks={};self.chartForegroundHooks[frame]=hooks end
+            local hook=foregroundMethod(frame,"HookScript")
+            local ownerName,ownerFrame=name,frame
+            if hook and not hooks.hide then
+                local ok,result=pcall(hook,frame,"OnHide",function()
+                    local t=self.chartForegroundLeases and self.chartForegroundLeases[ownerName]
+                    if t and t.root==ownerFrame then self:RestoreChartForeground(ownerName) end
+                end)
+                hooks.hide=ok and mapOrdinary(result) and result~=false
+            end
+            if hook and hooks.hide and not hooks.show then
+                local ok,result=pcall(hook,frame,"OnShow",function()
+                    self:AcquireChartForeground(ownerName,ownerFrame)
+                end)
+                hooks.show=ok and mapOrdinary(result) and result~=false
+            end
+            if hooks.hide and hooks.show then self:AcquireChartForeground(name,frame) end
+        end
+    end
+    return not self.chartForegroundPending
+end
+
+function NativeAccess:SetChartFlightRecovery(frame,active)
+    if active==true then
+        if not mapUnlocked() or not foregroundRoot("TaxiFrame",frame) then return false end
+        self.chartFlightRecovery=frame
+        if self:ChartForegroundWanted() then self:AcquireChartForeground("TaxiFrame",frame) end
+        return true
+    end
+    if self.chartFlightRecovery~=frame then return true end
+    if not self:RestoreChartForeground("TaxiFrame") then return false end
+    self.chartFlightRecovery=nil
+    return true
+end
+
 -- P0591: preserve the proven MEDIUM terrain / HIGH chart artwork. The
 -- exact observed foreground owner is the Combined Backpack, not an arbitrary
 -- panel. Its explicit HIGH CountContainer must survive root strata changes.
@@ -2105,6 +2369,7 @@ function NativeAccess:RequestPreparedMap(wanted,source)
         end
         self.liveMapShell:SetLiveProgressionWanted(false)
         self:SyncChartBagForeground(false)
+        self:SyncChartForeground(false)
     end
     if Logres.TraceEvent then Logres:TraceEvent("navigation","live-minimap",{reason=reason,result=wanted}) end
     return true,reason
@@ -2313,6 +2578,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
     self.liveMapClosePending = false
     self.liveMapReason = reason or "closed"
     self:SyncChartBagForeground(false)
+    self:SyncChartForeground(false)
     return true
 end
 
@@ -2468,6 +2734,7 @@ function NativeAccess:StartLiveMapPresentation()
     local shell=self.liveMapShell
     if not shell then return end
     self:SyncChartBagForeground(true)
+    self:SyncChartForeground(true)
     shell:SetLiveProgressionWanted(true)
     if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Start,Logres.LiveMinimapQuests,shell.root) end
     if not mapUnlocked() then
@@ -2617,6 +2884,7 @@ end
 function NativeAccess:RestoreAll(reason)
     local result = self:ReleaseLiveMinimap(reason)
     if self.chartBagLayer then result=false end
+    if self.chartForegroundLeases and next(self.chartForegroundLeases) then result=false end
     for _, key in ipairs(DOMAIN_ORDER) do
         if not self:Restore(key, reason) then
             result = false
@@ -2776,7 +3044,10 @@ function NativeAccess:OnNativeEvent(event, arg)
         self:Refold("casts", event)
         return
     end
-    if event == "ADDON_LOADED" and not SOURCE_ADDONS[arg] then
+    if event=="ADDON_LOADED" and mapOrdinary(arg) and CHART_FOREGROUND_ADDONS[arg] and self:ChartForegroundWanted() then
+        self:SyncChartForeground(true)
+    end
+    if event == "ADDON_LOADED" and (not mapOrdinary(arg) or not SOURCE_ADDONS[arg]) then
         return
     end
     if event == "ADDON_LOADED" then
@@ -2789,6 +3060,9 @@ function NativeAccess:OnNativeEvent(event, arg)
     if bagSerial==(self.chartBagSyncSerial or 0) and ((event=="PLAYER_REGEN_ENABLED" and self.chartBagPending)
         or (event=="ADDON_LOADED" and arg=="Blizzard_UIPanels_Game" and self.liveMapRequested)) then
         self:SyncChartBagForeground(self.liveMapRequested)
+    end
+    if event=="PLAYER_REGEN_ENABLED" and self.chartForegroundPending then
+        self:SyncChartForeground(self:ChartForegroundWanted())
     end
 end
 
@@ -2855,8 +3129,15 @@ function NativeAccess:GetDebugStatus()
             .. (isFolded and "folded" or (isOpen and "open" or "native"))
             .. "/" .. tostring(self.lastReasons[key] or "none")
     end
+    local foregroundCount=0
+    for _,t in pairs(self.chartForegroundLeases or {}) do if t.applied then foregroundCount=foregroundCount+1 end end
     return {
         moduleEnabled = self:IsEnabled(),
+        liveMinimapForegroundCount=foregroundCount,
+        liveMinimapForegroundPending=self.chartForegroundPending==true,
+        liveMinimapForegroundReason=self.chartForegroundReason or "not-attempted",
+        liveMinimapForegroundFailures=self.chartForegroundFailures or 0,
+        liveMinimapForegroundRefusals=self.chartForegroundRefusals or 0,
         liveMinimapRequested = self.liveMapRequested == true,
         liveMinimapLease = self.liveMapLease ~= nil,
         liveMinimapFallback = self.liveMapPrior ~= nil and not self.liveMapLease,
