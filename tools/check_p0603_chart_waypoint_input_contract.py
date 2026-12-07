@@ -10,6 +10,13 @@ for token in ('read(IsControlKeyDown)==true','ordinaryFalse(IsAltKeyDown)','ordi
     assert token in a,token
 for token in ('C_SuperTrack','OnUpdate','C_Timer','Minimap:Set','SetParent(','hooksecurefunc','GetChildren(','GetRegions('):assert token not in a,token
 assert a.count('pcall(C_Map.SetUserWaypoint,point)')==1 and a.count('pcall(C_Map.ClearUserWaypoint)')==1
+# P0604: constructed and native points are deliberately distinct contracts.
+constructed=a.split('local function constructedWaypointXY(point)',1)[1].split('local function nativeWaypointXY(point)',1)[0]
+native=a.split('local function nativeWaypointXY(point)',1)[1].split('local function waypointApply(target,button)',1)[0]
+assert 'point.position' in constructed and 'point.position' not in native
+for token in ('read(function() return point.uiMapID end)','read(C_Map.GetUserWaypointPositionForMap,id)','pos:GetXY()','number(x,0,1)','number(y,0,1)'):assert token in native,token
+assert 'nativeWaypointXY(previous)' in a and 'nativeWaypointXY(after)' in a and 'constructedWaypointXY(point)' in a
+assert 'waypoint-source-"..reason.."-unverified' in a
 assert 'if self.waypointShell then self.waypointShell:CancelWaypointInput() end' in p
 n=read('Logres/Immersion/NativeAccess.lua')
 assert 'shell.CanWaypointInput = function(_,view)' in n and 'not owner.worldMapPriorityOpen' in n and 'owner:IsChartBuildSupported(view.build)' in n

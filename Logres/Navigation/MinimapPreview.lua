@@ -2619,7 +2619,7 @@ do
         if not target then return nil end
         return {px=px,py=py,target=target,view=view,scale=scale,cx=cx,cy=cy}
     end
-    local function waypointXY(point)
+    local function constructedWaypointXY(point)
         if not ordinary(point) or (type(point)~="table" and type(point)~="userdata") then return nil end
         local ok,id,x,y=pcall(function()
             local id=point.uiMapID
@@ -2630,12 +2630,31 @@ do
         end)
         if ok and number(id,1,1000000) and id%1==0 and number(x,0,1) and number(y,0,1) then return id,x,y end
     end
+    -- P0604: native readback is not the constructed UiMapPoint. Use the
+    -- same map-position accessor as the chart and compass readers, never
+    -- inspect the existing point.position or clear before replacement.
+    local function nativeWaypointXY(point)
+        if not ordinary(point) or (type(point)~="table" and type(point)~="userdata") then
+            return nil,nil,nil,"map"
+        end
+        local id=read(function() return point.uiMapID end)
+        if not number(id,1,1000000) or id%1~=0 then return nil,nil,nil,"map" end
+        local pos=read(C_Map.GetUserWaypointPositionForMap,id)
+        if not ordinary(pos) or (type(pos)~="table" and type(pos)~="userdata") then
+            return nil,nil,nil,"position"
+        end
+        local ok,x,y=pcall(function() return pos:GetXY() end)
+        if not ok or not number(x,0,1) or not number(y,0,1) then return nil,nil,nil,"position" end
+        return id,x,y
+    end
     local function waypointApply(target,button)
         if not waypointModifier() or not waypointRuleAllows() or type(C_Map)~="table"
             or type(C_Map.GetUserWaypoint)~="function" then return "waypoint-capability-unavailable" end
         local ok,previous=pcall(C_Map.GetUserWaypoint)
-        if not ok or not ordinary(previous) or (previous~=nil and not waypointXY(previous)) then
-            return "waypoint-source-unverified"
+        if not ok or not ordinary(previous) then return "waypoint-source-unverified" end
+        if previous~=nil then
+            local previousID,_,_,reason=nativeWaypointXY(previous)
+            if not previousID then return "waypoint-source-"..reason.."-unverified" end
         end
         if button=="RightButton" then
             if previous==nil then return "waypoint-already-clear" end
@@ -2651,7 +2670,7 @@ do
             return "waypoint-place-unavailable"
         end
         local point=read(UiMapPoint.CreateFromCoordinates,target.mapID,target.x,target.y)
-        local id,x,y=waypointXY(point)
+        local id,x,y=constructedWaypointXY(point)
         if id~=target.mapID or math.abs(x-target.x)>1e-6 or math.abs(y-target.y)>1e-6 then
             return "waypoint-point-unverified"
         end
@@ -2659,7 +2678,7 @@ do
         if not called or not ordinary(result) or result~=true then return "waypoint-place-refused" end
         local known,after=pcall(C_Map.GetUserWaypoint)
         local newID,nx,ny
-        if known then newID,nx,ny=waypointXY(after) end
+        if known then newID,nx,ny=nativeWaypointXY(after) end
         if newID==id and math.abs(nx-x)<=1e-5 and math.abs(ny-y)<=1e-5 then return "waypoint-placed" end
         return "waypoint-place-unconfirmed"
     end

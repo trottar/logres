@@ -1,3 +1,7 @@
+## P0604 — Native waypoint readback correction (2026-12-07)
+
+P0603 `3aecfd2a` verified, Forever71309 session396 #48300/02/04: relocation FAIL, 12/13/14 attempts, input ready/active, `waypoint-source-unverified`; existing waypoint visible. L-088 OPEN. Separate constructed-point check from native map-coordinate accessor; preserve prior waypoint on prewrite refusal, one setter, no clear-before-set/retry, unchanged projection/input/art. Client UNVERIFIED. Next P0605 proximity focus/Quest medallion (P0604 design in P0603 evidence renumbered; feature not implemented). L-025 deferred; L-086 visual scoped PASS/motion OPEN. Evidence: docs/memory/evidence/P0604_WAYPOINT_READBACK.md.
+
 ## P0603 — Explicit chart waypoint placement (2026-12-07)
 
 P0602 `2141e9a7` verified; user reports artwork looks great, scoped visual PASS, movement retest not separately reported (L-086 remains OPEN/PARTIAL). Ctrl-held visible owned terrain plane with left place/replace and right clear; no native script change, guarded inverse projection, fresh same-context click, native capability/rule, OOC and readback. No independent waypoint or quest-focus mutation. Existing direct native click lease unavailable in earlier capture; modifier plane independent of that lease. Client UNVERIFIED. Next P0604 proximity focus/Quest medallion design approved in chat; see P0603 evidence. L-025 DEFERRED. Evidence: docs/memory/evidence/P0603_CHART_WAYPOINT_INPUT.md.
