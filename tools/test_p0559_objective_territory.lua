@@ -26,6 +26,21 @@ local footprint={x=500,y=500,mapWidth=1000,mapHeight=1000,radius=100}
 local function read()return P:ReadObjectiveTerritories(1436,accepted,footprint)end
 local result=read();assert(result.checked==1 and result.withheld==0 and #result.regions==1 and result.points==2)
 assert(result.regions[1].points[1].x==.49 and result.regions[1].points[2].x==.51)
+-- P0601: optional display identity does not change admission or export text.
+do
+    local original=env.C_QuestLog.GetQuestObjectives
+    local titleCalls=0
+    env.C_QuestLog.GetTitleForQuestID=function(id)assert(id==1);titleCalls=titleCalls+1;return "Westfall Supplies"end
+    env.C_QuestLog.GetQuestObjectives=function()return {{type="monster",finished=false,numRequired=10,numFulfilled=1,text="Supplies recovered: 1/10"}}end
+    local r=read();assert(r.points==2 and r.regions[1].name=="Westfall Supplies" and r.regions[1].objectives[1]=="Supplies recovered: 1/10")
+    assert(titleCalls==1 and not r.decisions[1]:find("Supplies"))
+    accepted[1].name="Accepted name";env.C_QuestLog.GetTitleForQuestID=function()return secret end
+    r=read();assert(r.points==2 and r.regions[1].name=="Accepted name")
+    accepted[1].name=secret;env.C_QuestLog.GetQuestObjectives=function()return {{type="monster",finished=false,numRequired=10,numFulfilled=1,text=secret}}end
+    r=read();assert(r.points==2 and r.regions[1].name==nil and #r.regions[1].objectives==0)
+    env.C_QuestLog.GetTitleForQuestID=nil;accepted[1].name=nil;env.C_QuestLog.GetQuestObjectives=original
+    print("P0601 optional quest title and verified unfinished progress, secret/absent text fallback PASS")
+end
 -- Icon metadata differs from live required count; never confuse it with progress.
 assert(objectiveRows[1][1][3]~=required)
 for _,change in ipairs({function()ready=true end,function()active=false end,function()finished=true end,function()finished=secret end,function()required=secret end,function()kind='event' end,function()map=1437 end,function()extra={{}}end,function()trigger={'a'}end,function()objectiveRows[2]={{456}}end,function()localSpawns[1][3]=4 end,function()localSpawns[1][3]=secret end})do

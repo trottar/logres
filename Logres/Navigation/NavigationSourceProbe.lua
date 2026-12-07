@@ -740,13 +740,21 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
         if ok and projectionOrdinary(v) then return v,true end
         return nil,false
     end
-    local ids,seen,decisions={},{},{}
+    -- P0601: optional ordinary tooltip identity; never gate geography on text.
+    local function hoverText(value,limit)
+        if projectionOrdinary(value) and type(value)=="string" and #value>0 and #value<=limit
+            and not value:find("[%c|]") then return value end
+    end
+    local ids,seen,decisions,acceptedNames={},{},{},{}
     local function add(id)
         if projectionID(id,1) and not seen[id] then seen[id]=true;ids[#ids+1]=id end
     end
     -- Preserve accepted-map priority, then supplement from ordinary quest-log
     -- IDs. Headers are nil/0; no map POI is required for objective geography.
-    for _,row in ipairs(accepted) do add(row.questID) end
+    for _,row in ipairs(accepted) do
+        add(row.questID)
+        if projectionID(row.questID,1) then acceptedNames[row.questID]=hoverText(row.name,160) or acceptedNames[row.questID] end
+    end
     local count=read(log.GetNumQuestLogEntries)
     if projectionID(count,0) and count<=128 and type(log.GetQuestIDForLogIndex)=="function" then
         result.logStatus="ordinary-log"
@@ -761,6 +769,7 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
         if result.checked>=32 then result.status="bounded-partial";break end
         result.checked=result.checked+1
         local points,reason,identityDetail
+        local hoverObjectives={}
         local on,ready=read(log.IsOnQuest,id),read(log.ReadyForTurnIn,id)
         if on~=true then reason="acceptance-unverified"
         elseif ready~=false then reason=ready==true and "ready-for-turn-in" or "turn-in-unverified"
@@ -797,7 +806,10 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
                         else labelReason="text-format" end
                     end
                     state.rows[#state.rows+1]={label=label,finished=row.finished,labelReason=labelReason}
-                    if row.finished==false then state.open=state.open+1;open=open+1 end
+                    if row.finished==false then
+                        state.open=state.open+1;open=open+1
+                        if hoverText(label,160) then hoverObjectives[key]=label..": "..row.numFulfilled.."/"..row.numRequired end
+                    end
                 end
                 if not reason then
                     if n~=#list then reason="live-objective-shape"
@@ -810,7 +822,10 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
             end
         end
         if points and result.points+#points<=128 then
-            result.regions[#result.regions+1]={questID=id,points=points}
+            local objectives={}
+            for i=1,8 do if hoverObjectives[i] then objectives[#objectives+1]=hoverObjectives[i] end end
+            local name=hoverText(read(log.GetTitleForQuestID,id),160) or acceptedNames[id]
+            result.regions[#result.regions+1]={questID=id,points=points,name=name,objectives=objectives}
             result.points=result.points+#points
         else
             result.withheld=result.withheld+1

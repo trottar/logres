@@ -18,6 +18,7 @@ local refusedConnector,refusedEndpoint=false,false
 local refusedFieldUV=false
 local refusedServiceArt,refusedServiceUV=false,false
 local refusedCorpseAtlas=false
+local refusedWaypointArt,refusedHatchPlacement=false,false
 local refusedHover=false
 local questieLoaded=false
 local refuseLayer=false
@@ -57,6 +58,7 @@ function frameMethods:SetColorTexture(...) if refusedTiles then error("tile deni
 function frameMethods:SetTexture(texture)
     if refusedTiles and texture=="diamond-field.tga" then return false end
     if refusedServiceArt and texture:find("chart_service_markers.tga",1,true) then return false end
+    if refusedWaypointArt and texture:find("compass_manual_waypoint.tga",1,true) then return false end
     self.texture=texture;return true
 end
 function frameMethods:SetAtlas(atlas)
@@ -74,7 +76,7 @@ function frameMethods:SetSize(w,h) self.width,self.height=w,h end
 function frameMethods:GetWidth() return self.anchor and self.anchor.width or self.width end
 function frameMethods:GetHeight() return self.anchor and self.anchor.height or self.height end
 function frameMethods:ClearAllPoints() self.point=nil end
-function frameMethods:SetPoint(...) self.point={...} end
+function frameMethods:SetPoint(...) if refusedHatchPlacement and self.hatchSignature then error("hatch placement refused") end;self.point={...} end
 function frameMethods:SetFrameStrata(strata) if refuseLayer then error("layer refused") end;self.strata=strata end
 function frameMethods:SetFixedFrameStrata(fixed) self.fixedStrata=fixed end
 function frameMethods:SetFrameLevel(level) self.level=level end
@@ -102,6 +104,7 @@ assert(loadfile(root..'/Logres/Quest/ActiveQuest.lua','t',env))(nil,L)
 local authored={}
 assert(loadfile(root.."/Logres/Media/Theme.lua"))(nil,authored)
 L.Theme.minimapServiceArt=authored.Theme.minimapServiceArt
+L.Theme.compass=authored.Theme.compass
 local O=L.LiveMinimapQuests
 local probe=modules.NavigationSourceProbe
 local provider={rows={},state="ready",questGeographyRevision=1}
@@ -612,8 +615,8 @@ print("P0554 actual owned marker placement, mixed/shared groups, edge/collision,
 px,py,radius,zoom,focused=.5,.5,100,2,101
 rows={{questID=101,x=.5,y=.5},{questID=202,x=.55,y=.5}}
 local territoryReads=0
-local r1={questID=101,points={{x=.49,y=.5},{x=.51,y=.5}}}
-local r2={questID=202,points={{x=.51,y=.5},{x=.53,y=.5}}}
+local r1={questID=101,name="First",objectives={"Collect supplies: 1/10"},points={{x=.49,y=.5},{x=.51,y=.5}}}
+local r2={questID=202,name="Second",objectives={"Defeat raiders: 2/10"},points={{x=.51,y=.5},{x=.53,y=.5}}}
 local territories={r1,r2}
 function probe:ReadObjectiveTerritories(m,accepted)
     territoryReads=territoryReads+1;assert(m==map and #accepted==2)
@@ -629,6 +632,38 @@ local bad={};for k,value in pairs(v)do bad[k]=value end;bad.generation=nil
 empty,reason,stats=T:Plan({r1},bad,101)
 assert(#empty==0 and reason=='projection-rejected' and stats.rejected==2)
 assert(O.territoryProjection.visible==4 and O.territoryProjection.rejected==0)
+-- P0601: all admitted contributors, motion-only, exact visible glyph hit area.
+;(function()
+    local shown,owner,title,lines=false,nil,nil,{}
+    env.GameTooltip={SetOwner=function(_,f)owner=f end,IsOwned=function(_,f)return f==owner end,
+        SetText=function(_,t)title=t;lines={}end,AddLine=function(_,t)lines[#lines+1]=t end,
+        Show=function()shown=true end,Hide=function()shown=false end}
+    assert(O.territoryHoverReady and #O.territoryHoverFrames==192 and O.territoryHoverCount==#strokes/2)
+    local single,overlap
+    for i,f in ipairs(O.territoryHoverFrames) do
+        assert(f.chartHoverReady and f.motion and not f.click and not f.wheel and f.propagateMotion)
+        assert(not f.scripts.OnClick and not f.scripts.OnMouseDown and f.level==21)
+        if i<=O.territoryHoverCount then
+            local s=strokes[2*i-1]
+            assert(f.shown and f.hatchTitle and math.abs(f.point[4]-(s.x1+s.x2)/2)<1e-8 and math.abs(f.point[5]-(s.y1+s.y2)/2)<1e-8)
+            assert(f.width<=8.4+1e-8 and f.height<=8.4+1e-8)
+            if f.hatchTitle=="First" then single=f elseif f.hatchTitle=="Quest objectives" then overlap=f end
+        else assert(not f.shown and f.hatchTitle==nil) end
+    end
+    assert(single and overlap)
+    single.scripts.OnEnter(single);assert(shown and title=="First" and lines[1]=="Unfinished objectives:" and lines[2]=="Collect supplies: 1/10")
+    overlap.scripts.OnEnter(overlap);assert(shown and title=="Quest objectives" and lines[1]=="First" and lines[2]=="Second" and #lines==2)
+    single.scripts.OnLeave(single);assert(shown)
+    O:DrawTerritory({r1},v,101);assert(not shown and O.territoryHoverCount==O.territoryStrokes/2)
+    for _,f in ipairs(O.territoryHoverFrames) do assert(not f.shown or f.hatchTitle=="First") end
+    O:DrawTerritory(territories,v,101)
+    local f=O.territoryHoverFrames[1];f.scripts.OnEnter(f);assert(shown)
+    O:ClearTerritoryHover();assert(not shown and O.territoryHoverCount==0)
+    for _,f in ipairs(O.territoryHoverFrames) do assert(not f.shown and not f.hatchTitle) end
+    O:DrawTerritory(territories,v,101);assert(O.territoryHoverCount==#strokes/2)
+    env.GameTooltip=nil
+    local d=O:GetDebugStatus();assert(d.territoryHoverReady and d.territoryHoverCount==#strokes/2)
+end)()
 local high,low=0,0
 local function validateCrosses(lines,view)
     assert(#lines%2==0 and #lines<=384)
@@ -685,6 +720,17 @@ basis="ordinary-world-basis-candidate";O:Tick();assert(O.territoryStrokes>0 and 
 locked=false;O.driver.scripts.OnEvent(O.driver,"PLAYER_REGEN_ENABLED");O:Tick();assert(territoryReads==4 and O.territoryStrokes>0 and O.buttons[1].mouse)
 refusedEndpoint=true;O.markerDirty=true;O:Tick();assert(O.running and not O.territoryReady and O.territoryStrokes==0 and O.tiles>0 and O.markers==2 and O.buttons[1].mouse)
 refusedEndpoint=false;O:Stop();for _,line in ipairs(O.territoryLines)do assert(not line.shown)end
+for _,f in ipairs(O.territoryHoverFrames) do assert(not f.shown and not f.hatchTitle) end
+-- Hover capability failure must not withdraw the admitted Xs or normal pins.
+refusedHover=true;O=fresh();O:Start(shell)
+assert(O.running and O.territoryStrokes>0 and O.markers==2 and not O.territoryHoverReady and O.territoryHoverCount==0)
+for _,f in ipairs(O.territoryHoverFrames) do assert(not f.shown and not f.click and not f.wheel) end
+O:Stop();refusedHover=false
+refusedHatchPlacement=true;O=fresh();O:Start(shell)
+assert(O.running and O.territoryReady and O.territoryStrokes>0 and O.markers==2 and not O.territoryHoverReady and O.territoryHoverCount==0)
+for _,f in ipairs(O.territoryHoverFrames) do assert(not f.shown and not f.hatchTitle) end
+O:Stop();refusedHatchPlacement=false
+print("P0601 admitted X identity, deterministic overlap, motion-only hit area, cleanup and optional failure isolation PASS")
 print('P0559 actual owned hatching, capped overlap, focus halo, source cache, combat/close and independent failure PASS')
 
 -- P0572: the existing finite renderer driver reports its ordinary view to
@@ -742,9 +788,12 @@ end
 assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==2 and O.detailEdgeCount==1 and O.detailServiceCount==2)
 assert(calls==1 and serviceCalls==1 and #O.detailPins==24)
 assert(O.detailPins[1].label.text=="W" and O.detailPins[2].label.text=="P1" and O.detailPins[3].label.text=="F")
-assert(O.detailPins[1].label.shown and O.detailPins[2].bg.shown)
+assert(not O.detailPins[1].label.shown and not O.detailPins[1].bg.shown and O.detailPins[2].bg.shown)
+assert(O.detailPins[1].waypointArt.shown and O.detailPins[1].waypointArt.texture==L.Theme.compass.assets.manualWaypoint)
+assert(O.detailPins[1].waypointArt.width==9 and O.detailPins[1].waypointArt.height==15)
+assert(O:GetDebugStatus().detailWaypointShown and O:GetDebugStatus().detailWaypointArt and O:GetDebugStatus().detailWaypointEdge)
 assert(O.detailPins[3].art.shown and not O.detailPins[3].label.shown and not O.detailPins[3].bg.shown)
-assert(O.detailArtCount==2 and O.detailArtFallbackCount==0 and O.detailServiceCollisionOffsetCount==1)
+assert(O.detailArtCount==3 and O.detailArtFallbackCount==0 and O.detailServiceCollisionOffsetCount==1)
 assert(O.detailPins[4].label.text=="I" and O.detailPins[4].leader.shown)
 for i,pin in ipairs(O.detailPins)do assert(not pin.mouse and not pin.wheel and pin.shown==(i<=4) and not pin.leader.mouse and not pin.leader.wheel)end
 ;(function()
@@ -784,6 +833,23 @@ for _,change in ipairs({function()raid=true end,function()pos=secret end,functio
 end
 otherMap=map+1;assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==1)
 waypoint=nil;grouped=false;assert(O:UpdateDetails(O.view,true));assert(O.detailLiveCount==0)
+assert(not O:GetDebugStatus().detailWaypointShown and not O.detailPins[1].waypointArt.shown)
+-- P0601: waypoint texture refusal and on-chart reuse retain existing fallback.
+;(function()
+    local prior=O;refusedWaypointArt=true
+    O=fresh();O:Start(shell);waypoint={uiMapID=map};wpPos=vec(.55,.5)
+    assert(O:UpdateDetails(O.view,true))
+    local p=O.detailPins[1];local d=O:GetDebugStatus()
+    assert(d.detailWaypointShown and not d.detailWaypointArt and not d.detailWaypointEdge and d.detailArtFallbackCount>=1)
+    assert(p.label.shown and p.label.text=="W" and p.bg.shown and not p.waypointArt.shown)
+    O:Stop();refusedWaypointArt=false
+    O=fresh();O:Start(shell);assert(O:UpdateDetails(O.view,true));d=O:GetDebugStatus()
+    assert(d.detailWaypointShown and d.detailWaypointArt and not d.detailWaypointEdge)
+    O.driver.scripts.OnEvent(O.driver,"USER_WAYPOINT_UPDATED");assert(not O:GetDebugStatus().detailWaypointShown)
+    assert(not O.detailPins[1].shown and O.detailPins[1].detailRow==nil)
+    O:Stop();waypoint=nil;O=prior;assert(O:UpdateDetails(O.view,true))
+end)()
+print("P0601 shared compass waypoint art, inside/edge, missing-texture fallback, event clear and reuse PASS")
 O.driver.scripts.OnEvent(O.driver,"GROUP_ROSTER_UPDATE");assert(O.detailCount==0)
 -- P0576: a historical mailbox remains visible on approach to the player.
 -- The underlying geographic point stays fixed, and the owned leader is

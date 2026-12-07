@@ -1638,8 +1638,11 @@ do
                                 if count>=HATCH_CAP/2 then return nil end
                                 count=count+1
                             end
+                            -- All admitted quest contributors survive the visual winner.
+                            local quests=prev and prev.quests or {}
+                            quests[p.questID]=true
                             if not prev or (p.focus and not prev.focus) or (p.focus==prev.focus and radius>prev.radius) then
-                                marks[key]={x=x,y=y,radius=radius,focus=p.focus,i=i,j=j}
+                                marks[key]={x=x,y=y,radius=radius,focus=p.focus,i=i,j=j,quests=quests}
                             end
                         end
                     end
@@ -1668,7 +1671,7 @@ do
                     stats.projected=stats.projected+1
                     if math.abs(pos.x)<=hw+rx and math.abs(pos.y)<=hh+ry then
                         stats.visible=stats.visible+1
-                        points[#points+1]={x=pos.x,y=pos.y,focus=region.questID==focused}
+                        points[#points+1]={x=pos.x,y=pos.y,focus=region.questID==focused,questID=region.questID}
                     else stats.offscreen=stats.offscreen+1 end
                 end
             end
@@ -1693,14 +1696,96 @@ do
                 strokes[#strokes+1]={x1=x-r,y1=y-d*r,x2=x+r,y2=y+d*r,focus=mark.focus}
             end
         end
-        return strokes,#strokes>0 and "historical-hatch" or "hatch-no-intersection",stats
+        return strokes,#strokes>0 and "historical-hatch" or "hatch-no-intersection",stats,marks
+    end
+    -- P0601: bounded, motion-only hit areas exactly at rendered X glyphs.
+    -- Quest-level progress is not attributed to an individual spawn point.
+    local function hatchTooltip(frame) return frame.hatchTitle,frame.hatchLines end
+    local function hatchDescription(mark,byID)
+        local ids={}
+        for id in pairs(mark.quests) do ids[#ids+1]=id end
+        table.sort(ids)
+        local lines={}
+        local function title(id)
+            local row=byID[id]
+            return row and row.name or ("Quest "..id)
+        end
+        if #ids==1 then
+            local row=byID[ids[1]]
+            if row and row.objectives and #row.objectives>0 then
+                lines[#lines+1]="Unfinished objectives:"
+                for _,text in ipairs(row.objectives) do lines[#lines+1]=text end
+            end
+            return title(ids[1]),lines
+        end
+        for _,id in ipairs(ids) do lines[#lines+1]=title(id) end
+        return "Quest objectives",lines
+    end
+    function Overlay:ClearTerritoryHover()
+        for _,frame in ipairs(self.territoryHoverFrames or {}) do
+            frame.hatchTitle,frame.hatchLines,frame.hatchSignature=nil,nil,nil
+            frame.hatchX,frame.hatchY,frame.hatchW,frame.hatchH=nil,nil,nil,nil
+            hideChartMarkerTooltip(frame);frame:Hide()
+        end
+        self.territoryHoverCount=0
+    end
+    function Overlay:BuildTerritoryHover()
+        self.territoryHoverFrames={}
+        -- Build occurs in the existing out-of-combat overlay setup only.
+        self.territoryHoverReady=self.territoryReady and pcall(function()
+            for i=1,HATCH_CAP/2 do
+                local frame=CreateFrame("Frame",nil,self.root)
+                self.territoryHoverFrames[i]=frame
+                frame:Hide();frame:EnableMouse(false);frame:EnableMouseWheel(false)
+                frame:SetFrameStrata(OVERLAY_STRATA);frame:SetFrameLevel(MARKER_LEVEL-1)
+                if type(frame.SetFixedFrameLevel)=="function" then frame:SetFixedFrameLevel(true) end
+                assert(prepareChartMarkerHover(frame,hatchTooltip))
+            end
+        end)
+        if not self.territoryHoverReady then self:ClearTerritoryHover() end
+    end
+    function Overlay:DrawTerritoryHover(marks,regions,view)
+        if not self.territoryHoverReady then return end
+        local ok=pcall(function()
+            local byID={}
+            for _,region in ipairs(regions) do byID[region.questID]=region end
+            for i,mark in ipairs(marks) do
+                local frame=self.territoryHoverFrames[i]
+                local title,lines=hatchDescription(mark,byID)
+                local signature=title.."\n"..table.concat(lines,"\n")
+                if frame.hatchSignature~=signature then
+                    hideChartMarkerTooltip(frame)
+                    frame.hatchTitle,frame.hatchLines,frame.hatchSignature=title,lines,signature
+                end
+                -- At most one unit of padding, never overlap the neighboring
+                -- lattice hit area or extend outside the chart.
+                local w=2*math.min(mark.radius+1,view.width/2-math.abs(mark.x))
+                local h=2*math.min(mark.radius+1,view.height/2-math.abs(mark.y))
+                if frame.hatchX~=mark.x or frame.hatchY~=mark.y or frame.hatchW~=w or frame.hatchH~=h then
+                    frame:SetSize(w,h);frame:ClearAllPoints();frame:SetPoint("CENTER",self.root,"CENTER",mark.x,mark.y)
+                    frame.hatchX,frame.hatchY,frame.hatchW,frame.hatchH=mark.x,mark.y,w,h
+                    frame:Show()
+                end
+            end
+            for i=#marks+1,#self.territoryHoverFrames do
+                local frame=self.territoryHoverFrames[i]
+                if frame.hatchSignature then
+                    hideChartMarkerTooltip(frame);frame:Hide()
+                    frame.hatchTitle,frame.hatchLines,frame.hatchSignature=nil,nil,nil
+                    frame.hatchX,frame.hatchY,frame.hatchW,frame.hatchH=nil,nil,nil,nil
+                end
+            end
+            self.territoryHoverCount=#marks
+        end)
+        if not ok then self.territoryHoverReady=false;self:ClearTerritoryHover() end
     end
     function Overlay:ClearTerritory()
+        self:ClearTerritoryHover()
         for _,line in ipairs(self.territoryLines or {}) do line:Hide() end
         self.territoryStrokes=0;self.territoryProjection=nil
     end
     function Overlay:DrawTerritory(regions,view,focused)
-        local strokes,reason,stats=Territory:Plan(regions,view,focused)
+        local strokes,reason,stats,marks=Territory:Plan(regions,view,focused)
         self.territoryProjection=stats
         self.territoryRenderReason=reason or (#strokes>0 and "historical-hatch" or "no-visible-territory")
         for i,s in ipairs(strokes) do
@@ -1720,6 +1805,7 @@ do
         end
         for i=#strokes+1,#self.territoryLines do self.territoryLines[i]:Hide() end
         self.territoryStrokes=#strokes
+        self:DrawTerritoryHover(marks or {},regions,view)
     end
     function Overlay:GroupMarkers(rows,view)
         local groups={}
@@ -2042,6 +2128,7 @@ do
             if type(layer.SetFixedFrameLevel)=="function" then layer:SetFixedFrameLevel(true) end
             assert(type(layer.CreateLine)=="function")
         end)
+        self:BuildTerritoryHover()
         -- Existing pennon stays unchanged; optional low-key radial focus halo.
         self.focusHaloReady=self.markerReady and pcall(function()
             for _,button in ipairs(self.buttons) do
@@ -2413,6 +2500,8 @@ do
         local v,c=self.view or {},self.cache or {}
         local d=c.result or {}
         local hoverReady,hoverShows=0,0
+        local territoryHoverShows=0
+        for _,frame in ipairs(self.territoryHoverFrames or {}) do territoryHoverShows=territoryHoverShows+(frame.chartHoverShows or 0) end
         for _,pin in ipairs(self.detailPins or {}) do
             if pin.chartHoverReady then hoverReady=hoverReady+1 end
             hoverShows=hoverShows+(pin.chartHoverShows or 0)
@@ -2460,6 +2549,8 @@ do
             territoryChecked=c.territory and c.territory.checked,territoryWithheld=c.territory and c.territory.withheld,
             territoryRegions=c.territory and #c.territory.regions or 0,territoryPoints=c.territory and c.territory.points or 0,
             territoryLastWithheld=c.territory and c.territory.lastWithheld,territoryStrokes=self.territoryStrokes or 0,
+            territoryHoverReady=self.territoryHoverReady==true,territoryHoverCount=self.territoryHoverCount or 0,
+            territoryHoverShows=territoryHoverShows,
             territoryRenderReason=self.territoryRenderReason,territoryDecisions=c.territory and c.territory.decisions,
             territoryLogStatus=c.territory and c.territory.logStatus,
             territoryProjected=self.territoryProjection and self.territoryProjection.projected or 0,
@@ -2474,6 +2565,8 @@ do
             detailArtCount=self.detailArtCount or 0,detailArtFallbackCount=self.detailArtFallbackCount or 0,
             detailCorpseShown=self.detailCorpseShown==true,detailCorpseArt=self.detailCorpseArt==true,
             detailCorpseDistance=self.detailCorpseDistance,detailCorpseEdge=self.detailCorpseEdge==true,
+            detailWaypointShown=self.detailWaypointShown==true,detailWaypointArt=self.detailWaypointArt==true,
+            detailWaypointEdge=self.detailWaypointEdge==true,
             detailHoverReadyCount=hoverReady,detailHoverShows=hoverShows,
             detailServiceCollisionOffsetCount=self.detailServiceCollisionOffsetCount or 0,
             detailServiceCollisionOmittedCount=self.detailServiceCollisionOmittedCount or 0,
@@ -2605,6 +2698,7 @@ do
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
         self.detailCorpseShown=false;self.detailCorpseArt=false;self.detailCorpseDistance=nil;self.detailCorpseEdge=false
+        self.detailWaypointShown=false;self.detailWaypointArt=false;self.detailWaypointEdge=false
         self.detailServiceCollisionOffsetCount=0;self.detailServiceCollisionOmittedCount=0
         self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
     end
@@ -2648,6 +2742,19 @@ do
                     local loaded=pin.corpseArt:SetAtlas("Navigation-Tombstone-Icon")
                     assert(ordinary(loaded) and loaded~=false)
                 end)
+                -- Same owned manual-waypoint asset as Compass.lua, scaled
+                -- proportionally inside the existing 20x16 placement box.
+                pin.waypointArtAvailable=pcall(function()
+                    local style=Logres.Theme.compass
+                    local texture=style and style.assets and style.assets.manualWaypoint
+                    assert(type(texture)=="string" and #texture>0)
+                    pin.waypointArt=pin:CreateTexture(nil,"OVERLAY",nil,1)
+                    pin.waypointArt:Hide();pin.waypointArt:SetSize(9,15)
+                    pin.waypointArt:SetPoint("CENTER",pin,"CENTER",0,0)
+                    local loaded=pin.waypointArt:SetTexture(texture)
+                    assert(ordinary(loaded) and loaded~=false)
+                    pin.waypointArt:SetAlpha(.95)
+                end)
                 pin.label=pin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
                 pin.label:SetAllPoints(pin)
                 pin.leader=self.root:CreateLine(nil,"ARTWORK")
@@ -2669,7 +2776,15 @@ do
         local coords=row.kind=="service" and policy and policy.coords[row.label]
         local shown=false
         if pin.corpseArt then pin.corpseArt:Hide() end
-        if row.kind=="corpse" and pin.corpseArtAvailable then
+        if pin.waypointArt then pin.waypointArt:Hide() end
+        if row.kind=="waypoint" and pin.waypointArtAvailable then
+            shown=pcall(function()
+                local value=pin.waypointArt:Show()
+                assert(ordinary(value) and value~=false)
+            end)
+            if not shown then pin.waypointArt:Hide();pin.waypointArtAvailable=false end
+            if pin.art then pin.art:Hide() end
+        elseif row.kind=="corpse" and pin.corpseArtAvailable then
             shown=pcall(function()
                 local value=pin.corpseArt:Show()
                 assert(ordinary(value) and value~=false)
@@ -2690,7 +2805,7 @@ do
             pin.bg:Show();pin.label:Show()
         end
         pin.detailArtShown=shown
-        pin.detailArtFallback=not shown and (row.kind=="corpse" or (coords~=nil and coords~=false))
+        pin.detailArtFallback=not shown and (row.kind=="waypoint" or row.kind=="corpse" or (coords~=nil and coords~=false))
     end
     function Overlay:PlanDetails(view,live,services)
         local used={{x=0,y=0,w=24,h=24}}
@@ -2831,10 +2946,14 @@ do
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
         self.detailCorpseShown=false;self.detailCorpseArt=false;self.detailCorpseDistance=nil;self.detailCorpseEdge=false
+        self.detailWaypointShown=false;self.detailWaypointArt=false;self.detailWaypointEdge=false
         for i,row in ipairs(plan) do
             local pin=self.detailPins[i]
             if pin.detailArtShown then self.detailArtCount=self.detailArtCount+1 end
             if pin.detailArtFallback then self.detailArtFallbackCount=self.detailArtFallbackCount+1 end
+            if row.kind=="waypoint" then
+                self.detailWaypointShown=true;self.detailWaypointArt=pin.detailArtShown==true;self.detailWaypointEdge=row.edge==true
+            end
             if row.kind=="corpse" then
                 self.detailCorpseShown=true;self.detailCorpseArt=pin.detailArtShown==true
                 self.detailCorpseDistance=row.distance;self.detailCorpseEdge=row.edge==true

@@ -1,3 +1,9 @@
+## P0601 — Chart waypoint art and objective X hover (2026-12-07)
+
+P0600 `606856e1` verified, user reports chart looks great (scoped approval; screenshot journal folded, no new diagnostic export). P0601 reuses compass manual waypoint texture on existing guarded chart detail rows, W fallback, same projection/edge placement. Carry all admitted quest IDs through X overlap, ordinary title/open-objective text, bounded owned motion-only glyph hover; original pins, source admission, density and native input ownership preserved. L-086/087 OPEN, client UNVERIFIED; L-025 DEFERRED. Evidence: docs/memory/evidence/P0601_CHART_WAYPOINT_HOVER.md.
+
+Author gate: exact reconstructed P0600 tree, historical P0559/P0571 source/geometry and P0573/P0581/P0589 art/input/lifecycle contracts inspected; motion-only setup fail-open and existing source guards retained. Actual-source fixture extensions and new P0601 checker; full exact-candidate regression, Lua parse, diff hygiene and canonical ZIP/rollback required. Client UNVERIFIED.
+
 ## P0600 — Craft Journal locality and zone (2026-12-06)
 
 P0599 `8859a107` verified; user reports artwork looks really good (scoped visual PASS, no new export). P0600 retains the existing verified QuestieDB area-to-client-map name and appends it to distinct enUS locality hints for trainer/book/quest routes. No duplicates, stale moved-vendor locality, invented zone, or instance policy change. No geometry, artwork, progression or lifecycle change. Client UNVERIFIED; L-025 DEFERRED. Evidence: docs/memory/evidence/P0600_CRAFT_JOURNAL_ZONE.md.
