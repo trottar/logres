@@ -1,0 +1,26 @@
+P0598 Craft Journal verified book guidance
+Verified baseline: 2e018272cc3102e99c3980fe3fa4bc4bdcb4df22
+Candidate runtime version: 0.0.454-dev
+PREWRITE: 442/442 STATIC PASS
+POSTWRITE: 442/442 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/CraftJournal.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0597_CRAFT_JOURNAL.md
+docs/memory/evidence/P0598_CRAFT_BOOK_GUIDANCE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/test_p0597_craft_journal.lua
+P0598_MANIFEST.txt

@@ -203,11 +203,14 @@ function Journal.Resolve(entry,level,faction,context)
         local required,known=query(db,"requiredLevel",rank.itemID)
         if not name or not known or (required~=nil and (not integer(required,0,100) or (required>0 and (not level or required>level)))) then return uncertain("the book is unverified") end
         local count=integer(read(_G.GetItemCount,rank.itemID,false,false),0,1000000)
-        if not count then return uncertain("your book ownership is unverified") end
-        if count>0 then return "Study "..name.." from your bags.",true end
+        -- Unknown ownership does not invalidate an independently verified vendor route.
+        if count and count>0 then return "Study "..name.." from your bags.",true end
         local vendors=ids(query(db,"vendors",rank.itemID),128,false)
         local npc=vendors and selectNPC(context,rank.expectedVendorRecords,vendors,faction,"VENDOR",true)
-        if npc then return "Purchase "..name.." from "..npc.name.." in "..npc.place..".",true end
+        if npc then
+            local verb=count==nil and "Obtain " or "Purchase "
+            return verb..name.." from "..npc.name.." in "..npc.place..".",true
+        end
     elseif rank.method=="quest" then
         local id=rank.questIDsByFaction[faction] or rank.questIDsByFaction.AH
         local db=_G.QuestDB

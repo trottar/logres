@@ -1,3 +1,7 @@
+## P0598 — Craft Journal book guidance (2026-12-06)
+
+P0597 `2e018272` verified; Sentinel Hill screenshot user visual PASS scoped, Cooking 146/150 book-ownership fallback FAIL (L-085 OPEN). P0598 known positive Study, known zero Purchase, unknown Obtain from independently verified vendor; retain route uncertainty for missing/mismatched provider/item/vendor. No chart, catalog, reader or lifecycle change. Client UNVERIFIED; L-025 DEFERRED. Evidence: docs/memory/evidence/P0598_CRAFT_BOOK_GUIDANCE.md.
+
 ## P0597 — Craft Journal implementation (2026-12-06)
 
 P0596 `2111758` verified, exact exported tree `048153514ed010acaa812a991e02db4bffbb556e`. Forever session385 #46408 0.0.452-dev is pre-implementation evidence only. P0597 implements catalog-backed 12-profession journal, shared guarded native identity/rank/cap/modifier, composed Forever trainer/book/quest relationships, three evenly spaced medallions, hover and attached next-action sheet, event-only refresh/close. Unknown/restricted/mismatched sources stay uncertain. No native map/stock/transaction changes; L-025 remains OPEN/PARTIAL DEFERRED. Client UNVERIFIED. Evidence: docs/memory/evidence/P0597_CRAFT_JOURNAL.md.

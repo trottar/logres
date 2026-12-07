@@ -81,7 +81,47 @@ local function result(skill,base,cap,faction,context) return J.Resolve({skillID=
 assert(result(129,15,75):find("50"))
 assert(result(356,125,150):find("Booty Bay"))
 ownedBook=1;assert(result(356,125,150):find("Study"));ownedBook=0
-ownedBook=secret;local action,ok=result(356,125,150);assert(not ok and action:find("ownership"));ownedBook=0
+-- P0598: unknown bag ownership is not unknown vendor provenance. Exercise
+-- every book route, both factions, and independent missing-provider failures.
+local countAPI=GetItemCount
+local action,ok
+local bookRoutes=0
+for skill,p in pairs(L.CraftJournalCatalog) do
+    for _,rank in ipairs(p.ranks) do if rank.method=="book" then
+        for _,faction in ipairs({"A","H"}) do
+            local function route() return result(skill,rank.requiredSkill,rank.currentCap,faction) end
+            local function expect(prefix)
+                local text,verified=route()
+                assert(verified and text:sub(1,#prefix)==prefix,p.name.." "..faction..": "..text)
+                return text
+            end
+            ownedBook=0;expect("Purchase ")
+            ownedBook=1;expect("Study ")
+            for _,bad in ipairs({secret,false,"unknown",-1,1.5,1000001}) do
+                ownedBook=bad;expect("Obtain ")
+            end
+            ownedBook=nil;local guidance=expect("Obtain ")
+            assert(guidance:find(" from ",1,true) and guidance:find(" in ",1,true))
+            GetItemCount=function() error("restricted read") end;expect("Obtain ")
+            GetItemCount=nil;expect("Obtain ")
+            GetItemCount=countAPI
+            local book=items[rank.itemID];local vendors=book.vendors
+            book.vendors={};action,ok=route();assert(not ok and action:find("route is unverified",1,true))
+            ownedBook=0;action,ok=route();assert(not ok)
+            ownedBook=1;expect("Study ")
+            book.vendors=vendors
+            ownedBook=nil
+            local e={skillID=skill,baseRank=rank.requiredSkill,baseCap=rank.currentCap}
+            assert(not select(2,J.Resolve(e,60,faction,nil)))
+            local name=book.name;book.name=nil;assert(not select(2,route()));book.name=name
+            local req=book.requiredLevel;book.requiredLevel=secret;assert(not select(2,route()));book.requiredLevel=req
+            bookRoutes=bookRoutes+1
+        end
+    end end
+end
+assert(bookRoutes==6)
+ownedBook=nil;action,ok=result(185,146,150,"A");assert(ok and action:find("Obtain Book 16072",1,true) and action:find("Silverwind Refuge",1,true))
+ownedBook=0
 local original=items[16083].vendors;items[16083].vendors={};action,ok=result(356,125,150);assert(not ok);items[16083].vendors=original
 local fisher=all[2626];local prev=fisher.npcFlags;fisher.npcFlags=0;action,ok=result(356,125,150);assert(not ok);fisher.npcFlags=prev
 active[6607]=true;assert(result(356,225,225):find("Complete"));active[6607]=nil
