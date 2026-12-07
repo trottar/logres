@@ -554,7 +554,7 @@ function QuestJournal:Refresh(shell)
     s.auto:EnableMouse(canAuto)
     s.autoTitle:SetText("Automatic focus")
     s.autoTitle:SetTextColor(model.mode=="auto" and 1 or .94,model.mode=="auto" and .9 or .84,.62,1)
-    s.mode:SetText(not canAuto and "Unavailable" or model.pending and "Waiting" or model.mode=="manual" and "Manual" or "Selected")
+    s.mode:SetText(not canAuto and "Unavailable" or model.pending and "Waiting" or model.mode=="manual" and "[ ]" or "[x]")
     for i,row in ipairs(s.rows) do
         local value=i<=s.visibleRows and model.rows[s.offset+i-1] or nil
         if not value or row.id~=value.id then hideRowTooltip(row);row.downID=nil end

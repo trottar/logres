@@ -2956,3 +2956,7 @@ P0605 `9a3d170e` verified; Forever71309 session398 #48471/73/75/77 runtime FAIL,
 ## P0607 — Shared journal opacity (2026-12-07)
 
 P0606 `7b72a8f` verified; user approves journal except opacity. L-090 PARTIAL, L-089 OPEN (no separate functional proof). Remove only Quest Journal parent-alpha bypass, match Craft inherited opacity; same dimensions/scroll/focus/waypoint/X. Client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0607_JOURNAL_ALPHA.md.
+
+## P0608 — Automatic focus checkbox (2026-12-07)
+
+P0607 `44f184e5` verified; screenshot translucent journal, 1 local/34 accepted, Auto Selected, focused Explosive Consultation 694yd. L-089/090 PARTIAL; no comparative opacity or movement/manual/cycle proof. Match tracker [x]/[ ] in right-side Auto status, preserve Waiting/Unavailable, selected diamond, scroll, focus and waypoint. Client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0608_AUTO_FOCUS_CHECK.md.

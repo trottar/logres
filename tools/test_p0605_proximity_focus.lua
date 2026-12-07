@@ -159,10 +159,15 @@ j.rows[1].frame.scripts.OnMouseWheel(j.rows[1].frame,-1);assert(j.offset==2 and 
 j.scroll:SetValue(8);assert(j.offset==8 and j.rows[1].id)
 local picked=j.rows[1].id;j.rows[1].frame.scripts.OnMouseDown(nil,"LeftButton");j.rows[1].frame.scripts.OnClick();assert(focused==picked and F.manualID==picked)
 assert(j.rows[1].mark.shown and j.rows[1].distance.text:find("Focused",1,true))
+assert(j.mode.text=="[ ]","manual focus must leave Automatic focus unchecked")
 j.rows[1].frame.scripts.OnMouseDown(nil,"LeftButton");j.scroll:SetValue(17);assert(j.offset==17 and j.rows[4].id==j.model.rows[20].id and j.rows[5].id==nil);before=#writes;j.rows[1].frame.scripts.OnClick();assert(#writes==before)
 j.scroll.scripts.OnMouseWheel(j.scroll,1);assert(j.offset==16)
 -- Auto remains fixed and available at any offset. Combat refuses selection.
-j.auto.scripts.OnClick();assert(F.mode=="auto");locked=true;F:Invalidate("combat");assert(not j.rows[1].frame.mouse);before=#writes;j.rows[1].frame.scripts.OnClick();assert(#writes==before);locked=false
+j.auto.scripts.OnClick();assert(F.mode=="auto" and j.mode.text=="[x]","Automatic focus must use tracker checkbox")
+-- Pending state must not misrepresent an unconfirmed native mutation.
+F.pending={id=101,previous=focused,mode="auto"};Q:Refresh(shell);assert(j.mode.text=="Waiting");F.pending=nil;Q:Refresh(shell);assert(j.mode.text=="[x]")
+locked=true;F:Invalidate("combat");assert(not j.rows[1].frame.mouse and j.mode.text=="Unavailable");before=#writes;j.rows[1].frame.scripts.OnClick();assert(#writes==before);locked=false
+Q:Refresh(shell);assert(j.mode.text=="[x]")
 -- Same preferred craft height, but cap below the chart rather than clamping over the footer.
 shell.root.bottom=220;shell.root.top=625;Q:Refresh(shell);assert(j.panel.height==221 and j.placement=="below" and j.visibleRows==2)
 shell.root.bottom=50;shell.root.top=455;Q:Refresh(shell);assert(j.panel.height==296 and j.placement=="above" and j.panel.anchor[3]=="TOP")

@@ -33,6 +33,9 @@ for builder in ('function Journal:Build(shell)', 'function QuestJournal:Build(sh
     assert 'local panel=CreateFrame("Frame",nil,shell.root)' in part
     assert 'SetIgnoreParentAlpha' not in part and 'SetAlpha(' not in part
 assert 'SetIgnoreParentAlpha' not in j
+# P0608: reuse the chart tracking menu's checked/unchecked text convention.
+assert 'and "[x] " or "[ ] "' in m
+assert 's.mode:SetText(not canAuto and "Unavailable" or model.pending and "Waiting" or model.mode=="manual" and "[ ]" or "[x]")' in j
 assert 'P0605' in read('docs/memory/CURRENT.md') and 'P0606' in read('docs/memory/CURRENT.md')
 engine=os.environ.get('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('lua') or shutil.which('texlua');assert engine
 subprocess.run([engine,str(R/'tools/test_p0605_proximity_focus.lua'),str(R)],cwd=R,check=True)

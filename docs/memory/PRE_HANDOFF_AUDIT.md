@@ -2743,3 +2743,11 @@ P0606 `7b72a8f` verified; user approves journal except opacity. L-090 PARTIAL, L
 Exact baseline tree verified. Reviewed P0597/P0524 Craft and chart ownership, P0605/P0606 source/scroll/lifecycle contracts, P0535 archived controller, restoration/alpha exclusions. Only superseded independent-alpha assertion migrated to parity; all historical focus/scroll/input invariants retained. Actual-source fixture compares both real journal builders under changing shared root opacity; baseline rejection required. Full exact-candidate 445 checker suite, 99 Lua parse, version/diff and deterministic ZIP/baseline/tamper/rollback audit before handoff. No claim of client PASS.
 
 Initial author draft exceeded compact CURRENT/handoff byte budgets, with final first preflight refusal at 8000-byte handoff. Compact redundant prose/separators only; retain historical evidence, references and contract headings. No tracked writes.
+
+## P0608 — Automatic focus checkbox (2026-12-07)
+
+P0607 `44f184e5` verified; screenshot translucent journal, 1 local/34 accepted, Auto Selected, focused Explosive Consultation 694yd. L-089/090 PARTIAL; no comparative opacity or movement/manual/cycle proof. Match tracker [x]/[ ] in right-side Auto status, preserve Waiting/Unavailable, selected diamond, scroll, focus and waypoint. Client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0608_AUTO_FOCUS_CHECK.md.
+
+Exact baseline tree verified. Reviewed Craft ownership, chart tracking preference label, P0605/P0606 focus/scroll and P0607 shared alpha contracts. Only status literals changed; no historical assertion weakened. Expanded actual-source test covers manual/auto/pending/combat, and baseline must fail new expectation. Full 445 checker suite, 99 Lua parse, version/diff hygiene and deterministic ZIP/baseline/tamper/rollback audit required before delivery. No client PASS claim.
+
+Author audit R0: compact CURRENT draft exceeded byte budget; attempted compaction shortened P0571 reference and full candidate returned 444/445, failing check_p0571_objective_x_hatch_contract.py on missing literal P0571 only. Restore exact P0571 and P0570 references, trim redundant punctuation only; no checker relaxation or runtime changes. Repeat full exact-candidate suite. No tracked writes.
