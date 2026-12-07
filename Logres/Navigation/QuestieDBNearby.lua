@@ -561,6 +561,28 @@ local function getCurrentZone(mapping)
         table.concat(chain, ">") .. ":" .. stop
 end
 
+-- P0597: a read-only provider capability, not a nearby-index lookup.
+-- The journal may need a destination across the world while this index is
+-- still scanning or the current indoor map lacks a mapping.
+function Nearby:GetCraftJournalContext()
+    local lib=ordinary(_G.LibQuestieDB,"table")
+    if not self.moduleEnabled or not lib or read(lib.RequireContract,4)~=true then return nil end
+    local mode=ordinary(lib.readMode,"string")
+    local flavor
+    if mode=="baked" then
+        local addon=_G.C_AddOns
+        flavor=read(addon and addon.GetAddOnMetadata or _G.GetAddOnMetadata,"QuestieDB","X-Flavor")
+    elseif mode=="source" then
+        local info=ordinary(lib.flavor,"table")
+        flavor=info and ordinary(info.name,"string")
+    end
+    if flavor~="Forever" then return nil end
+    local mapping=readAreaMap(lib)
+    if not mapping then return nil end
+    local _,area=getCurrentZone(mapping)
+    return {mapping=mapping,currentArea=area}
+end
+
 function Nearby:StopIndex()
     if self.frame then self.frame:SetScript("OnUpdate", nil) end
     self.scanning = false

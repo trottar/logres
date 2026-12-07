@@ -72,7 +72,7 @@ need(C.index('    runActionCheck()')<C.index('    runPrimaryOwnershipCheck()')<
 need('Actions\\Primary.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Actions\\Primary.lua')<T.index('Core\\Commands.lua'),
      'Primary must be loaded before Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')])==97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')])==99,
      'original 94 Lua entries changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==124,
      'original 120 developer actions changed')

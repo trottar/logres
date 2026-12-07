@@ -17,7 +17,7 @@ def need(ok,why):
 report=audit.inspect(ROOT)
 faults=audit.verify(report)
 need(not faults, 'architecture static audit refused: '+str(faults))
-need(report['loaded_lua_count']==97 and not report['orphan_lua_paths'] and not report['missing_loaded_paths'],
+need(report['loaded_lua_count']==99 and not report['orphan_lua_paths'] and not report['missing_loaded_paths'],
      '96 loaded modules must include every Lua file once')
 need(report['dev_panel_actions']>=120 and report['dev_panel_phases']['P']==41 and
      report['dev_panel_actions']==report['dev_panel_unique_ids'],

@@ -69,7 +69,7 @@ need(len(matches)==124, 'developer-panel action count changed')
 need(sum(1 for _,_,_,ph in matches if ph=='P')==41, 'preview action count changed')
 need('## SavedVariables: LogresDB, LogresDiagnosticsDB' in T,
      'saved diagnostic DB removed')
-need(len([l for l in T.splitlines() if l.endswith('.lua')])==97,
+need(len([l for l in T.splitlines() if l.endswith('.lua')])==99,
      'loaded Lua inventory changed')
 mt=re.search(r'(?m)^## Version: (\S+)$',T)
 mb=re.search(r'(?m)^Logres.VERSION = "([^\"]+)"$',B)

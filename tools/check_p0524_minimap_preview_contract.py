@@ -7,8 +7,10 @@ read=lambda p:(R/p).read_text()
 digest=lambda data:hashlib.sha256(json.dumps(data,separators=(',',':')).encode()).hexdigest()
 paths=[line.strip() for line in read('Logres/Logres.toc').splitlines() if line.strip().endswith('.lua')]
 added=r'Navigation\MinimapPreview.lua'
-assert paths.count(added)==1 and len(paths)==97
-assert digest([p for p in paths if p!=added])=='b9e864ad87b65a92b734c8977d14519c1215c51000f6242c13cdf985d753446d'
+assert paths.count(added)==1 and len(paths)==99
+journal=[r"Navigation\CraftJournalCatalog.lua",r"Navigation\CraftJournal.lua"]
+assert all(paths.count(p)==1 for p in journal)
+assert digest([p for p in paths if p!=added and p not in journal])=='b9e864ad87b65a92b734c8977d14519c1215c51000f6242c13cdf985d753446d'
 acts=re.findall(r'Logres:RegisterDevPanelAction\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([0A-HP])"\s*\)',read('Logres/Core/Commands.lua'),re.S)
 new=[('minimapArtPreview','Minimap Art Preview','minimapartpreview','P'),('minimapCapability','Minimap Capability','minimapcapability','E')]
 assert all(acts.count(x)==1 for x in new) and len(acts)==124

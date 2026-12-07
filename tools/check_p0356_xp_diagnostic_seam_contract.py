@@ -50,7 +50,7 @@ for route in ('    runXPCheck()', 'if command == "xpcheck" then',
 need('Quest\\XP.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Quest\\XP.lua')<T.index('Core\\Commands.lua'),
      'XP module must load before Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')])==97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')])==99,
      'original Lua load inventory changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==124,
      '120 developer panel registrations changed')

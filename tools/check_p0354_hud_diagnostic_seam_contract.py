@@ -65,7 +65,7 @@ need(C.index('    runLifecycleCheck()')<C.index('    runHUDCheck()')<C.index('  
 need('HUD\\HUD.lua' in T and 'Core\\Commands.lua' in T and
      T.index('HUD\\HUD.lua')<T.index('Core\\Commands.lua'),
      'HUD loaded after Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')])==97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')])==99,
      'Lua load inventory changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==124,
      'panel action count changed')

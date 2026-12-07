@@ -77,7 +77,7 @@ need(P.index("function Logres:SetPreference(name, value, reason)") <
 need('Core\\Preferences.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Core\\Preferences.lua') < T.index('Core\\Commands.lua'),
      "Preferences must load before Commands")
-need(len([l for l in T.splitlines() if l.endswith('.lua')]) == 97,
+need(len([l for l in T.splitlines() if l.endswith('.lua')]) == 99,
      "94 module TOC inventory must remain")
 need(re.search(r'(?m)^## Version: (\S+)$', T).group(1) ==
      re.search(r'(?m)^Logres.VERSION = "([^"]+)"$', B).group(1),

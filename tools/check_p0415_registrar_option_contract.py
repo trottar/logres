@@ -53,7 +53,7 @@ assert 'Logres.NPCGuildRegistrar.OnNativeHidden()' in p
 assert 'set(root, "TOPRIGHT", UIParent, "BOTTOMLEFT", -64, -64)' in p
 assert 'Session.Register("trainer", {' in s
 assert len(re.findall(r'Session.Register\("trainer",\s*\{', s)) == 1
-assert len([a for a in src('Logres/Logres.toc').splitlines() if a.endswith('.lua')]) == 97
+assert len([a for a in src('Logres/Logres.toc').splitlines() if a.endswith('.lua')]) == 99
 assert 'L-042 |' in ledger and '8350' in ledger and 'OPEN' in ledger
 assert 'native-frame geometry' in proof and 'UNVERIFIED' in proof
 assert 'P0415' in src('docs/memory/CURRENT.md')

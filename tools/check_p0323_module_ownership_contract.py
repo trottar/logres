@@ -16,9 +16,11 @@ def need(ok, why):
     if not ok: errors.append(why)
 # P0323 remains an immutable historical mapping. P0524 explicitly adds one
 # independently audited NAV fixture/probe source; retain every original row.
-need(len(lines)==97 and len(set(lines))==97,"TOC expected 97 unique loaded Lua files")
+need(len(lines)==99 and len(set(lines))==99,"TOC expected 99 unique loaded Lua files")
 need(lines.count("Navigation\\MinimapPreview.lua")==1,"P0524 source missing/duplicated")
-lines = [line for line in lines if line != "Navigation\\MinimapPreview.lua"]
+journal = [r"Navigation\CraftJournalCatalog.lua", r"Navigation\CraftJournal.lua"]
+need(all(lines.count(path)==1 for path in journal),"P0597 NAV sources missing/duplicated")
+lines = [line for line in lines if line not in journal and line != "Navigation\\MinimapPreview.lua"]
 need(len(lines)==96,"original P0323 mapping count changed")
 for relative in lines:
     path="Logres/"+relative.replace("\\","/")

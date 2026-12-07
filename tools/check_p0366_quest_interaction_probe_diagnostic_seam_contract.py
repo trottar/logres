@@ -97,7 +97,7 @@ need(C.count('        runQuestInteractionProbe()')==1,
 need('Quest\\InteractionProbe.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Quest\\InteractionProbe.lua')<T.index('Core\\Commands.lua'),
      'QuestInteractionProbe no longer loads before Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')])==97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')])==99,
      'Lua load inventory changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==124,
      'developer-panel action count changed')

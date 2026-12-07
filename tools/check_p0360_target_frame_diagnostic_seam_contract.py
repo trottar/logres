@@ -108,7 +108,7 @@ need('Immersion\\TargetFrameReplacement.lua' in TOC and
      'Core\\Commands.lua' in TOC and
      TOC.index('Immersion\\TargetFrameReplacement.lua') < TOC.index('Core\\Commands.lua'),
      'TargetFrame owner load order changed')
-need(len([x for x in TOC.splitlines() if x.endswith('.lua')]) == 97,
+need(len([x for x in TOC.splitlines() if x.endswith('.lua')]) == 99,
      'Lua inventory changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', C)) == 124,
      'developer-panel action inventory changed')

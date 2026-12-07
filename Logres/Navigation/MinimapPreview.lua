@@ -583,6 +583,9 @@ function Preview:BuildLiveProgression()
     divider:SetTexture(theme.assets.dividerPlain)
     divider:SetSize(72,2)
     divider:SetPoint("CENTER",group,"CENTER",0,0)
+    self.progressionXPCaption=xpCaption
+    self.progressionHearthCaption=hearthCaption
+    self.progressionDivider=divider
     local function tooltip(frame,title,lines)
         if not self.progressionRunning or not GameTooltip then return end
         GameTooltip:SetOwner(frame,"ANCHOR_TOP")
@@ -647,6 +650,7 @@ end
 
 function Preview:StopLiveProgression(reason)
     self.progressionRunning=false
+    if Logres.CraftJournal then pcall(Logres.CraftJournal.Stop,Logres.CraftJournal,self) end
     self.progressionXP=nil;self.progressionHearth=nil;self.progressionEvents={}
     self.progressionReason=reason or "closed"
     if self.progression then
@@ -671,7 +675,11 @@ function Preview:StartLiveProgression()
         assert(self:RefreshLiveProgression("open"))
         group:Show()
     end)
-    if not ok then self:StopLiveProgression("progression-unavailable") end
+    if not ok then self:StopLiveProgression("progression-unavailable")
+    elseif Logres.CraftJournal then
+        local started=pcall(Logres.CraftJournal.Start,Logres.CraftJournal,self)
+        if not started then pcall(Logres.CraftJournal.Stop,Logres.CraftJournal,self) end
+    end
 end
 
 function Preview:SetLiveProgressionWanted(wanted)

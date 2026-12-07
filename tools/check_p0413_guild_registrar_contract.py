@@ -74,7 +74,7 @@ b = re.search(r'(?m)^Logres.VERSION = "([^"]+)"$', boot)
 need(v is not None and b is not None and v.group(1) == b.group(1)
      and re.fullmatch(r'0\.0\.\d+-dev', v.group(1)), "version parity")
 need('Quest\\MerchantCatalogue.lua' in toc, "native service owner unloaded")
-need(len([x for x in toc.splitlines() if x.endswith('.lua')]) == 97,
+need(len([x for x in toc.splitlines() if x.endswith('.lua')]) == 99,
      "unintended loaded-source count drift")
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', cmd)) == 124,
      "preview/action registration drift")

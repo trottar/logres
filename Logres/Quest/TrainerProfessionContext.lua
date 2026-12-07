@@ -28,16 +28,18 @@ function Context.Read()
     local get = api("GetProfessions")
     local info = api("GetProfessionInfo")
     if not get or not info then last=output.status; return output end
-    local ok, p1, p2, arch, fish, cook, aid = pcall(get)
+    local ok, p1, p2, secondary1, secondary2, secondary3, secondary4 = pcall(get)
     if not ok then last="profession-list-deferred"; return output end
-    local indexes = {p1, p2, arch, fish, cook, aid}
-    local lines, owned = {}, {}
+    local indexes = {p1, p2, secondary1, secondary2, secondary3, secondary4}
+    local lines, owned, seen = {}, {}, {}
+    local unknown = 0
     for slot = 1, 6 do
         local index = indexes[slot]
         -- Empty profession slots have nil/false; neither implies that this NPC
         -- can teach that profession. Do not inspect a secret-capable index.
-        if number(index) and index > 0 and index <= 800 then
-            local got, name, icon, skill, maximum = pcall(info, index)
+        if number(index) and index > 0 and index <= 800 and not seen[index] then
+            seen[index] = true
+            local got, name, icon, skill, maximum, _, _, skillID, modifier = pcall(info, index)
             if got and ordinary(name) and type(name) == "string"
                 and #name > 0 and #name <= 35 and number(skill)
                 and number(maximum) and maximum >= skill and maximum > 0 then
@@ -45,11 +47,33 @@ function Context.Read()
                 local line = name .. " " .. tostring(skill) .. "/" .. tostring(maximum)
                 if tier then line = line .. " (" .. tier .. ")" end
                 if #line <= 54 then lines[#lines + 1] = line end
-                owned[#owned + 1] = {name=name, level=skill, cap=maximum, tier=tier}
-            end
+                local id = number(skillID) and skillID > 0 and skillID or nil
+                local bonus = number(modifier) and modifier or nil
+                -- GetProfessionInfo returns rank and modifier separately. Never
+                -- subtract the modifier blindly; for a nonzero bonus require the
+                -- structured skill-line source to corroborate the base values.
+                local base, baseCap
+                if bonus == 0 then base, baseCap = skill, maximum end
+                if id and bonus and bonus > 0 then
+                    local good, data = pcall(function() return C_SkillInfo.GetSkillLineInfoByID(id) end)
+                    if good and ordinary(data) and type(data) == "table" then
+                        local fields, rank, cap, mod = pcall(function() return data.rank, data.maxRank, data.modifier end)
+                        if fields and number(rank) and number(cap) and number(mod)
+                            and mod == bonus and rank == skill and cap == maximum then
+                            base, baseCap = rank, cap
+                        end
+                    end
+                end
+                owned[#owned + 1] = {name=name, level=skill, cap=maximum, tier=tier,
+                    skillID=id, modifier=bonus, baseRank=base, baseCap=baseCap}
+            else unknown = unknown + 1 end
+        elseif not ordinary(index) then unknown = unknown + 1
+        elseif index ~= nil and index ~= false then
+            if not (number(index) and seen[index]) then unknown = unknown + 1 end
         end
     end
     output.owned = owned
+    output.unknownSlots = unknown
     if #lines > 0 then
         output.lines = lines
         output.status = "owned-skill-lines"

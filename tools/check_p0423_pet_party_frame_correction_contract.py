@@ -54,7 +54,7 @@ toc=read('Logres/Logres.toc');boot=read('Logres/Core/Bootstrap.lua')
 tv=re.search(r'(?m)^## Version: (\S+)$',toc)
 bv=re.search(r'(?m)^Logres.VERSION = "([^"]+)"$',boot)
 need(tv and bv and tv[1]==bv[1],'runtime version parity drift')
-need(len([line for line in toc.splitlines() if line.endswith('.lua')])==97,
+need(len([line for line in toc.splitlines() if line.endswith('.lua')])==99,
      'original secure Lua load inventory drift')
 for path in ('docs/memory/CURRENT.md','docs/memory/PRE_HANDOFF_AUDIT.md',
              'docs/memory/patches/PATCH_INDEX.md',

@@ -102,7 +102,7 @@ need(C.count('        runAuraStatusProbe()') == 1,
 need('HUD\\AuraStatusProbe.lua' in T and 'Core\\Commands.lua' in T and
      T.index('HUD\\AuraStatusProbe.lua') < T.index('Core\\Commands.lua'),
      'AuraStatusProbe must load before commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 99,
      'Lua load inventory changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', C)) == 124,
      'developer panel inventory changed')

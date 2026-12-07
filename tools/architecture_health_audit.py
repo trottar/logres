@@ -71,8 +71,8 @@ def verify(report: dict) -> list[str]:
     faults = []
     for key in ('missing_loaded_paths', 'orphan_lua_paths', 'duplicate_loaded_paths', 'dev_panel_duplicate_ids'):
         if report[key]: faults.append(f'{key}: {report[key]}')
-    if report['loaded_lua_count'] != 97 or report['unique_loaded_lua'] != 97:
-        faults.append('97 unique loaded Lua files baseline changed: review the TOC and P0323 audit')
+    if report['loaded_lua_count'] != 99 or report['unique_loaded_lua'] != 99:
+        faults.append('99 unique loaded Lua files baseline changed: review the TOC, P0323 audit and P0597 additive inventory')
     if report['toc_version'] is None or report['toc_version'] != report['bootstrap_version']:
         faults.append('TOC and Bootstrap version parity mismatch')
     if report['dev_panel_phases']['P'] != 41:

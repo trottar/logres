@@ -100,7 +100,7 @@ need(C.index('    runQuestOfferControlsCheck()') <
 need('Quest\\OfferStockSuppression.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Quest\\OfferStockSuppression.lua') < T.index('Core\\Commands.lua'),
      'report owner must load before Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 99,
      'Lua load inventory changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', C)) == 124,
      'panel action inventory changed')

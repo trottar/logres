@@ -142,7 +142,7 @@ for disallowed in ('C_Timer.After', 'C_Timer.NewTicker', 'SetScript("OnUpdate"',
 
 # No new Lua load entry; version parity dynamic, no exact version pin.
 toc=read('Logres/Logres.toc');bootstrap=read('Logres/Core/Bootstrap.lua')
-need(len([line for line in toc.splitlines() if line.endswith('.lua')]) == 97,
+need(len([line for line in toc.splitlines() if line.endswith('.lua')]) == 99,
      'TOC load list changed')
 tv=re.search(r'(?m)^## Version: (\S+)$',toc)
 bv=re.search(r'(?m)^Logres.VERSION = "([^"]+)"$',bootstrap)

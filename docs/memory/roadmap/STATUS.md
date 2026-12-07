@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0597 — Craft Journal implementation (2026-12-06)
+
+P0596 `2111758` verified, exact exported tree `048153514ed010acaa812a991e02db4bffbb556e`. Forever session385 #46408 0.0.452-dev is pre-implementation evidence only. P0597 implements catalog-backed 12-profession journal, shared guarded native identity/rank/cap/modifier, composed Forever trainer/book/quest relationships, three evenly spaced medallions, hover and attached next-action sheet, event-only refresh/close. Unknown/restricted/mismatched sources stay uncertain. No native map/stock/transaction changes; L-025 remains OPEN/PARTIAL DEFERRED. Client UNVERIFIED. Evidence: docs/memory/evidence/P0597_CRAFT_JOURNAL.md.
+
 ## P0596 — Deterministic Craft Journal catalog (2026-12-06)
 
 P0595 `8180fb7` session385 #46406/08 residual overlap user-reported, L-025 OPEN/PARTIAL DEFERRED; no layering edits. User approves minimap Profession medallion, hover all learned levels/caps, click attached immersive next-rank journal. QuestieDB 1.1.11 Forever contract5 provides world entities and quest prerequisites, not complete curriculum. Source-corroborated 12×4 rank catalog (36 learned transitions), trainer/book/quest IDs, both factions, exact minimum skill vs cap, no gathering level gate, native five-slot source, composed DB resolver with unknown/faction/instance safeguards. Client curriculum UNVERIFIED; docs only. Next implement full journal. Evidence: docs/memory/evidence/P0596_CRAFT_JOURNAL_CATALOG.md; catalog: docs/design/navigation/P0596_CRAFT_JOURNAL_CATALOG.json.

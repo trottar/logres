@@ -49,7 +49,7 @@ for fld in ('"nativeHelpfulActive"','"nativeHelpfulLastResult"',
     assert fld in P, fld
 A=(R/'Logres/Core/Bootstrap.lua').read_text();T=(R/'Logres/Logres.toc').read_text()
 assert re.search(r'Logres.VERSION = "([^"]+)"', A).group(1) == re.search(r'^## Version: (\S+)', T, re.M).group(1)
-assert len([x for x in T.splitlines() if x.endswith('.lua')])==97
+assert len([x for x in T.splitlines() if x.endswith('.lua')])==99
 for file in ('docs/memory/evidence/P0496_NATIVE_BUFF_AND_WORLD_CAST.md',
              'docs/memory/CURRENT.md', 'docs/memory/PRE_HANDOFF_AUDIT.md'):
     assert 'P0496' in (R/file).read_text()

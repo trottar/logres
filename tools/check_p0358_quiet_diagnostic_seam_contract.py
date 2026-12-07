@@ -64,7 +64,7 @@ need(C.index('    runImmersionCheck()')<C.index('    runQuietModeCheck()')<
 need('Immersion\\QuietMode.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Immersion\\QuietMode.lua')<T.index('Core\\Commands.lua'),
      'Quiet module must load before Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')])==97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')])==99,
      'Lua load count changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"',C))==124,
      'developer actions count changed')

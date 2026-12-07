@@ -86,7 +86,7 @@ need(C.index('    runPreferenceCheck()') < C.index('    runLifecycleCheck()') <
 need('Core\\Modules.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Core\\Modules.lua') < T.index('Core\\Commands.lua') <
      T.index('Core\\Lifecycle.lua'), "TOC module order changed")
-need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 99,
      "94 Lua entry inventory changed")
 need(re.search(r'(?m)^## Version: (\S+)$', T).group(1) ==
      re.search(r'(?m)^Logres.VERSION = "([^"]+)"$', B).group(1),

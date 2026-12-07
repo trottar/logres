@@ -76,7 +76,7 @@ for route in ('    runLayoutCheck()', 'if command == "layoutcheck" then',
 need('Integration\\Layout.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Integration\\Layout.lua') < T.index('Core\\Commands.lua'),
      'Layout must precede Commands in TOC')
-need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 99,
      'addon Lua inventory changed')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', C)) == 124,
      'panel action inventory changed')

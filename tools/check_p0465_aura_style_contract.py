@@ -16,7 +16,7 @@ assert 'statusAura' in p and 'border:SetTexture(assert(assets.frame))' in p
 assert 'Logres.AuraPresentation.CreateBase(slot)' in read('Logres/HUD/StatusAuras.lua')
 toc=read('Logres/Logres.toc')
 assert toc.index('HUD\\NativeDebuffs.lua')<toc.index('HUD\\StatusAuras.lua')
-assert len([s for s in toc.splitlines() if s.endswith('.lua')])==97
+assert len([s for s in toc.splitlines() if s.endswith('.lua')])==99
 for field in ('worldEnemyAuraRendererStyle',):
  assert field in read('Logres/HUD/HUD.lua') and field in read('Logres/Dev/Panel.lua')
 assert 'logres-sheet04-native-text' in p

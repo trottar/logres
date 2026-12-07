@@ -96,7 +96,7 @@ need(C.index('    runStockReplacementCheck()') <
 need('Immersion\\Controller.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Immersion\\Controller.lua') < T.index('Core\\Commands.lua'),
      'Immersion owner must load before command routing')
-need(len([line for line in T.splitlines() if line.endswith('.lua')]) == 97,
+need(len([line for line in T.splitlines() if line.endswith('.lua')]) == 99,
      'unexpected Lua TOC inventory')
 need(len(re.findall(r'Logres:RegisterDevPanelAction\(\s*"', C)) == 124,
      'developer-panel inventory changed')

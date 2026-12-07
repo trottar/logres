@@ -86,7 +86,7 @@ for marker in ('runStateCheck()', 'runSensorCheck()',
 need('Core\\State.lua' in T and 'Core\\Commands.lua' in T and
      T.index('Core\\State.lua') < T.index('Core\\Commands.lua'),
      'State must be loaded before Commands')
-need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 97,
+need(len([x for x in T.splitlines() if x.endswith('.lua')]) == 99,
      'Lua load inventory changed')
 need(re.search(r'(?m)^## Version: (\S+)$', T).group(1) ==
      re.search(r'(?m)^Logres.VERSION = "([^"]+)"$', B).group(1),
