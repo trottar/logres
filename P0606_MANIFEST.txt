@@ -1,0 +1,31 @@
+P0606 Correct Quest Journal lifecycle and compact scrolling
+Verified baseline: 9a3d170e72ed3bebe7a41cb7c5e72f183904d86b
+Candidate runtime version: 0.0.462-dev
+PREWRITE: 445/445 STATIC PASS
+POSTWRITE: 445/445 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/CraftJournal.lua
+Logres/Navigation/MinimapPreview.lua
+Logres/Quest/Progress.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0605_QUEST_JOURNAL_PROXIMITY.md
+docs/memory/evidence/P0606_QUEST_SCROLL.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0535_chart_prototype_contract.py
+tools/check_p0605_quest_proximity_contract.py
+tools/test_p0605_proximity_focus.lua
+P0606_MANIFEST.txt

@@ -13,12 +13,21 @@ for t in ('readObjectiveGroups(log,id)','ReadProximityNativeDestinations','ReadP
 for t in ('zoneWide and 4096 or 64','quest.finishedBy','if zoneWide and ambiguous','finisher-faction-unverified','zone-point-limit','if #points<2 then','count>spawnCap'):
     assert t in q,t
 assert 'pcall(Logres.QuestFocus.Pulse,Logres.QuestFocus)' in c
-for t in ('local QUEST_PAGE=8','questDestination','entry.id~=down','s.auto:EnableMouse','close(shell.craftJournal)','group:SetSize(96,258)','shell.progression:SetSize(96,232)','QuestJournal:Close(shell)'):
+for t in ('local QUEST_ROW=48','questDestination','entry.id~=down','s.auto:EnableMouse','close(shell.craftJournal)','group:SetSize(96,258)','shell.progression:SetSize(96,232)','QuestJournal:Close(shell)'):
     assert t in j,t
 assert 'Logres.QuestJournal.Start' in m and 'Logres.QuestJournal.Stop' in m
 assert 'SetSuperTrackedQuestID' not in j and 'C_Timer' not in j and 'OnUpdate' not in j
 assert 'incident.snapshot.questFocus' in read('Logres/Dev/Panel.lua') and 'incident.snapshot.questJournal' in read('Logres/Dev/Panel.lua')
-assert 'P0605' in read('docs/memory/CURRENT.md')
+# P0606: explicit preference lifecycle and scroll replaces the rejected pages.
+apply=p.split('function Progress:ApplyPreferences(preferences)',1)[1].split('function Progress:BuildCurrentPreviewLines()',1)[0]
+present=p.split('function Progress:PresentLines(lines, reason, completed)',1)[1].split('function Progress:Refresh(reason, forceBaseline)',1)[0]
+assert 'self.proximityFocusEnabled = preferences.activeQuestEnabled == true' in apply and 'preferences.' not in present
+assert 'local changedRows = self.pendingNativeRows or {}' in p
+assert 'journalHeight(count,model.unknownSlots)' in j and 'journalHeight(count or 0,unknown or 0)' in j
+for t in ('SetMinMaxValues(1,limit)','OnMouseWheel','SetOrientation("VERTICAL")','quest-insufficient-space','s.visibleRows','s.offset','s.syncScroll','SetIgnoreParentAlpha'):
+    assert t in j,t
+assert 'QUEST_PAGE' not in j and 'SetClampedToScreen' not in j
+assert 'P0605' in read('docs/memory/CURRENT.md') and 'P0606' in read('docs/memory/CURRENT.md')
 engine=os.environ.get('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('lua') or shutil.which('texlua');assert engine
 subprocess.run([engine,str(R/'tools/test_p0605_proximity_focus.lua'),str(R)],cwd=R,check=True)
 print('P0605 actual-source quest geography/focus/journal contract PASS; client UNVERIFIED')

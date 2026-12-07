@@ -8,6 +8,11 @@ s=read('Logres/Navigation/MinimapPreview.lua')
 original,chart=s.split('-- P0535: isolated',1)
 # P0544 is a separate native-backed owner, not the historical chart.
 chart=chart.split('-- P0544: independent native-minimap quest presentation trial.',1)[0]
+# P0606 closes only the owned Quest Journal on successful chart drag. Reverse
+# that exact addition; the archived controller digest must remain unchanged.
+p0606_close='    if self.questJournal and self.questJournal.open and Logres.QuestJournal then\n        pcall(Logres.QuestJournal.Close,Logres.QuestJournal,self)\n    end\n'
+assert original.count(p0606_close)==1
+original=original.replace(p0606_close,'',1)
 # Reverse only the P0544 native-shell withdrawal callback for the historical digest.
 p0544_hide='    root:SetScript("OnHide", function()\n        self:CancelMoveMode()\n        if self.liveGeometry then\n            self:StopLiveProgression()\n            if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Clear,Logres.LiveMinimapQuests,"shell-hidden") end\n        end\n    end)\n'
 assert original.count(p0544_hide)==1

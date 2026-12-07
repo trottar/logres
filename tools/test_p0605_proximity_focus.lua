@@ -30,8 +30,46 @@ local function load(path)return assert(loadfile(root.."/Logres/"..path,"t",env))
 load("Navigation/QuestieDBNearby.lua");load("Navigation/NavigationSourceProbe.lua");load("Quest/Progress.lua");load("Quest/ActiveQuest.lua")
 local N,P,F,A,probe=modules.QuestieDBNearby,modules.QuestObjectiveProgress,L.QuestFocus,modules.ActiveQuest,modules.NavigationSourceProbe
 N.moduleEnabled=true;N.mapID=1436;N.areaID=40;N.areaMapping={[1436]=40,[1437]=41};N.questGeographyRevision=1
-P.moduleEnabled=true;P.immersionEnabled=true;P.proximityFocusEnabled=true;P.focusEventsReady=true
 A.moduleEnabled=true;A.immersionEnabled=true;A.activeQuestEnabled=true;A.cycleAttempts=0;function A:Refresh()return true end
+local methods={}
+local function widget(parent)return setmetatable({parent=parent,scripts={},shown=true,events={},bottom=340,top=745,scale=1}, {__index=methods})end
+for _,k in ipairs({"SetAllPoints","SetTextColor","SetTexture","EnableMouseWheel","RegisterForClicks","SetJustifyH","SetJustifyV","SetWordWrap","SetFrameStrata","SetOrientation","SetValueStep","SetVertexColor"}) do methods[k]=function()end end
+function methods:SetPoint(...)self.anchor={...}end
+function methods:ClearAllPoints()self.anchor=nil end
+function methods:SetIgnoreParentAlpha(v)self.ignoreParentAlpha=v end
+function methods:EnableMouse(v)self.mouse=v end
+function methods:SetSize(w,h)self.width=w;self.height=h end
+function methods:SetHeight(h)self.height=h end
+function methods:SetWidth(w)self.width=w end
+function methods:GetBottom()return self.bottom end
+function methods:GetTop()return self.top end
+function methods:GetEffectiveScale()return self.scale end
+function methods:SetText(t)self.text=t end
+function methods:CreateTexture()return widget(self)end
+function methods:CreateFontString(_,_,font)local f=widget(self);f.font=font;return f end
+function methods:Show()self.shown=true end
+function methods:Hide()self.shown=false;if self.scripts.OnHide then self.scripts.OnHide()end end
+function methods:SetScript(n,f)self.scripts[n]=f end
+function methods:RegisterEvent(e)self.events[e]=true;return true end
+function methods:SetMinMaxValues(a,b)self.min=a;self.max=b end
+function methods:SetValue(v)self.value=v;if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,v) end end
+function methods:SetThumbTexture()self.thumb=widget(self)end
+function methods:GetThumbTexture()return self.thumb end
+env.CreateFrame=function(_,_,parent)return widget(parent)end
+env.UIParent=widget();env.UIParent.bottom=0;env.UIParent.top=1080
+L.ContextVisual={Create=function()return {root=widget(),text=widget()}end,SetComplete=function(surface,complete)surface.complete=complete end}
+L.Layout={Bind=function()end}
+env.C_Timer={After=function(_,fn)env.pulseTimeout=fn end}
+local prefs={immersionEnabled=true,activeQuestEnabled=true}
+function L:GetPreferences()return prefs end
+function P:SubscribePreferences(fn)self.preferenceListener=fn end
+local function updatePreferences(immersion,active)
+    prefs={immersionEnabled=immersion,activeQuestEnabled=active};P.preferenceListener(prefs)
+end
+P:OnInitialize()
+assert(not P.moduleEnabled and not F:Active())
+P:OnEnable()
+assert(P.moduleEnabled and P.immersionEnabled and P.proximityFocusEnabled==true and F:Active() and F.eventsReady,"real preference lifecycle did not enable focus")
 local function pulse() F:Pulse() end
 local function complete() for _=1,math.ceil(#ids/4)+1 do pulse()end end
 local function near(a,b)assert(math.abs(a-b)<1e-6, tostring(a).." != "..tostring(b))end
@@ -40,10 +78,19 @@ local points,why=probe:ReadProximityQuest(map,101,{});assert(#points==2 and why=
 points,why=probe:ReadProximityQuest(map,303,{});assert(#points==1 and points[1].x==.6 and why=="historical-turn-in")
 points,why=probe:ReadProximityQuest(map,505,{});assert(#points==1 and points[1].x==.9,"completed spawn included")
 assert(not probe:ReadProximityQuest(map,404,{}));assert(probe:ReadProximityNativeDestinations(map)[404]==nil)
-F:Start();pulse();assert(not F.rank and #writes==0,"partial generation selected")
+pulse();assert(not F.rank and #writes==0,"partial generation selected")
 complete();assert(focused==101 and F.mode=="auto" and F.autoID==101 and not F.pending)
 local m=F:ReadModel();assert(#m.rows==6 and m.localCount==5 and m.rows[1].id==101 and m.rows[6].id==404);near(m.rows[1].distance,20)
 assert(m.rows[2].id==303 and m.rows[3].id==606,"stable tie by ID")
+-- Real objective-event presentation after activation; no globals standing in
+-- for preferences or changedRows. Verify the matching owned native-pulse rows.
+assert(P:Refresh("fixture-baseline",true))
+local old=live[101][1]
+live[101][1]={type="monster",finished=true,numRequired=1,numFulfilled=1,text="1/1 Wolf slain"}
+P.eventFrame.scripts.OnEvent(P.eventFrame,"QUEST_LOG_UPDATE")
+assert(P.pulseShown and P.nativePulseQuestID==101 and #P.nativePulseRows==1 and P.nativePulseRows[1].finished==true and P.contextSurface.complete)
+assert(P.pendingNativeRows==nil)
+live[101][1]=old;assert(P:Refresh("fixture-baseline",true));complete()
 local n=queries;local reads=logReads;for i=1,20 do pulse()end;assert(queries==n and logReads==reads and #writes==1,"steady broad source polling or reassertion")
 x=.505;pulse();assert(focused==101 and queries==n)
 x=.79;pulse();assert(focused==202 and F.autoID==202)
@@ -58,7 +105,10 @@ focused=0;F:OnNativeEvent();pulse();assert(focused==101 and F.mode=="auto")
 -- Preference and combat refusal. User waypoint tracking never overwritten.
 locked=true;x=.81;local before=#writes;pulse();assert(#writes==before);assert(not F:Auto());locked=false;other=true;complete();assert(#writes==before)
 other=false;complete();assert(focused==202)
-P.proximityFocusEnabled=false;before=#writes;x=.4;complete();assert(#writes==before);P.proximityFocusEnabled=true
+updatePreferences(true,false);assert(not F:Active() and not F.rank and not F.cache)
+before=#writes;x=.4;complete();assert(#writes==before)
+updatePreferences(false,true);assert(not F:Active() and not P.pulseShown);complete();assert(#writes==before)
+updatePreferences(true,true);assert(F:Active())
 -- Confirmed owned clear when there is no verified local destination.
 map=1437;N.mapID=1437;N.areaID=41;F:Invalidate("map-change");complete();assert(focused==0 and F.autoID==nil and P:ReadActiveQuestID()==nil)
 -- Same-map source recovery, refusal and no repeated mutation.
@@ -75,26 +125,40 @@ F:Invalidate("log");complete();assert(focused==101)
 P.focusEventsReady=false;F:Start();focused=0;F:OnNativeEvent();before=#writes;complete();assert(#writes==before and not F:Auto())
 P.focusEventsReady=true;F:Start();complete()
 print("P0605 zone-wide nearest verified sources, progress/turn-in, generation budgets, manual/auto, cycle, external tracking, combat/secret/refusal, no reassertion PASS")
--- Owned journal lifecycle and all accepted rows (including beyond first page).
+-- Owned journal lifecycle, actual same-size Craft model, scrolling entire log.
 load("Media/Theme.lua");load("Navigation/CraftJournal.lua")
-local methods={}
-local function widget(parent)return setmetatable({parent=parent,scripts={},shown=true,events={}}, {__index=methods})end
-for _,k in ipairs({"SetPoint","ClearAllPoints","SetAllPoints","SetTextColor","SetTexture","EnableMouseWheel","RegisterForClicks","SetWidth","SetHeight","SetJustifyH","SetJustifyV","SetWordWrap"}) do methods[k]=function()end end
-function methods:EnableMouse(v)self.mouse=v end
-function methods:SetSize(w,h)self.width=w;self.height=h end
-function methods:SetText(t)self.text=t end
-function methods:CreateTexture()return widget(self)end
-function methods:CreateFontString()return widget(self)end
-function methods:Show()self.shown=true end
-function methods:Hide()self.shown=false;if self.scripts.OnHide then self.scripts.OnHide()end end
-function methods:SetScript(n,f)self.scripts[n]=f end
-env.CreateFrame=function(_,_,parent)return widget(parent)end
-local craft={running=true,built=true,open=true,button=widget(),caption=widget(),panel=widget()}
+local professionCount,unknownSlots=5,0
+L.NPCTrainerProfessionContext={Read=function()
+    local owned={};for i=1,professionCount do owned[i]={name="Skill "..i,level=50,cap=75,baseRank=50} end
+    return {owned=owned,unknownSlots=unknownSlots,status="owned-skill-lines"}
+end}
+local craft={running=true,built=true,open=true,button=widget(),caption=widget(),panel=widget(),events={}}
 local shell={root=widget(),progression=widget(),progressionXPPlate=widget(),progressionHearthPlate=widget(),progressionXPCaption=widget(),progressionHearthCaption=widget(),progressionDivider=widget(),progressionRunning=true,craftJournal=craft}
 local Q=L.QuestJournal;Q:Start(shell);local j=shell.questJournal;assert(j.running and j.button.shown and not j.panel.shown and shell.progression.height==258)
-for i=7,20 do ids[#ids+1]=700+i end;F:Invalidate("log");complete();j.button.scripts.OnClick();assert(j.open and not craft.open and j.panel.shown and #j.model.rows==20 and j.page==1)
-j.next.scripts.OnClick();assert(j.page==2 and j.rows[1].id);local picked=j.rows[1].id;j.rows[1].frame.scripts.OnMouseDown(nil,"LeftButton");j.rows[1].frame.scripts.OnClick();assert(focused==picked and F.manualID==picked)
-j.rows[1].frame.scripts.OnMouseDown(nil,"LeftButton");j.next.scripts.OnClick();assert(j.page==3 and j.rows[4].id and j.rows[5].id==nil);before=#writes;j.rows[1].frame.scripts.OnClick();assert(#writes==before);j.prev.scripts.OnClick();assert(j.page==2)
+for i=7,20 do ids[#ids+1]=700+i end;F:Invalidate("log");complete();j.button.scripts.OnClick()
+assert(j.open and not craft.open and j.panel.shown and #j.model.rows==20 and j.offset==1 and j.visibleRows==4 and j.panel.height==296 and j.preferredHeight==296 and j.panel.width==460)
+assert(j.placement=="below" and j.panel.anchor[3]=="BOTTOM" and j.panel.ignoreParentAlpha and j.rows[1].title.font==L.Theme.activeQuest.titleFont)
+assert(j.scroll.shown and j.scroll.max==17 and j.scroll.value==1 and j.rows[5].id==nil)
+j.rows[1].frame.scripts.OnMouseWheel(j.rows[1].frame,-1);assert(j.offset==2 and j.scroll.value==2)
+j.scroll:SetValue(8);assert(j.offset==8 and j.rows[1].id)
+local picked=j.rows[1].id;j.rows[1].frame.scripts.OnMouseDown(nil,"LeftButton");j.rows[1].frame.scripts.OnClick();assert(focused==picked and F.manualID==picked)
+assert(j.rows[1].mark.shown and j.rows[1].distance.text:find("Focused",1,true))
+j.rows[1].frame.scripts.OnMouseDown(nil,"LeftButton");j.scroll:SetValue(17);assert(j.offset==17 and j.rows[4].id==j.model.rows[20].id and j.rows[5].id==nil);before=#writes;j.rows[1].frame.scripts.OnClick();assert(#writes==before)
+j.scroll.scripts.OnMouseWheel(j.scroll,1);assert(j.offset==16)
+-- Auto remains fixed and available at any offset. Combat refuses selection.
 j.auto.scripts.OnClick();assert(F.mode=="auto");locked=true;F:Invalidate("combat");assert(not j.rows[1].frame.mouse);before=#writes;j.rows[1].frame.scripts.OnClick();assert(#writes==before);locked=false
+-- Same preferred craft height, but cap below the chart rather than clamping over the footer.
+shell.root.bottom=220;shell.root.top=625;Q:Refresh(shell);assert(j.panel.height==221 and j.placement=="below" and j.visibleRows==2)
+shell.root.bottom=50;shell.root.top=455;Q:Refresh(shell);assert(j.panel.height==296 and j.placement=="above" and j.panel.anchor[3]=="TOP")
+-- Coordinate units include effective scale, including non-1 scale and offset screen origin.
+shell.root.scale=.5;env.UIParent.scale=1;shell.root.bottom=300;shell.root.top=705;Q:Refresh(shell);assert(j.panel.height==296 and j.placement=="below")
+shell.root.scale=1;shell.root.bottom=50;shell.root.top=1000;Q:Refresh(shell);assert(not j.open and not j.panel.shown and j.reason=="quest-insufficient-space" and not j.scroll.shown)
+shell.root.bottom=340;shell.root.top=745;j.button.scripts.OnClick();assert(j.open and j.offset==1 and j.panel.height==296)
+professionCount=2;L.CraftJournal:Refresh(shell,"SKILL_LINES_CHANGED");assert(j.panel.height==152 and j.visibleRows==1 and j.scroll.max==20)
+professionCount=1;L.CraftJournal:Refresh(shell,"SKILL_LINES_CHANGED");assert(j.panel.height==146 and j.visibleRows==1)
+-- List shrinking clamps offset and removes stale inputs.
+ids={0,101};F:Invalidate("log-shrink");complete();assert(j.offset==1 and not j.scroll.shown and j.rows[1].id==101 and not j.rows[2].frame.shown)
 Q:Stop(shell);assert(not j.running and not j.panel.shown and not j.button.shown and not F.shell and shell.progression.height==232)
-print("P0605 fourth medallion, all-log pagination, manual row, auto, combat refusal and close PASS")
+P:OnDisable();assert(not F:Active() and not P.moduleEnabled)
+P:OnEnable();assert(F:Active());P:OnDisable()
+print("P0606 real preference lifecycle, progress event, compact same-size journal, entire-log scroll, manual/auto, geometry and close PASS")

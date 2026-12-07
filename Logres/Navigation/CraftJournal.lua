@@ -274,6 +274,10 @@ end
 local function anchor(frame,point,relative,x,y)
     frame:ClearAllPoints();frame:SetPoint(point,relative,point,x,y)
 end
+local JOURNAL_WIDTH=460
+local function journalHeight(count,unknownSlots)
+    return 56+math.max(count,1)*48+(unknownSlots>0 and 16 or 0)
+end
 local function hideTooltip(s)
     if s and s.button and GameTooltip and read(GameTooltip.IsOwned,GameTooltip,s.button)==true then GameTooltip:Hide() end
 end
@@ -315,14 +319,24 @@ function Journal:Refresh(shell,reason)
         model.verifiedRoutes=0;model.uncertainRoutes=#model.rows
         model.reason="refresh-events-unavailable"
     end
+    local prior=s.model
     s.model=model;s.reason=reason..":"..model.reason;s.refreshes=(s.refreshes or 0)+1
     hideTooltip(s)
-    if not s.open then return end
+    if not s.open then
+        if shell.questJournal and shell.questJournal.open and Logres.QuestJournal
+            and (not prior or prior.learned~=model.learned or prior.unknownSlots~=model.unknownSlots) then
+            local worked=pcall(Logres.QuestJournal.Refresh,Logres.QuestJournal,shell)
+            if not worked then
+                Logres.QuestJournal:Close(shell);shell.questJournal.reason="quest-render-failed"
+            end
+        end
+        return
+    end
     local count=#model.rows
     -- Fixed six owned slots plus a status line; shrink attached parchment to
     -- the actual number of rows without reparenting or resizing the chart.
-    local height=56+math.max(count,1)*48+(model.unknownSlots>0 and 16 or 0)
-    s.panel:SetSize(460,height)
+    local height=journalHeight(count,model.unknownSlots)
+    s.panel:SetSize(JOURNAL_WIDTH,height)
     for i,row in ipairs(s.rows) do
         local value=model.rows[i]
         if value then row.title:SetText(value.title);row.action:SetText(value.action);row.frame:Show()
@@ -363,7 +377,7 @@ function Journal:Build(shell)
     end
     s.caption=label(group,theme.ambientFont,"Professions","TOP",0,-214);s.caption:Hide()
     local panel=CreateFrame("Frame",nil,shell.root)
-    s.panel=panel;panel:Hide();panel:SetPoint("TOP",shell.root,"BOTTOM",0,5);panel:SetSize(460,104)
+    s.panel=panel;panel:Hide();panel:SetPoint("TOP",shell.root,"BOTTOM",0,5);panel:SetSize(JOURNAL_WIDTH,104)
     panel:EnableMouse(false);panel:EnableMouseWheel(false)
     -- Stretched accepted panel art follows the content height. No native
     -- strata, geometry, zoom, drag, input or restoration state is changed.
@@ -442,19 +456,26 @@ function Journal:Status(shell)
     for i,row in ipairs(m.rows or {}) do result["route"..i]=row.title..": "..row.action end
     return result
 end
--- P0605: a second attached journal, with the same owned parchment and ring.
--- Paginate the complete accepted log; no invisible click plane or map input.
+-- P0605/P0606: the same attached parchment as Craft, with a bounded owned
+-- scrolling viewport. Fixed Auto row; no page controls or clamping into chart.
 local QuestJournal={}
 Logres.QuestJournal=QuestJournal
-local QUEST_PAGE=8
+local QUEST_ROW=48
+local QUEST_TOP=78
+local QUEST_BOTTOM=20
+local QUEST_MIN=QUEST_TOP+QUEST_ROW+QUEST_BOTTOM
+local QUEST_SLOTS=6
+local function hideRowTooltip(row)
+    if GameTooltip then pcall(function() if GameTooltip:IsOwned(row.frame) then GameTooltip:Hide() end end) end
+end
 local function questClose(s)
-    s.open=false;s.page=1;s.model=nil
+    s.open=false;s.offset=1;s.model=nil;s.visibleRows=0
     if s.panel then s.panel:Hide() end
+    if s.scroll then s.scroll:Hide() end
     if GameTooltip and s.button then pcall(function() if GameTooltip:IsOwned(s.button) then GameTooltip:Hide() end end) end
     for _,row in ipairs(s.rows or {}) do
         row.id=nil;row.titleText=nil;row.downID=nil
-        if GameTooltip then pcall(function() if GameTooltip:IsOwned(row.frame) then GameTooltip:Hide() end end) end
-        row.frame:Hide()
+        hideRowTooltip(row);row.frame:EnableMouse(false);row.frame:Hide()
     end
 end
 function QuestJournal:Close(shell)
@@ -463,40 +484,111 @@ end
 local function questInput()
     return Logres.QuestFocus and Logres.QuestFocus:Active() and read(InCombatLockdown)==false
 end
+local function finite(v)
+    return ordinary(v) and type(v)=="number" and v==v and math.abs(v)<1000000
+end
+-- The accepted Craft height is content-sized. Match it except for a one-row
+-- minimum and a finite screen-space cap. Prefer below, flip only if a usable
+-- viewport cannot fit below. Never let clamping push it across the footer.
+local function questLayout(shell,s)
+    local model=shell.craftJournal and shell.craftJournal.model
+    local count=model and integer(model.learned,0,6)
+    local unknown=model and integer(model.unknownSlots,0,6)
+    local preferred=math.max(QUEST_MIN,journalHeight(count or 0,unknown or 0))
+    local root=shell.root
+    local bottom,top=read(root.GetBottom,root),read(root.GetTop,root)
+    local scale=read(root.GetEffectiveScale,root)
+    local screenBottom,screenTop=read(UIParent and UIParent.GetBottom,UIParent),read(UIParent and UIParent.GetTop,UIParent)
+    local screenScale=read(UIParent and UIParent.GetEffectiveScale,UIParent)
+    if not (finite(bottom) and finite(top) and top>bottom and finite(scale) and scale>0
+        and finite(screenBottom) and finite(screenTop) and screenTop>screenBottom and finite(screenScale) and screenScale>0) then
+        return false,"quest-geometry-unverified"
+    end
+    local low=screenBottom*screenScale/scale
+    local high=screenTop*screenScale/scale
+    local below=math.floor(bottom-low+5-4)
+    local above=math.floor(high-top+5-4)
+    local placement,available="below",below
+    if available<QUEST_MIN then placement,available="above",above end
+    if available<QUEST_MIN then return false,"quest-insufficient-space" end
+    local height=math.min(preferred,available)
+    if s.panelHeight~=height or s.placement~=placement then
+        s.panel:ClearAllPoints()
+        if placement=="below" then s.panel:SetPoint("TOP",root,"BOTTOM",0,5)
+        else s.panel:SetPoint("BOTTOM",root,"TOP",0,-5) end
+        s.panel:SetSize(JOURNAL_WIDTH,height)
+        s.viewport:SetSize(414,height-QUEST_TOP-QUEST_BOTTOM)
+        s.scroll:SetHeight(height-QUEST_TOP-QUEST_BOTTOM)
+    end
+    s.preferredHeight=preferred;s.panelHeight=height;s.placement=placement
+    s.visibleRows=math.min(QUEST_SLOTS,math.floor((height-QUEST_TOP-QUEST_BOTTOM)/QUEST_ROW))
+    return true
+end
+local function scrollTo(shell,s,offset)
+    if not s.running or not s.open or not s.model or not finite(offset) then return end
+    local limit=math.max(1,#s.model.rows-s.visibleRows+1)
+    local newOffset=math.min(limit,math.max(1,math.floor(offset+.5)))
+    if newOffset~=s.offset then
+        s.offset=newOffset
+        -- A recycled row must not inherit a previous mouse-down gesture.
+        for _,row in ipairs(s.rows) do row.downID=nil end
+        QuestJournal:Refresh(shell)
+    end
+end
 function QuestJournal:Refresh(shell)
     local s=shell.questJournal
     if not s or not s.running or not s.open then return end
     local focus=Logres.QuestFocus
     local ok,model=pcall(function() return focus:ReadModel() end)
     if not ok or type(model)~="table" then questClose(s);s.reason="quest-source-failed";return end
+    local laid,why=questLayout(shell,s)
+    if not laid then questClose(s);s.reason=why;return end
     s.model=model;s.reason=model.reason
-    local pages=math.max(1,math.ceil(#model.rows/QUEST_PAGE))
-    s.page=math.min(math.max(1,s.page or 1),pages)
+    local limit=math.max(1,#model.rows-s.visibleRows+1)
+    s.offset=math.min(math.max(1,s.offset or 1),limit)
     local can=questInput()==true
-    s.auto:EnableMouse(can and focus.eventsReady==true)
-    s.autoTitle:SetText(model.mode=="auto" and "Automatic focus  ·  Selected" or "Automatic focus")
-    s.autoTitle:SetTextColor(model.mode=="auto" and 1 or .8,model.mode=="auto" and .88 or .72,.55,1)
-    s.mode:SetText(not can and "Focus selection unavailable" or model.pending and "Waiting for native focus" or model.mode=="manual" and "Manual focus" or "Nearest quest in this zone")
+    local canAuto=can and focus.eventsReady==true
+    local locating=canAuto and not model.rankingReady and (model.rankingPending or
+        (model.reason~="zone-context-unverified" and model.reason~="source-unavailable"
+            and model.reason~="focus-events-unavailable" and model.reason~="accepted-log-unverified"))
+    s.auto:EnableMouse(canAuto)
+    s.autoTitle:SetText("Automatic focus")
+    s.autoTitle:SetTextColor(model.mode=="auto" and 1 or .94,model.mode=="auto" and .9 or .84,.62,1)
+    s.mode:SetText(not canAuto and "Unavailable" or model.pending and "Waiting" or model.mode=="manual" and "Manual" or "Selected")
     for i,row in ipairs(s.rows) do
-        local value=model.rows[(s.page-1)*QUEST_PAGE+i]
-        if GameTooltip then pcall(function() if GameTooltip:IsOwned(row.frame) then GameTooltip:Hide() end end) end
+        local value=i<=s.visibleRows and model.rows[s.offset+i-1] or nil
+        if not value or row.id~=value.id then hideRowTooltip(row);row.downID=nil end
         if value then
             row.id=value.id;row.titleText=value.title
             row.title:SetText(value.title)
-            row.distance:SetText(value.distance and string.format("%.0f yd",value.distance) or "Location unverified")
-            row.title:SetTextColor(model.focused==value.id and 1 or .86,model.focused==value.id and .9 or .78,.62,1)
-            row.state:SetText(model.focused==value.id and "Focused" or "")
+            local selected=model.focused==value.id
+            local distance=value.distance and string.format("%.0f yd",value.distance)
+                or (locating and "Locating..." or "Location unknown")
+            row.distance:SetText((selected and "Focused  ·  " or "")..distance)
+            row.title:SetTextColor(selected and 1 or .94,selected and .92 or .84,selected and .68 or .62,1)
+            row.distance:SetTextColor(selected and 1 or .94,selected and .90 or .84,.62,1)
+            if selected then row.mark:Show() else row.mark:Hide() end
             row.frame:EnableMouse(can);row.frame:Show()
         else row.id=nil;row.titleText=nil;row.frame:EnableMouse(false);row.frame:Hide() end
     end
     s.empty:SetText(#model.rows==0 and "No accepted quests available." or "")
-    s.pageText:SetText(string.format("%d local · %d accepted   |   %d / %d",model.localCount,#model.rows,s.page,pages))
-    s.prev:EnableMouse(s.page>1);s.next:EnableMouse(s.page<pages)
+    local summary=model.rankingReady and string.format("%d local  ·  %d accepted",model.localCount,#model.rows)
+        or (locating and "Locating quests  ·  " or "Local routes unavailable  ·  ")..#model.rows.." accepted"
+    s.summary:SetText(summary)
+    s.syncScroll=true
+    s.scroll:SetMinMaxValues(1,limit)
+    s.scroll:SetValue(s.offset)
+    if limit>1 then
+        local length=s.panelHeight-QUEST_TOP-QUEST_BOTTOM
+        s.thumb:SetSize(8,math.max(18,math.floor(length*s.visibleRows/#model.rows)))
+        s.scroll:Show()
+    else s.scroll:Hide() end
+    s.syncScroll=false
     s.panel:Show()
 end
 function QuestJournal:Build(shell)
     if shell.questJournal then return shell.questJournal.built and shell.questJournal or nil end
-    local s={open=false,page=1,running=false,rows={}}
+    local s={open=false,offset=1,running=false,rows={}}
     shell.questJournal=s
     local theme=Logres.Theme.activeQuest
     local group=shell.progression
@@ -511,59 +603,80 @@ function QuestJournal:Build(shell)
     if not art or not artOK or loaded==false then icon:Hide();label(button,theme.titleFont,"Q","CENTER",0,0) end
     s.caption=label(group,theme.ambientFont,"Quests","TOP",0,-246);s.caption:Hide()
     local panel=CreateFrame("Frame",nil,shell.root)
-    s.panel=panel;panel:Hide();panel:SetPoint("TOP",shell.root,"BOTTOM",0,5);panel:SetSize(460,376)
-    if type(panel.SetClampedToScreen)=="function" then pcall(panel.SetClampedToScreen,panel,true) end
+    s.panel=panel;panel:Hide();panel:SetPoint("TOP",shell.root,"BOTTOM",0,5);panel:SetSize(JOURNAL_WIDTH,QUEST_MIN)
+    -- This child owns its own parchment and text; don't inherit chart's 75%
+    -- terrain alpha when the client supports independent owned-frame alpha.
+    if type(panel.SetIgnoreParentAlpha)=="function" then pcall(panel.SetIgnoreParentAlpha,panel,true) end
     panel:EnableMouse(false);panel:EnableMouseWheel(false)
     local paper=panel:CreateTexture(nil,"BACKGROUND");paper:SetAllPoints(panel);paper:SetTexture(theme.assets.panel)
-    label(panel,theme.titleFont,"Quest Journal","TOP",0,-13)
-    s.mode=label(panel,theme.ambientFont,"","TOP",0,-34)
-    local rule=panel:CreateTexture(nil,"ARTWORK");rule:SetTexture(theme.assets.dividerPlain);rule:SetSize(396,2);rule:SetPoint("TOP",panel,"TOP",0,-49)
+    label(panel,theme.titleFont,"Quest Journal","TOP",0,-14)
+    local rule=panel:CreateTexture(nil,"ARTWORK");rule:SetTexture(theme.assets.dividerPlain);rule:SetSize(396,2);rule:SetPoint("TOP",panel,"TOP",0,-38)
     local function control(parent,w,h,point,x,y,fn)
         local b=CreateFrame("Button",nil,parent);b:SetSize(w,h);b:SetPoint(point,parent,point,x,y)
         b:EnableMouse(true);b:EnableMouseWheel(false);b:RegisterForClicks("LeftButtonUp")
         b:SetScript("OnClick",fn);return b
     end
-    s.auto=control(panel,414,25,"TOPLEFT",23,-52,function()
+    s.auto=control(panel,414,28,"TOPLEFT",23,-44,function()
         if not s.open or not s.running or not questInput() then return end
         pcall(Logres.QuestFocus.Auto,Logres.QuestFocus)
         QuestJournal:Refresh(shell)
     end)
     s.autoTitle=label(s.auto,theme.titleFont,"Automatic focus","LEFT",0,0)
-    for i=1,QUEST_PAGE do
+    s.mode=label(s.auto,theme.ambientFont,"","RIGHT",0,0)
+    local viewport=CreateFrame("Frame",nil,panel);s.viewport=viewport
+    viewport:SetPoint("TOPLEFT",panel,"TOPLEFT",23,-QUEST_TOP);viewport:SetSize(414,QUEST_ROW)
+    viewport:EnableMouse(false);viewport:EnableMouseWheel(true)
+    local function wheel(_,delta)
+        if not finite(delta) or delta==0 then return end
+        scrollTo(shell,s,s.offset+(delta>0 and -1 or 1))
+    end
+    viewport:SetScript("OnMouseWheel",wheel)
+    for i=1,QUEST_SLOTS do
         local entry={}
-        entry.frame=control(panel,414,32,"TOPLEFT",23,-82-(i-1)*32,function()
+        entry.frame=control(viewport,392,QUEST_ROW,"TOPLEFT",0,-(i-1)*QUEST_ROW,function()
             local down=entry.downID;entry.downID=nil
             if not s.running or not s.open or not entry.id or entry.id~=down or not questInput() then return end
             local active=Logres:GetModule("ActiveQuest")
             if active and type(active.FocusQuestID)=="function" then pcall(active.FocusQuestID,active,entry.id) end
             QuestJournal:Refresh(shell)
         end)
+        entry.frame:EnableMouseWheel(true);entry.frame:SetScript("OnMouseWheel",wheel)
         entry.frame:SetScript("OnMouseDown",function(_,button)
             entry.downID=ordinary(button) and button=="LeftButton" and entry.id or nil
         end)
-        entry.title=label(entry.frame,theme.ambientFont,"","TOPLEFT",0,-2)
-        entry.title:SetWidth(280);entry.title:SetJustifyH("LEFT");entry.title:SetWordWrap(true);entry.title:SetHeight(29)
-        entry.distance=label(entry.frame,theme.ambientFont,"","TOPRIGHT",0,-2)
-        entry.state=label(entry.frame,theme.ambientFont,"","BOTTOMRIGHT",0,2)
+        entry.title=label(entry.frame,theme.titleFont,"","TOPLEFT",8,0)
+        entry.title:SetWidth(378);entry.title:SetJustifyH("LEFT");entry.title:SetJustifyV("TOP");entry.title:SetWordWrap(true);entry.title:SetHeight(30)
+        entry.distance=label(entry.frame,theme.ambientFont,"","BOTTOMLEFT",8,4)
+        entry.mark=entry.frame:CreateTexture(nil,"ARTWORK");entry.mark:SetTexture(theme.assets.glyph)
+        entry.mark:SetSize(8,8);entry.mark:SetPoint("TOPLEFT",entry.frame,"TOPLEFT",-2,-5);entry.mark:Hide()
         entry.frame:SetScript("OnEnter",function()
             if s.open and entry.titleText and GameTooltip then pcall(function()
                 GameTooltip:SetOwner(entry.frame,"ANCHOR_TOP");GameTooltip:SetText(entry.titleText);GameTooltip:Show()
             end) end
         end)
-        entry.frame:SetScript("OnLeave",function() if GameTooltip then pcall(function() if GameTooltip:IsOwned(entry.frame) then GameTooltip:Hide() end end) end end)
+        entry.frame:SetScript("OnLeave",function() entry.downID=nil;hideRowTooltip(entry) end)
         entry.frame:Hide();s.rows[i]=entry
     end
-    s.empty=label(panel,theme.ambientFont,"","TOPLEFT",23,-88)
-    s.prev=control(panel,30,24,"BOTTOMLEFT",20,10,function() if s.open and s.page>1 then s.page=s.page-1;QuestJournal:Refresh(shell) end end)
-    s.next=control(panel,30,24,"BOTTOMRIGHT",-20,10,function() if s.open and s.model and s.page*QUEST_PAGE<#s.model.rows then s.page=s.page+1;QuestJournal:Refresh(shell) end end)
-    label(s.prev,theme.titleFont,"‹","CENTER",0,0);label(s.next,theme.titleFont,"›","CENTER",0,0)
-    s.pageText=label(panel,theme.ambientFont,"","BOTTOM",0,16)
+    local rail=CreateFrame("Slider",nil,viewport);s.scroll=rail
+    rail:SetPoint("TOPRIGHT",viewport,"TOPRIGHT",0,0);rail:SetSize(14,QUEST_ROW)
+    rail:SetOrientation("VERTICAL");rail:SetMinMaxValues(1,1);rail:SetValueStep(1)
+    local track=rail:CreateTexture(nil,"BACKGROUND");track:SetTexture("Interface\\Buttons\\WHITE8x8")
+    track:SetPoint("TOP",rail,"TOP",0,0);track:SetPoint("BOTTOM",rail,"BOTTOM",0,0);track:SetWidth(2);track:SetVertexColor(.46,.32,.17,.9)
+    rail:SetThumbTexture("Interface\\Buttons\\WHITE8x8");s.thumb=rail:GetThumbTexture()
+    s.thumb:SetVertexColor(.86,.68,.36,1);s.thumb:SetSize(8,18)
+    rail:SetScript("OnValueChanged",function(_,value) if not s.syncScroll then scrollTo(shell,s,value) end end)
+    rail:EnableMouseWheel(true);rail:SetScript("OnMouseWheel",wheel);rail:Hide();s.scrollReady=true
+    s.empty=label(viewport,theme.ambientFont,"","TOPLEFT",0,0)
+    s.summary=label(panel,theme.ambientFont,"","BOTTOM",0,7)
     button:SetScript("OnClick",function()
         if not s.running or not shell.progressionRunning then return end
         local worked=pcall(function()
             if s.open then questClose(s) else
-                if shell.craftJournal then close(shell.craftJournal) end
-                s.open=true;s.page=1;QuestJournal:Refresh(shell)
+                if shell.craftJournal then
+                    close(shell.craftJournal)
+                    Journal:Refresh(shell,"quest-unfold")
+                end
+                s.open=true;s.offset=1;QuestJournal:Refresh(shell)
             end
         end)
         if not worked then pcall(questClose,s);s.reason="quest-render-failed" end
@@ -571,7 +684,9 @@ function QuestJournal:Build(shell)
     button:SetScript("OnEnter",function()
         if s.running and GameTooltip then pcall(function()
             GameTooltip:SetOwner(button,"ANCHOR_TOP");GameTooltip:SetText("Quest Journal")
-            GameTooltip:AddLine("Select a quest or follow the nearest verified destination.",.94,.84,.62,true);GameTooltip:Show()
+            GameTooltip:AddLine("Select a quest or follow the nearest verified destination.",.94,.84,.62,true)
+            if s.reason=="quest-insufficient-space" then GameTooltip:AddLine("Move the chart to make room for the journal.",.94,.84,.62,true) end
+            GameTooltip:Show()
         end) end
     end)
     button:SetScript("OnLeave",function() if GameTooltip then pcall(function() if GameTooltip:IsOwned(button) then GameTooltip:Hide() end end) end end)
@@ -606,8 +721,8 @@ function QuestJournal:Stop(shell)
 end
 function QuestJournal:Status(shell)
     local s=shell.questJournal or {};local model=s.model or {}
-    return {running=s.running==true,open=s.open==true,reason=s.reason or "not-built",page=s.page,
+    return {running=s.running==true,open=s.open==true,reason=s.reason or "not-built",
+        offset=s.offset,visibleRows=s.visibleRows,preferredHeight=s.preferredHeight,panelHeight=s.panelHeight,
+        placement=s.placement,scrollReady=s.scrollReady==true,rankingReady=model.rankingReady,
         localCount=model.localCount,acceptedCount=model.rows and #model.rows,focused=model.focused,mode=model.mode}
 end
-
-return Journal

@@ -1979,3 +1979,7 @@ unchanged. L-001/L-002/L-030 client UNVERIFIED.
 ## P0605 — Quest Journal and zone proximity focus (2026-12-07)
 
 P0604 `90f33c5` verified; user relocation scoped PASS L-088. P0605 shared accepted-log manual/auto policy, QuestieDB full-zone unfinished/finisher points and guarded native destination fallback; nearest local auto, manual override, local cycle, 4-query existing compass cadence, 5yd movement/tie tolerance, one native setter including exact auto-owned clear. Fourth Quests medallion with paginated all-log selection and Auto, mutually exclusive Craft unfold. Unknown locations manual only; external provenance conservative. Client UNVERIFIED; L-025 deferred. Evidence: docs/memory/evidence/P0605_QUEST_JOURNAL_PROXIMITY.md.
+
+## P0606 — Quest Journal lifecycle and compact scrolling (2026-12-07)
+
+P0605 `9a3d170e` verified; Forever71309 session398 #48471/73/75/77 runtime FAIL, focus inactive/processed0, 36 accepted/0 local, overlapping parchment. L-089/090 OPEN. Correct preference initialization in ApplyPreferences (not PresentLines), consume owned changedRows; actual enable/pref/progress event tests. Shared Craft width/height (5 professions 460x296), fixed Auto, bounded wheel/slider scroll, no upward clamp into footer; minimum/cap/above fallback, better title contrast. Existing single setter/geography/waypoint/X contracts unchanged; client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0606_QUEST_SCROLL.md.

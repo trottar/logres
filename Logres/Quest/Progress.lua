@@ -506,6 +506,8 @@ function Focus:ReadModel()
     local ok,context=pcall(function() return probe:ReadProximityContext() end)
     local fresh=self:Active() and focusUnlocked() and self.rank and self.cache and self.cache.complete and idListEqual(self.cache.ids,ids)
         and ok and sameContext(self.rank.context,context)
+    model.rankingReady=fresh==true
+    model.rankingPending=self.cache~=nil and not self.cache.complete
     local seen={}
     if fresh then
         for _,entry in ipairs(self.rank.rows) do
@@ -573,7 +575,9 @@ function Focus:Pulse()
     if not ok or not changed then self:Notify() end
 end
 function Focus:Status()
-    return {active=self:Active(),mode=self.mode,manualID=self.manualID,automaticID=self.autoID,
+    return {active=self:Active(),enabled=self.enabled==true,eventsReady=self.eventsReady==true,
+        progressEnabled=Progress.moduleEnabled==true,immersionEnabled=Progress.immersionEnabled==true,
+        preferenceEnabled=Progress.proximityFocusEnabled==true,mode=self.mode,manualID=self.manualID,automaticID=self.autoID,
         localCount=self.rank and #self.rank.ids or 0,acceptedCount=self.cache and #self.cache.ids or 0,
         processed=self.cache and self.cache.index-1 or 0,points=self.cache and self.cache.points or 0,
         pending=self.pending~=nil,reason=self.reason,mapID=self.rank and self.rank.context.map}
@@ -1002,8 +1006,6 @@ function Progress:PresentLines(lines, reason, completed)
         return false, "module-disabled"
     end
 
-    self.proximityFocusEnabled=preferences.activeQuestEnabled==true
-    if not self.immersionEnabled or not self.proximityFocusEnabled then Focus:Invalidate("preference-off") end
     if not self.immersionEnabled then
         self:HidePulse("immersion-off")
         return true, "suppressed-immersion-off"
@@ -1118,6 +1120,8 @@ function Progress:Refresh(reason, forceBaseline)
             self.baselineRows,
             rows
         )
+    local changedRows = self.pendingNativeRows or {}
+    self.pendingNativeRows = nil
 
     self.currentQuestID = questID
     self.baselineRows = rows
@@ -1157,6 +1161,10 @@ end
 function Progress:ApplyPreferences(preferences)
     self.immersionEnabled =
         preferences.immersionEnabled == true
+    self.proximityFocusEnabled = preferences.activeQuestEnabled == true
+    if not self.immersionEnabled or not self.proximityFocusEnabled then
+        Focus:Invalidate("preference-off")
+    end
 
     if not self.immersionEnabled then
         self:HidePulse("immersion-off")
@@ -1308,6 +1316,7 @@ end
 function Progress:OnInitialize()
     self.moduleEnabled = false
     self.immersionEnabled = false
+    self.proximityFocusEnabled = false
 
     self.objectiveAPIAvailable =
         C_QuestLog ~= nil

@@ -246,6 +246,9 @@ function Preview:StartDrag()
     local ok=pcall(self.root.StartMoving,self.root)
     if not ok then self.moveFailures=(self.moveFailures or 0)+1; return end
     self.dragging = true
+    if self.questJournal and self.questJournal.open and Logres.QuestJournal then
+        pcall(Logres.QuestJournal.Close,Logres.QuestJournal,self)
+    end
     self.moveStarts=(self.moveStarts or 0)+1
 end
 
