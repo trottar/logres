@@ -2164,6 +2164,7 @@ function Compass:OnUpdate(elapsed)
         self:RefreshWaypointBearing("onupdate")
         self:RefreshCorpseBearing("onupdate")
         self:RefreshAvailableQuestPOIs("onupdate")
+        if Logres.QuestFocus then pcall(Logres.QuestFocus.Pulse,Logres.QuestFocus) end
     end
 end
 

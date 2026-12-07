@@ -133,8 +133,8 @@ if PROGRESS.is_file():
         "previous.text == current.text",
     ]
 
-    # P0544 shares the single guarded native writer between the two
-    # explicit user-initiated focus actions; no other write is admitted.
+    # P0605 extends the P0544 single writer to a bounded accepted-local automatic
+    # selection and exact auto-owned zero clear. No other write is admitted.
     marker = "local function applyFocusedQuest(nextQuestID)"
     start = source.find(marker)
     end = source.find("\nfunction Progress:ReadObjectives(questID)", start)
@@ -146,14 +146,17 @@ if PROGRESS.is_file():
             errors.append("unexpected supertrack write footprint")
         if block.count("pcall(C_SuperTrack.SetSuperTrackedQuestID, nextQuestID)") != 1:
             errors.append("focus mutation not guarded by pcall")
-        if source.count("applyFocusedQuest(") != 3 or not all(token in block for token in (
+        if source.count("applyFocusedQuest(") != 4 or not all(token in block for token in (
             "function Progress:AdvanceFocusedQuest()", "function Progress:RequestFocus(questID)",
             "local ids, listReason = self:ReadCycleQuestIDs()",
             "local nextQuestID = ids[(currentIndex % #ids) + 1]",
             "return applyFocusedQuest(nextQuestID)", "local ids,why=self:ReadCycleQuestIDs()",
             "if id==questID then return applyFocusedQuest(questID) end",
+            "function Progress:RequestAutomaticFocus(questID)",
+            "focusNative()~=Focus.autoID", "Focus.intent~=\"auto\"",
+            "if id==questID then return self:RequestFocus(questID) end",
             'return false,"focus-combat-or-unknown"')):
-            errors.append("shared writer escaped accepted-log user action")
+            errors.append("shared writer escaped accepted-log or owned auto-clear action")
         remainder = source[:start] + source[end:]
         if "C_SuperTrack.Set" in remainder:
             errors.append("supertrack mutation escaped user-initiated owner")

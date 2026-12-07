@@ -393,7 +393,10 @@ function Journal:Build(shell)
     button:SetScript("OnClick",function()
         if not s.running or not shell.progressionRunning then return end
         local ok=pcall(function()
-            if s.open then close(s) else s.open=true;Journal:Refresh(shell,"unfold") end
+            if s.open then close(s) else
+                if Logres.QuestJournal then Logres.QuestJournal:Close(shell) end
+                s.open=true;Journal:Refresh(shell,"unfold")
+            end
         end)
         if not ok then pcall(close,s);s.reason="render-failed" end
     end)
@@ -439,4 +442,172 @@ function Journal:Status(shell)
     for i,row in ipairs(m.rows or {}) do result["route"..i]=row.title..": "..row.action end
     return result
 end
+-- P0605: a second attached journal, with the same owned parchment and ring.
+-- Paginate the complete accepted log; no invisible click plane or map input.
+local QuestJournal={}
+Logres.QuestJournal=QuestJournal
+local QUEST_PAGE=8
+local function questClose(s)
+    s.open=false;s.page=1;s.model=nil
+    if s.panel then s.panel:Hide() end
+    if GameTooltip and s.button then pcall(function() if GameTooltip:IsOwned(s.button) then GameTooltip:Hide() end end) end
+    for _,row in ipairs(s.rows or {}) do
+        row.id=nil;row.titleText=nil;row.downID=nil
+        if GameTooltip then pcall(function() if GameTooltip:IsOwned(row.frame) then GameTooltip:Hide() end end) end
+        row.frame:Hide()
+    end
+end
+function QuestJournal:Close(shell)
+    if shell.questJournal then questClose(shell.questJournal) end
+end
+local function questInput()
+    return Logres.QuestFocus and Logres.QuestFocus:Active() and read(InCombatLockdown)==false
+end
+function QuestJournal:Refresh(shell)
+    local s=shell.questJournal
+    if not s or not s.running or not s.open then return end
+    local focus=Logres.QuestFocus
+    local ok,model=pcall(function() return focus:ReadModel() end)
+    if not ok or type(model)~="table" then questClose(s);s.reason="quest-source-failed";return end
+    s.model=model;s.reason=model.reason
+    local pages=math.max(1,math.ceil(#model.rows/QUEST_PAGE))
+    s.page=math.min(math.max(1,s.page or 1),pages)
+    local can=questInput()==true
+    s.auto:EnableMouse(can and focus.eventsReady==true)
+    s.autoTitle:SetText(model.mode=="auto" and "Automatic focus  ·  Selected" or "Automatic focus")
+    s.autoTitle:SetTextColor(model.mode=="auto" and 1 or .8,model.mode=="auto" and .88 or .72,.55,1)
+    s.mode:SetText(not can and "Focus selection unavailable" or model.pending and "Waiting for native focus" or model.mode=="manual" and "Manual focus" or "Nearest quest in this zone")
+    for i,row in ipairs(s.rows) do
+        local value=model.rows[(s.page-1)*QUEST_PAGE+i]
+        if GameTooltip then pcall(function() if GameTooltip:IsOwned(row.frame) then GameTooltip:Hide() end end) end
+        if value then
+            row.id=value.id;row.titleText=value.title
+            row.title:SetText(value.title)
+            row.distance:SetText(value.distance and string.format("%.0f yd",value.distance) or "Location unverified")
+            row.title:SetTextColor(model.focused==value.id and 1 or .86,model.focused==value.id and .9 or .78,.62,1)
+            row.state:SetText(model.focused==value.id and "Focused" or "")
+            row.frame:EnableMouse(can);row.frame:Show()
+        else row.id=nil;row.titleText=nil;row.frame:EnableMouse(false);row.frame:Hide() end
+    end
+    s.empty:SetText(#model.rows==0 and "No accepted quests available." or "")
+    s.pageText:SetText(string.format("%d local · %d accepted   |   %d / %d",model.localCount,#model.rows,s.page,pages))
+    s.prev:EnableMouse(s.page>1);s.next:EnableMouse(s.page<pages)
+    s.panel:Show()
+end
+function QuestJournal:Build(shell)
+    if shell.questJournal then return shell.questJournal.built and shell.questJournal or nil end
+    local s={open=false,page=1,running=false,rows={}}
+    shell.questJournal=s
+    local theme=Logres.Theme.activeQuest
+    local group=shell.progression
+    local button=CreateFrame("Button",nil,group)
+    s.button=button;button:Hide();button:SetSize(48,48);button:SetPoint("TOP",group,"TOP",0,-196)
+    button:EnableMouse(true);button:EnableMouseWheel(false);button:RegisterForClicks("LeftButtonUp")
+    local base=button:CreateTexture(nil,"BACKGROUND");base:SetAllPoints(button)
+    base:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_medallion.tga")
+    local icon=button:CreateTexture(nil,"ARTWORK");icon:SetSize(27,31);icon:SetPoint("CENTER",button,"CENTER",0,0)
+    local art=Logres.Theme.compass and Logres.Theme.compass.assets and Logres.Theme.compass.assets.questDestination
+    local loaded,artOK=read(icon.SetTexture,icon,art)
+    if not art or not artOK or loaded==false then icon:Hide();label(button,theme.titleFont,"Q","CENTER",0,0) end
+    s.caption=label(group,theme.ambientFont,"Quests","TOP",0,-246);s.caption:Hide()
+    local panel=CreateFrame("Frame",nil,shell.root)
+    s.panel=panel;panel:Hide();panel:SetPoint("TOP",shell.root,"BOTTOM",0,5);panel:SetSize(460,376)
+    if type(panel.SetClampedToScreen)=="function" then pcall(panel.SetClampedToScreen,panel,true) end
+    panel:EnableMouse(false);panel:EnableMouseWheel(false)
+    local paper=panel:CreateTexture(nil,"BACKGROUND");paper:SetAllPoints(panel);paper:SetTexture(theme.assets.panel)
+    label(panel,theme.titleFont,"Quest Journal","TOP",0,-13)
+    s.mode=label(panel,theme.ambientFont,"","TOP",0,-34)
+    local rule=panel:CreateTexture(nil,"ARTWORK");rule:SetTexture(theme.assets.dividerPlain);rule:SetSize(396,2);rule:SetPoint("TOP",panel,"TOP",0,-49)
+    local function control(parent,w,h,point,x,y,fn)
+        local b=CreateFrame("Button",nil,parent);b:SetSize(w,h);b:SetPoint(point,parent,point,x,y)
+        b:EnableMouse(true);b:EnableMouseWheel(false);b:RegisterForClicks("LeftButtonUp")
+        b:SetScript("OnClick",fn);return b
+    end
+    s.auto=control(panel,414,25,"TOPLEFT",23,-52,function()
+        if not s.open or not s.running or not questInput() then return end
+        pcall(Logres.QuestFocus.Auto,Logres.QuestFocus)
+        QuestJournal:Refresh(shell)
+    end)
+    s.autoTitle=label(s.auto,theme.titleFont,"Automatic focus","LEFT",0,0)
+    for i=1,QUEST_PAGE do
+        local entry={}
+        entry.frame=control(panel,414,32,"TOPLEFT",23,-82-(i-1)*32,function()
+            local down=entry.downID;entry.downID=nil
+            if not s.running or not s.open or not entry.id or entry.id~=down or not questInput() then return end
+            local active=Logres:GetModule("ActiveQuest")
+            if active and type(active.FocusQuestID)=="function" then pcall(active.FocusQuestID,active,entry.id) end
+            QuestJournal:Refresh(shell)
+        end)
+        entry.frame:SetScript("OnMouseDown",function(_,button)
+            entry.downID=ordinary(button) and button=="LeftButton" and entry.id or nil
+        end)
+        entry.title=label(entry.frame,theme.ambientFont,"","TOPLEFT",0,-2)
+        entry.title:SetWidth(280);entry.title:SetJustifyH("LEFT");entry.title:SetWordWrap(true);entry.title:SetHeight(29)
+        entry.distance=label(entry.frame,theme.ambientFont,"","TOPRIGHT",0,-2)
+        entry.state=label(entry.frame,theme.ambientFont,"","BOTTOMRIGHT",0,2)
+        entry.frame:SetScript("OnEnter",function()
+            if s.open and entry.titleText and GameTooltip then pcall(function()
+                GameTooltip:SetOwner(entry.frame,"ANCHOR_TOP");GameTooltip:SetText(entry.titleText);GameTooltip:Show()
+            end) end
+        end)
+        entry.frame:SetScript("OnLeave",function() if GameTooltip then pcall(function() if GameTooltip:IsOwned(entry.frame) then GameTooltip:Hide() end end) end end)
+        entry.frame:Hide();s.rows[i]=entry
+    end
+    s.empty=label(panel,theme.ambientFont,"","TOPLEFT",23,-88)
+    s.prev=control(panel,30,24,"BOTTOMLEFT",20,10,function() if s.open and s.page>1 then s.page=s.page-1;QuestJournal:Refresh(shell) end end)
+    s.next=control(panel,30,24,"BOTTOMRIGHT",-20,10,function() if s.open and s.model and s.page*QUEST_PAGE<#s.model.rows then s.page=s.page+1;QuestJournal:Refresh(shell) end end)
+    label(s.prev,theme.titleFont,"‹","CENTER",0,0);label(s.next,theme.titleFont,"›","CENTER",0,0)
+    s.pageText=label(panel,theme.ambientFont,"","BOTTOM",0,16)
+    button:SetScript("OnClick",function()
+        if not s.running or not shell.progressionRunning then return end
+        local worked=pcall(function()
+            if s.open then questClose(s) else
+                if shell.craftJournal then close(shell.craftJournal) end
+                s.open=true;s.page=1;QuestJournal:Refresh(shell)
+            end
+        end)
+        if not worked then pcall(questClose,s);s.reason="quest-render-failed" end
+    end)
+    button:SetScript("OnEnter",function()
+        if s.running and GameTooltip then pcall(function()
+            GameTooltip:SetOwner(button,"ANCHOR_TOP");GameTooltip:SetText("Quest Journal")
+            GameTooltip:AddLine("Select a quest or follow the nearest verified destination.",.94,.84,.62,true);GameTooltip:Show()
+        end) end
+    end)
+    button:SetScript("OnLeave",function() if GameTooltip then pcall(function() if GameTooltip:IsOwned(button) then GameTooltip:Hide() end end) end end)
+    button:SetScript("OnHide",function() pcall(questClose,s) end)
+    s.built=true;return s
+end
+function QuestJournal:Start(shell)
+    if not shell.craftJournal or not shell.craftJournal.running then return end
+    local s=self:Build(shell)
+    if not s or s.running then return end
+    local group=shell.progression;local craft=shell.craftJournal
+    group:SetSize(96,258)
+    anchor(shell.progressionXPPlate,"TOP",group,0,-4)
+    anchor(shell.progressionHearthPlate,"TOP",group,0,-68)
+    anchor(craft.button,"TOP",group,0,-132)
+    anchor(shell.progressionXPCaption,"TOP",group,0,-54)
+    anchor(shell.progressionHearthCaption,"TOP",group,0,-118)
+    anchor(craft.caption,"TOP",group,0,-182)
+    s.running=true;s.reason="closed"
+    s.button:Show();s.caption:Show()
+    if Logres.QuestFocus then Logres.QuestFocus.shell=shell end
+end
+function QuestJournal:Stop(shell)
+    local s=shell.questJournal
+    if not s then return end
+    s.running=false;s.reason="closed";questClose(s)
+    if s.button then s.button:Hide() end
+    if s.caption then s.caption:Hide() end
+    if Logres.QuestFocus and Logres.QuestFocus.shell==shell then Logres.QuestFocus.shell=nil end
+    shell.progression:SetSize(96,232)
+    if shell.craftJournal and shell.craftJournal.built then journalLayout(shell,shell.craftJournal) end
+end
+function QuestJournal:Status(shell)
+    local s=shell.questJournal or {};local model=s.model or {}
+    return {running=s.running==true,open=s.open==true,reason=s.reason or "not-built",page=s.page,
+        localCount=model.localCount,acceptedCount=model.rows and #model.rows,focused=model.focused,mode=model.mode}
+end
+
 return Journal

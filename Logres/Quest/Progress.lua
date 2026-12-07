@@ -266,6 +266,9 @@ function Progress:ReadActiveQuestID()
         end
     end
 
+    if Logres.QuestFocus and Logres.QuestFocus:Active() and self.superTrackedAPIAvailable then
+        return nil,"no-active-quest",nil,false
+    end
     if self.selectedQuestAPIAvailable then
         local ok, questID =
             pcall(C_QuestLog.GetSelectedQuest)
@@ -326,6 +329,256 @@ local function focusOrdinary(value)
     return ok and secret==false
 end
 
+-- P0605: one accepted-log focus policy, using the existing native writer.
+-- State is session-local: an unexplained native selection is preserved as
+-- manual, and only confirmed auto-owned tracking may be cleared by Auto.
+local Focus={mode="auto",reason="not-enabled"}
+Logres.QuestFocus=Focus
+local function focusRead(fn,...)
+    if type(fn)~="function" then return nil,false end
+    local ok,v=pcall(fn,...)
+    if ok and focusOrdinary(v) then return v,true end
+    return nil,false
+end
+local function focusID(v)
+    return focusOrdinary(v) and type(v)=="number" and v>=0 and v<=2147483647 and v%1==0
+end
+local function focusNative()
+    local v,ok=focusRead(C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID)
+    if ok and (v==nil or focusID(v)) then return v or 0,true end
+    return nil,false
+end
+local function focusUnlocked()
+    return focusRead(InCombatLockdown)==false
+end
+function Focus:Active()
+    if self.enabled~=true then return false end
+    local active=Logres:GetModule("ActiveQuest")
+    return self.enabled==true and Progress.moduleEnabled==true and Progress.immersionEnabled==true
+        and Progress.proximityFocusEnabled==true and Progress.previewMode==nil
+        and active and active.moduleEnabled==true and active.previewMode==nil
+end
+function Focus:Notify()
+    if Logres.QuestJournal and self.shell then pcall(Logres.QuestJournal.Refresh,Logres.QuestJournal,self.shell) end
+end
+function Focus:Invalidate(reason)
+    local changed=self.cache~=nil or self.rank~=nil or self.reason~=reason
+    self.cache=nil;self.rank=nil;self.reason=reason or "invalidated"
+    if changed then self:Notify() end
+end
+function Focus:Observe()
+    local id,ok=focusNative()
+    if not ok then self.reason="native-focus-unverified";return nil end
+    if self.pending then
+        -- Reentrant SUPER_TRACKING_CHANGED may precede the setter return.
+        if id==self.pending.id then
+            self.observed=id;self.autoID=self.pending.mode=="auto" and id>0 and id or nil
+            self.mode=self.pending.mode;self.manualID=self.mode=="manual" and id>0 and id or nil
+            if not self.writing then self.pending=nil end
+            return id
+        elseif self.writing or id==self.pending.previous then return id
+        else self.pending=nil end
+    end
+    if self.observed~=id then
+        self.mode=id>0 and "manual" or "auto"
+        self.manualID=id>0 and id or nil;self.autoID=nil
+        self.blockedTarget=nil;self.reason=id>0 and "external-manual" or "native-cleared"
+        self.observed=id
+    end
+    return id
+end
+function Focus:BeginWrite(id)
+    local previous=focusNative()
+    if previous==nil then return nil end
+    local ticket={id=id,previous=previous,mode=self.intent=="auto" and "auto" or "manual",
+        oldMode=self.mode,oldManual=self.manualID,oldAuto=self.autoID}
+    self.pending=ticket;self.writing=true
+    return ticket
+end
+function Focus:FinishWrite(ticket,applied)
+    if not ticket then return end
+    self.writing=false
+    if not applied then
+        self.pending=nil;self.mode=ticket.oldMode;self.manualID=ticket.oldManual;self.autoID=ticket.oldAuto
+        self.observed=ticket.previous;self:Observe();self.reason="native-focus-refused"
+    else
+        self.mode=ticket.mode
+        self.manualID=ticket.mode=="manual" and ticket.id>0 and ticket.id or nil
+        -- Do not claim ownership before confirmation.
+        self:Observe()
+        self.reason=self.pending and "native-focus-pending" or (self.mode=="manual" and "manual-focus" or "automatic-focus")
+    end
+    self:Notify()
+end
+function Focus:OnNativeEvent()
+    if not self:Active() then return end
+    self:Observe();self:Notify()
+end
+function Focus:Start()
+    self.enabled=true;self.eventsReady=Progress.focusEventsReady==true;self.mode="auto";self.manualID=nil;self.autoID=nil;self.observed=nil
+    self.pending=nil;self.writing=false;self.blockedTarget=nil;self:Invalidate("startup");self:Observe()
+end
+function Focus:Stop()
+    self.enabled=false;self.pending=nil;self.writing=false;self:Invalidate("inactive")
+end
+local function focusTitle(id)
+    local title=focusRead(C_QuestLog and C_QuestLog.GetTitleForQuestID,id)
+    if type(title)=="string" and #title>0 and #title<=160 and not title:find("[%c|]") then return title end
+    return "Quest "..id
+end
+local function idListEqual(a,b)
+    if not a or not b or #a~=#b then return false end
+    for i,id in ipairs(a) do if id~=b[i] then return false end end
+    return true
+end
+local function sameContext(a,b)
+    return a and b and a.map==b.map and a.w==b.w and a.h==b.h
+end
+-- One bounded generation, advanced in the existing compass motion cadence.
+-- Never publish partial rankings while a zone/log generation is being built.
+local QUESTS_PER_PULSE=4
+local TOTAL_POINT_CAP=32768
+function Focus:Sample()
+    if not self:Active() or not focusUnlocked() then self:Invalidate("inactive-or-combat");return end
+    if not self.eventsReady then self:Invalidate("focus-events-unavailable");return end
+    local probe=Logres:GetModule("NavigationSourceProbe")
+    if not probe or type(probe.ReadProximityContext)~="function" then self:Invalidate("source-unavailable");return end
+    local ok,context=pcall(probe.ReadProximityContext,probe)
+    if not ok or not context then self:Invalidate("zone-context-unverified");return end
+    local provider=Logres:GetModule("QuestieDBNearby")
+    local revision=provider and provider.questGeographyRevision or 0
+    local cache=self.cache
+    if not cache or not sameContext(cache.context,context) or cache.revision~=revision then
+        local ids=Progress:ReadCycleQuestIDs()
+        if not ids then self:Invalidate("accepted-log-unverified");return end
+        local got,native=pcall(probe.ReadProximityNativeDestinations,probe,context.map)
+        cache={context=context,ids=ids,index=1,points=0,rows={},revision=revision,native=got and native or {}}
+        self.cache=cache;self.rank=nil
+    end
+    local ids=cache.ids
+    if not cache.complete then
+        for i=cache.index,math.min(#ids,cache.index+QUESTS_PER_PULSE-1) do
+            local id=ids[i]
+            local got,points,reason=pcall(probe.ReadProximityQuest,probe,context.map,id,cache.native)
+            local row={id=id,reason=got and reason or "source-failed"}
+            if got and type(points)=="table" and #points>0 and cache.points+#points<=TOTAL_POINT_CAP then
+                row.points=points;cache.points=cache.points+#points
+            elseif got and points then row.reason="zone-generation-budget" end
+            cache.rows[i]=row;cache.index=i+1
+        end
+        if cache.index<=#ids then self.reason="zone-ranking-pending";return end
+        cache.complete=true
+    end
+    if self.rank and sameContext(self.rank.context,context) then
+        local dx=(context.x-self.rank.context.x)*context.w
+        local dy=(context.y-self.rank.context.y)*context.h
+        if dx*dx+dy*dy<25 then return end
+    end
+    local rows,localIDs={},{}
+    for _,entry in ipairs(cache.rows) do
+        local nearest
+        for _,point in ipairs(entry.points or {}) do
+            local dx=(point.x-context.x)*context.w;local dy=(point.y-context.y)*context.h
+            local d2=dx*dx+dy*dy
+            if not nearest or d2<nearest then nearest=d2 end
+        end
+        rows[#rows+1]={id=entry.id,distance=nearest and math.sqrt(nearest),reason=entry.reason}
+    end
+    table.sort(rows,function(a,b)
+        if a.distance and b.distance and a.distance~=b.distance then return a.distance<b.distance end
+        if (a.distance~=nil)~=(b.distance~=nil) then return a.distance~=nil end
+        return a.id<b.id
+    end)
+    for _,row in ipairs(rows) do if row.distance then localIDs[#localIDs+1]=row.id end end
+    local oldCount=self.rank and #self.rank.ids
+    self.rank={rows=rows,ids=localIDs,context=context};self.reason="zone-ranking-ready"
+    self:Notify()
+    if oldCount~=#localIDs then
+        local active=Logres:GetModule("ActiveQuest")
+        if active and type(active.Refresh)=="function" then pcall(active.Refresh,active,"proximity-rank") end
+    end
+end
+function Focus:ReadModel()
+    local ids=Progress:ReadCycleQuestIDs()
+    local model={rows={},localCount=0,mode=self.mode,focused=self.observed and self.observed>0 and self.observed or nil,reason=self.reason,pending=self.pending~=nil}
+    if not ids then model.reason="accepted-log-unverified";return model end
+    local probe=Logres:GetModule("NavigationSourceProbe")
+    local ok,context=pcall(function() return probe:ReadProximityContext() end)
+    local fresh=self:Active() and focusUnlocked() and self.rank and self.cache and self.cache.complete and idListEqual(self.cache.ids,ids)
+        and ok and sameContext(self.rank.context,context)
+    local seen={}
+    if fresh then
+        for _,entry in ipairs(self.rank.rows) do
+            model.rows[#model.rows+1]={id=entry.id,title=focusTitle(entry.id),distance=entry.distance,reason=entry.reason}
+            if entry.distance then model.localCount=model.localCount+1 end
+            seen[entry.id]=true
+        end
+    end
+    for _,id in ipairs(ids) do if not seen[id] then model.rows[#model.rows+1]={id=id,title=focusTitle(id)} end end
+    return model
+end
+function Focus:LocalIDs()
+    if not self.rank or not self.cache or not self.cache.complete then return {},"cycle-local-unavailable" end
+    local ids=Progress:ReadCycleQuestIDs()
+    if not idListEqual(self.cache.ids,ids) then return {},"cycle-local-unavailable" end
+    local probe=Logres:GetModule("NavigationSourceProbe")
+    local ok,context=pcall(function() return probe:ReadProximityContext() end)
+    if not ok or not sameContext(self.rank.context,context) then return {},"cycle-local-unavailable" end
+    -- Explicit cycle uses the current position, not a stale movement sample.
+    self.rank=nil;self:Sample()
+    return self.rank and self.rank.ids or {},self.rank and "cycle-local-ready" or "cycle-local-unavailable"
+end
+function Focus:Auto()
+    if not self:Active() or not self.eventsReady or not focusUnlocked() or focusNative()==nil then return false,"automatic-focus-unavailable" end
+    self:Observe();self.pending=nil;self.mode="auto";self.manualID=nil
+    -- Explicit Auto authorizes transition away from the currently tracked
+    -- accepted quest; preserve non-quest native tracking.
+    self.autoID=self.observed and self.observed>0 and self.observed or nil
+    self.blockedTarget=nil;self:Notify();return true,"automatic-focus-selected"
+end
+function Focus:Pulse()
+    if not self:Active() then return end
+    if not focusUnlocked() then self:Invalidate("combat");return end
+    local current=self:Observe()
+    if current==nil then self:Invalidate("native-focus-unverified");return end
+    self:Sample()
+    if not self.rank or self.pending then return end
+    local accepted=false
+    for _,id in ipairs(self.cache.ids) do if id==self.manualID then accepted=true;break end end
+    if self.mode=="manual" and accepted then return end
+    if self.mode=="manual" then self.mode="auto";self.manualID=nil end
+    -- Do not displace a native waypoint, vignette or other supertracking.
+    local track=C_SuperTrack
+    if focusRead(track and track.IsSuperTrackingUserWaypoint)~=false then self.reason="other-navigation-active";return end
+    local anything=focusRead(track and track.IsSuperTrackingAnything)
+    if anything~=false and (anything~=true or focusRead(track and track.IsSuperTrackingQuest)~=true or current==0) then
+        self.reason="other-navigation-active";return
+    end
+    local first=self.rank.rows[1]
+    local target=first and first.distance and first.id or 0
+    -- Keep a confirmed automatic focus within five yards of the nearest.
+    if target>0 and current==self.autoID then
+        for _,row in ipairs(self.rank.rows) do
+            if row.id==current and row.distance and row.distance<=first.distance+5 then target=current;break end
+        end
+    end
+    if target==current then self.blockedTarget=nil;return end
+    if target==0 and (not self.autoID or self.autoID~=current) then return end
+    if target==self.blockedTarget then return end
+    self.blockedTarget=target
+    self.intent="auto"
+    local ok,changed,reason=pcall(Progress.RequestAutomaticFocus,Progress,target)
+    self.intent=nil
+    self.reason=ok and reason or "automatic-focus-failed"
+    if not ok or not changed then self:Notify() end
+end
+function Focus:Status()
+    return {active=self:Active(),mode=self.mode,manualID=self.manualID,automaticID=self.autoID,
+        localCount=self.rank and #self.rank.ids or 0,acceptedCount=self.cache and #self.cache.ids or 0,
+        processed=self.cache and self.cache.index-1 or 0,points=self.cache and self.cache.points or 0,
+        pending=self.pending~=nil,reason=self.reason,mapID=self.rank and self.rank.context.map}
+end
+
 function Progress:ReadCycleQuestIDs()
     if not C_QuestLog
         or type(C_QuestLog.GetNumQuestLogEntries) ~= "function"
@@ -370,12 +623,15 @@ end
 
 -- Only callers with a validated accepted-log ID may reach the shared writer.
 local function applyFocusedQuest(nextQuestID)
+    local ticket=Focus:Active() and Focus:BeginWrite(nextQuestID) or nil
+    if Focus:Active() and not ticket then return false,"focus-native-unverified" end
     local applied = pcall(C_SuperTrack.SetSuperTrackedQuestID, nextQuestID)
+    if ticket then Focus:FinishWrite(ticket,applied) end
     if not applied then return false, "cycle-set-refused" end
 
     local readOK, confirmed = pcall(C_SuperTrack.GetSuperTrackedQuestID)
     if readOK and focusOrdinary(confirmed)
-        and type(confirmed) == "number" and confirmed == nextQuestID then
+        and ((type(confirmed) == "number" and confirmed == nextQuestID) or (confirmed==nil and nextQuestID==0)) then
         return true, "cycle-confirmed", nextQuestID
     end
     -- The SUPER_TRACKING_CHANGED event is the native source of eventual
@@ -393,7 +649,11 @@ function Progress:AdvanceFocusedQuest()
 
     local ids, listReason = self:ReadCycleQuestIDs()
     if not ids then return false, listReason end
-    if #ids < 2 then return false, "cycle-no-alternative" end
+    if Focus:Active() then
+        if not focusUnlocked() then return false,"focus-combat-or-unknown" end
+        ids,listReason=Focus:LocalIDs()
+    end
+    if #ids==0 or (#ids<2 and not Focus:Active()) then return false, "cycle-no-alternative" end
 
     local currentID, currentReason, currentError, currentSecret =
         self:ReadActiveQuestID()
@@ -407,6 +667,7 @@ function Progress:AdvanceFocusedQuest()
             break
         end
     end
+    if #ids==1 and currentIndex==1 then return false,"cycle-no-alternative" end
     local nextQuestID = ids[(currentIndex % #ids) + 1]
     return applyFocusedQuest(nextQuestID)
 end
@@ -432,6 +693,28 @@ function Progress:RequestFocus(questID)
         if id==questID then return applyFocusedQuest(questID) end
     end
     return false,"focus-not-accepted"
+end
+
+
+-- Automatic requests share the exact native writer. Zero is the stock clear
+-- sentinel, allowed only for a positively identified Logres-owned auto focus.
+function Progress:RequestAutomaticFocus(questID)
+    if not Focus:Active() or Focus.intent~="auto" or not focusUnlocked()
+        or not focusID(questID) or not Focus.rank or Focus.pending then return false,"automatic-focus-unavailable" end
+    if questID==0 then
+        if #Focus.rank.ids~=0 or not Focus.autoID or focusNative()~=Focus.autoID then return false,"automatic-clear-unowned" end
+        return applyFocusedQuest(questID)
+    end
+    for _,id in ipairs(Focus.rank.ids) do if id==questID then return self:RequestFocus(questID) end end
+    return false,"automatic-focus-not-local"
+end
+
+function Progress:ReadLocalCycleQuestIDs()
+    if Focus:Active() then
+        if not Focus.rank then return {},"cycle-local-unavailable" end
+        return Focus.rank.ids,"cycle-local-ready"
+    end
+    return self:ReadCycleQuestIDs()
 end
 
 function Progress:ReadObjectives(questID)
@@ -719,6 +1002,8 @@ function Progress:PresentLines(lines, reason, completed)
         return false, "module-disabled"
     end
 
+    self.proximityFocusEnabled=preferences.activeQuestEnabled==true
+    if not self.immersionEnabled or not self.proximityFocusEnabled then Focus:Invalidate("preference-off") end
     if not self.immersionEnabled then
         self:HidePulse("immersion-off")
         return true, "suppressed-immersion-off"
@@ -1102,13 +1387,22 @@ function Progress:OnInitialize()
         "QUEST_WATCH_UPDATE",
         "SUPER_TRACKING_CHANGED",
         "PLAYER_ENTERING_WORLD",
+        "PLAYER_MAP_CHANGED",
+        "ZONE_CHANGED_NEW_AREA",
+        "QUEST_ACCEPTED",
+        "QUEST_REMOVED",
+        "ADDON_RESTRICTION_STATE_CHANGED",
+        "PLAYER_REGEN_DISABLED",
+        "PLAYER_REGEN_ENABLED",
+        "ADDON_LOADED",
     }
 
     self.eventRegistration = {}
+    self.focusEventsReady=true
 
     for index = 1, #events do
         local event = events[index]
-        local ok = pcall(
+        local ok,registered = pcall(
             eventFrame.RegisterEvent,
             eventFrame,
             event
@@ -1116,14 +1410,19 @@ function Progress:OnInitialize()
 
         self.eventRegistration[event] =
             ok and true or false
+        if event=="QUEST_LOG_UPDATE" or event=="SUPER_TRACKING_CHANGED" or event=="PLAYER_ENTERING_WORLD"
+            or event=="ADDON_RESTRICTION_STATE_CHANGED" or event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
+            if not ok or not focusOrdinary(registered) or registered==false then self.focusEventsReady=false end
+        end
     end
 
-    eventFrame:SetScript("OnEvent", function(_, event)
+    eventFrame:SetScript("OnEvent", function(_, event, addon)
         if not self.moduleEnabled then
             return
         end
 
         if event == "QUEST_LOG_UPDATE" then
+            Focus:Invalidate(event)
             self.questLogEventCount =
                 self.questLogEventCount + 1
             self:Refresh(event, false)
@@ -1138,6 +1437,7 @@ function Progress:OnInitialize()
         end
 
         if event == "SUPER_TRACKING_CHANGED" then
+            Focus:OnNativeEvent()
             self.superTrackingEventCount =
                 self.superTrackingEventCount + 1
             self:Refresh(event, true)
@@ -1145,9 +1445,12 @@ function Progress:OnInitialize()
         end
 
         if event == "PLAYER_ENTERING_WORLD" then
+            Focus:Invalidate(event)
             self.worldEventCount =
                 self.worldEventCount + 1
             self:Refresh(event, true)
+        elseif event~="ADDON_LOADED" or (focusOrdinary(addon) and addon=="QuestieDB") then
+            Focus:Invalidate(event)
         end
     end)
 
@@ -1162,11 +1465,13 @@ function Progress:OnEnable()
     end)
 
     self:ApplyPreferences(Logres:GetPreferences())
+    Focus:Start()
     self:Refresh("enable", true)
     self:InstallNativeObjectiveGate()
 end
 
 function Progress:OnDisable()
+    Focus:Stop()
     self.moduleEnabled = false
     self:RestoreNativeObjectiveGate()
     self:ClearBaseline(

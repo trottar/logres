@@ -583,12 +583,12 @@ function ActiveQuest:Render(snapshot, reason)
 
     local cycleIDs, listReason
     if not snapshot.preview then
-        cycleIDs, listReason = progress:ReadCycleQuestIDs()
+        cycleIDs, listReason = progress:ReadLocalCycleQuestIDs()
     end
     self.lastCycleListReason = listReason or "preview"
     self.cycleZeroRowsSkipped = progress.cycleZeroRowsSkipped or 0
     self.cycleCandidateCount = cycleIDs and #cycleIDs or 0
-    if self.cycleCandidateCount >= 2 then
+    if self.cycleCandidateCount >= 2 or (self.cycleCandidateCount==1 and cycleIDs[1]~=snapshot.questID and Logres.QuestFocus and Logres.QuestFocus:Active()) then
         self.cycleButton:Show()
     else
         self.cycleButton:Hide()

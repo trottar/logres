@@ -2963,3 +2963,7 @@ P0528 `25de9ece` verified; #29912 square capability PASS, fill/header FAIL, laun
 ## P0528 — Rectangular minimap capability and launcher isolation (2026-11-30)
 
 P0527 `c1ce23d` verified; user rejects circle and addon launchers, wants Logres location text. L-064/065/066 OPEN. P0528 observes exact mask setter token, trials square only when reversible, hides named addon launchers and restyles native zone font. Preserve ring, controls, PvP colors and stock restoration. Forever UNVERIFIED; evidence `docs/memory/evidence/P0528_MINIMAP_SHAPE_AND_LAUNCHERS.md`.
+
+## P0605 — Quest Journal and zone proximity focus (2026-12-07)
+
+P0604 `90f33c5` verified; user relocation scoped PASS L-088. P0605 shared accepted-log manual/auto policy, QuestieDB full-zone unfinished/finisher points and guarded native destination fallback; nearest local auto, manual override, local cycle, 4-query existing compass cadence, 5yd movement/tie tolerance, one native setter including exact auto-owned clear. Fourth Quests medallion with paginated all-log selection and Auto, mutually exclusive Craft unfold. Unknown locations manual only; external provenance conservative. Client UNVERIFIED; L-025 deferred. Evidence: docs/memory/evidence/P0605_QUEST_JOURNAL_PROXIMITY.md.

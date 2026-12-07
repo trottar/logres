@@ -13,3 +13,7 @@ Candidate 0.0.460-dev. Expanded actual-source P0603 Lua fixture returns a native
 ## Next feature
 
 P0605 is the approved proximity-based quest focus/Quest medallion design originally labeled P0604 in P0603_CHART_WAYPOINT_INPUT.md. Preserve manual priority, automatic closest verified accepted local quest, zone-only proximity cycle, all accepted quests selectable, QuestieDB geography and native quest log authority. No implementation in this patch; defer until relocation retest.
+
+## Subsequent runtime result
+
+P0604 `90f33c5` verified; user reports “Cool works great.” Relocation scoped PASS, no new export; no independent proof of other variants. L-088 RESOLVED-SCOPE. P0605 proceeds.

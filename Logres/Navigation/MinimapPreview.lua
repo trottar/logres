@@ -650,6 +650,7 @@ end
 
 function Preview:StopLiveProgression(reason)
     self.progressionRunning=false
+    if Logres.QuestJournal then pcall(Logres.QuestJournal.Stop,Logres.QuestJournal,self) end
     if Logres.CraftJournal then pcall(Logres.CraftJournal.Stop,Logres.CraftJournal,self) end
     self.progressionXP=nil;self.progressionHearth=nil;self.progressionEvents={}
     self.progressionReason=reason or "closed"
@@ -678,7 +679,11 @@ function Preview:StartLiveProgression()
     if not ok then self:StopLiveProgression("progression-unavailable")
     elseif Logres.CraftJournal then
         local started=pcall(Logres.CraftJournal.Start,Logres.CraftJournal,self)
-        if not started then pcall(Logres.CraftJournal.Stop,Logres.CraftJournal,self) end
+        if not started then pcall(Logres.CraftJournal.Stop,Logres.CraftJournal,self)
+        elseif Logres.QuestJournal then
+            local ready=pcall(Logres.QuestJournal.Start,Logres.QuestJournal,self)
+            if not ready then pcall(Logres.QuestJournal.Stop,Logres.QuestJournal,self) end
+        end
     end
 end
 

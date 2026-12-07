@@ -1,0 +1,35 @@
+P0605 Quest Journal and zone proximity focus
+Verified baseline: 90f33c5fef0455654aa0529b65044648509036ae
+Candidate runtime version: 0.0.461-dev
+PREWRITE: 445/445 STATIC PASS
+POSTWRITE: 445/445 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/Compass.lua
+Logres/Navigation/CraftJournal.lua
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+Logres/Quest/ActiveQuest.lua
+Logres/Quest/Progress.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0604_WAYPOINT_READBACK.md
+docs/memory/evidence/P0605_QUEST_JOURNAL_PROXIMITY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_objective_progress_contract.py
+tools/check_p0605_quest_proximity_contract.py
+tools/test_p0605_proximity_focus.lua
+P0605_MANIFEST.txt

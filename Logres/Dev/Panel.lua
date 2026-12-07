@@ -405,6 +405,13 @@ function Logres:CaptureBugIncident()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and Logres.CraftJournal and Logres.CraftJournal.Status(Logres.CraftJournal,shell)
     end), {"running","open","reason","learned","unknownSlots","verifiedRoutes","uncertainRoutes","refreshes","eventCount","route1","route2","route3","route4","route5","route6"})
+    incident.snapshot.questFocus=pickTraceStatus(ownedTraceStatus(function()
+        return Logres.QuestFocus and Logres.QuestFocus:Status()
+    end), {"active","mode","manualID","automaticID","localCount","acceptedCount","processed","points","pending","reason","mapID"})
+    incident.snapshot.questJournal=pickTraceStatus(ownedTraceStatus(function()
+        local shell=self:GetModule("NativeAccess").liveMapShell
+        return shell and Logres.QuestJournal and Logres.QuestJournal:Status(shell)
+    end), {"running","open","reason","page","localCount","acceptedCount","focused","mode"})
     local chartFields={"shown","reason","generation","zoom","visibleTiles","poolSize","eventCount","dragStarts","dragStops","hearthReason",
         "mapID","artID","layer","layerWidth","layerHeight","tileWidth","tileHeight","mapWidth","mapHeight","playerX","playerY","radius",
         "xpReason","restReason","earned","reserve","level","hearthSampleTime",

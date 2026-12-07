@@ -2736,3 +2736,7 @@ quest flash and #20897 Sergeant De Vries false quest marker. P0504 retains
 P0503 service and P0502 camera behavior, adds one-shot validated quest-link
 continuity and exact-NPC observed no-offer suppression of DB-only candidate.
 L-002/L-030 remain client UNVERIFIED; see P0504 evidence.
+
+## P0605 — Quest Journal and zone proximity focus (2026-12-07)
+
+P0604 `90f33c5` verified; user relocation scoped PASS L-088. P0605 shared accepted-log manual/auto policy, QuestieDB full-zone unfinished/finisher points and guarded native destination fallback; nearest local auto, manual override, local cycle, 4-query existing compass cadence, 5yd movement/tie tolerance, one native setter including exact auto-owned clear. Fourth Quests medallion with paginated all-log selection and Auto, mutually exclusive Craft unfold. Unknown locations manual only; external provenance conservative. Client UNVERIFIED; L-025 deferred. Evidence: docs/memory/evidence/P0605_QUEST_JOURNAL_PROXIMITY.md.

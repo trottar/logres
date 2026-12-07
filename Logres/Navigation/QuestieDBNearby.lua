@@ -1149,7 +1149,9 @@ end
 -- Never run eligibility checks, restart indexing or consume compass budget.
 -- P0560: bounded local direct objective geography. These are historical spawn
 -- supports, not native polygons, live mobs, or permission to suppress stock.
-function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLimit)
+function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLimit, scope)
+    local zoneWide=scope=="zone-proximity" or scope=="zone-turn-in"
+    local turnIn=scope=="zone-turn-in"
     local function known(fn, ...)
         if type(fn)~="function" or type(issecretvalue)~="function" then return nil,false end
         local ok,value=pcall(fn,...)
@@ -1161,7 +1163,7 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
     local function absentOrEmpty(value,ok)
         return ok and (value==nil or (type(value)=="table" and next(value)==nil))
     end
-    if type(groups)~="table" or not validQuestID(questID) or not validQuestID(pointLimit) or pointLimit>64
+    if type(groups)~="table" or not validQuestID(questID) or not validQuestID(pointLimit) or pointLimit>(zoneWide and 4096 or 64)
         or not self.moduleEnabled or not self.areaMapping then return nil,"provider-unavailable" end
     local current,area,_,leaf=getCurrentZone(self.areaMapping)
     if current~=map or leaf~=map or current~=self.mapID or area~=self.areaID then return nil,"map-context-unverified" end
@@ -1178,11 +1180,6 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
         flavor=info and ordinary(info.name,"string")
     end
     if flavor~="Forever" then return nil,"forever-flavor-unverified" end
-    local extra,extraOK=known(quest.extraObjectives,questID)
-    local trigger,triggerOK=known(quest.triggerEnd,questID)
-    if not absentOrEmpty(extra,extraOK) or not absentOrEmpty(trigger,triggerOK) then return nil,"special-objective" end
-    local objectives,ok=known(quest.objectives,questID)
-    if not ok or type(objectives)~="table" then return nil,"objective-data-unavailable" end
     local npc,object=ordinary(lib.Npc,"table"),ordinary(lib.Object,"table")
     local sources,sourceKeys={},{}
     -- Direct drop lists are ID arrays, not individual objectives. A single
@@ -1196,133 +1193,162 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
         sourceKeys[key]=true;sources[#sources+1]={entity=entity,id=id,object=isObject}
         return true
     end
-    local function addItem(id)
-        local item=ordinary(lib.Item,"table")
-        if not item then return false,"item-contract-unavailable" end
-        local nested,nestedOK=known(item.itemDrops,id)
-        local vendors,vendorsOK=known(item.vendors,id)
-        if not absentOrEmpty(nested,nestedOK) or not absentOrEmpty(vendors,vendorsOK) then return false,"item-indirect-source" end
-        local function add(fn,entity,isObject)
-            local ids,valid=known(fn,id)
-            if not valid or (ids~=nil and type(ids)~="table") then return false,"item-source-shape" end
-            if ids==nil then return true end
-            if #ids>SOURCE_CAP then return false,"item-source-limit" end
-            local count=0
-            for key,value in pairs(ids) do
-                count=count+1
-                if count>SOURCE_CAP then return false,"item-source-limit" end
-                if not validQuestID(key) or key>SOURCE_CAP or not validQuestID(value) or not entity then return false,"item-source-shape" end
-                if not addSource(entity,value,isObject) then return false,"item-source-limit" end
+    local ambiguous,identified,identityDetail=false,false,nil
+    if turnIn then
+        local finishers,ok=known(quest.finishedBy,questID)
+        if not ok or type(finishers)~="table" then return nil,"finisher-data-unavailable" end
+        for key,ids in pairs(finishers) do
+            if not validQuestID(key) or key>2 or not ordinary(ids,"table") then return nil,"finisher-shape-unknown" end
+            local entity
+            if key==1 then entity=npc else entity=object end
+            local n=0
+            for i,id in pairs(ids) do
+                n=n+1
+                if n>SOURCE_CAP or not validQuestID(i) or i>SOURCE_CAP or not addSource(entity,id,key==2) then return nil,"finisher-source-limit" end
             end
-            if count~=#ids then return false,"item-source-shape" end
+            if n~=#ids then return nil,"finisher-shape-unknown" end
+        end
+    else
+        local extra,extraOK=known(quest.extraObjectives,questID)
+        local trigger,triggerOK=known(quest.triggerEnd,questID)
+        if not absentOrEmpty(extra,extraOK) or not absentOrEmpty(trigger,triggerOK) then return nil,"special-objective" end
+        local objectives,ok=known(quest.objectives,questID)
+        if not ok or type(objectives)~="table" then return nil,"objective-data-unavailable" end
+        local function addItem(id)
+            local item=ordinary(lib.Item,"table")
+            if not item then return false,"item-contract-unavailable" end
+            local nested,nestedOK=known(item.itemDrops,id)
+            local vendors,vendorsOK=known(item.vendors,id)
+            if not absentOrEmpty(nested,nestedOK) or not absentOrEmpty(vendors,vendorsOK) then return false,"item-indirect-source" end
+            local function add(fn,entity,isObject)
+                local ids,valid=known(fn,id)
+                if not valid or (ids~=nil and type(ids)~="table") then return false,"item-source-shape" end
+                if ids==nil then return true end
+                if #ids>SOURCE_CAP then return false,"item-source-limit" end
+                local count=0
+                for key,value in pairs(ids) do
+                    count=count+1
+                    if count>SOURCE_CAP then return false,"item-source-limit" end
+                    if not validQuestID(key) or key>SOURCE_CAP or not validQuestID(value) or not entity then return false,"item-source-shape" end
+                    if not addSource(entity,value,isObject) then return false,"item-source-limit" end
+                end
+                if count~=#ids then return false,"item-source-shape" end
+                return true
+            end
+            local added,why=add(item.npcDrops,npc,false)
+            if not added then return false,why end
+            added,why=add(item.objectDrops,object,true)
+            if not added then return false,why end
             return true
         end
-        local added,why=add(item.npcDrops,npc,false)
-        if not added then return false,why end
-        added,why=add(item.objectDrops,object,true)
-        if not added then return false,why end
-        return true
-    end
-    for key,value in pairs(objectives) do
-        if not number(key) or key%1~=0 or key<1 or key>6 then return nil,"objective-shape-unknown" end
-        if key>3 then
-            local classified,secret=pcall(issecretvalue,value)
-            if not absentOrEmpty(value,classified and secret==false) then return nil,"special-objective" end
-        end
-    end
-    -- A mixed-progress kind requires a full one-to-one correspondence.
-    -- Match the ordinary progress-validated live label to the exact current
-    -- provider name. The English monster suffix is a narrow known format.
-    -- Never guess by index, substring, pluralization, icon, or required count.
-    local function identifyOpen(group,list,state)
-        local item=ordinary(lib.Item,"table")
-        local entity
-        if group==1 then entity=npc elseif group==2 then entity=object else entity=item end
-        if not entity or type(state.rows)~="table" or #state.rows~=#list then return nil,"rows" end
-        local locale=read(_G.GetLocale)
-        local english=locale=="enUS" or locale=="enGB"
-        local names,aliases,used,selected={},{},{},{}
-        for i,tuple in ipairs(list) do
-            local name,nameOK=known(entity.name,tuple[1])
-            if not nameOK or type(name)~="string" or #name==0 or #name>160 then return nil,"name" end
-            names[i]=name
-            -- Tuple slot 2 is optional objective text, not an entity name.
-            -- Source English text is an additional exact alias only on an
-            -- English client; no inferred translation or partial matching.
-            local classified,secret=pcall(issecretvalue,tuple[2])
-            if not classified or secret~=false then return nil,"alias-secret" end
-            local alias=tuple[2]
-            if alias~=nil and (type(alias)~="string" or #alias>160) then return nil,"alias-shape" end
-            if english and alias and #alias>0 then aliases[i]=alias end
-        end
-        for _,row in ipairs(state.rows) do
-            if type(row.label)~="string" or type(row.finished)~="boolean" then return nil,row.labelReason or "label" end
-            local found
-            for i,name in ipairs(names) do
-                if row.label==name or (group==1 and english and row.label==name.." slain") or row.label==aliases[i] then
-                    if found then return nil,"ambiguous" end
-                    found=i
-                end
+        for key,value in pairs(objectives) do
+            if not number(key) or key%1~=0 or key<1 or key>6 then return nil,"objective-shape-unknown" end
+            if key>3 then
+                local classified,secret=pcall(issecretvalue,value)
+                if not absentOrEmpty(value,classified and secret==false) then return nil,"special-objective" end
             end
-            if not found then return nil,"no-match" end
-            if used[found] then return nil,"duplicate" end
-            used[found]=true
-            if row.finished==false then selected[#selected+1]=list[found] end
         end
-        if #selected~=state.open then return nil,"count" end
-        return selected
-    end
-    -- Match counts by kind; icon metadata is never progress. A failed
-    -- identity proof still withholds that kind while preserving other kinds.
-    local ambiguous,identified,identityDetail=false,false,nil
-    for group=1,3 do
-        local state=groups[group]
-        local raw=objectives[group]
-        local classified,secret=pcall(issecretvalue,raw)
-        if not classified or secret~=false or (raw~=nil and type(raw)~="table") then return nil,"objective-shape-unknown" end
-        local list=raw or {}
-        local n=0
-        for key,tuple in pairs(list) do
-            n=n+1
-            if n>8 or not validQuestID(key) or key>8 or not ordinary(tuple,"table") or not validQuestID(tuple[1]) then return nil,"objective-shape-unknown" end
-        end
-        if n~=#list or n~=(state and state.total or 0) then return nil,"objective-type-count-mismatch" end
-        if state and state.open>0 then
-            local selected=list
-            if state.open~=state.total then
-                local why
-                selected,why=identifyOpen(group,list,state)
-                if selected then identified=true else
-                    ambiguous=true
-                    identityDetail=identityDetail or ("g"..group.."-"..(why or "unknown"))
-                end
+        -- A mixed-progress kind requires a full one-to-one correspondence.
+        -- Match the ordinary progress-validated live label to the exact current
+        -- provider name. The English monster suffix is a narrow known format.
+        -- Never guess by index, substring, pluralization, icon, or required count.
+        local function identifyOpen(group,list,state)
+            local item=ordinary(lib.Item,"table")
+            local entity
+            if group==1 then entity=npc elseif group==2 then entity=object else entity=item end
+            if not entity or type(state.rows)~="table" or #state.rows~=#list then return nil,"rows" end
+            local locale=read(_G.GetLocale)
+            local english=locale=="enUS" or locale=="enGB"
+            local names,aliases,used,selected={},{},{},{}
+            for i,tuple in ipairs(list) do
+                local name,nameOK=known(entity.name,tuple[1])
+                if not nameOK or type(name)~="string" or #name==0 or #name>160 then return nil,"name" end
+                names[i]=name
+                -- Tuple slot 2 is optional objective text, not an entity name.
+                -- Source English text is an additional exact alias only on an
+                -- English client; no inferred translation or partial matching.
+                local classified,secret=pcall(issecretvalue,tuple[2])
+                if not classified or secret~=false then return nil,"alias-secret" end
+                local alias=tuple[2]
+                if alias~=nil and (type(alias)~="string" or #alias>160) then return nil,"alias-shape" end
+                if english and alias and #alias>0 then aliases[i]=alias end
             end
-            if selected then
-                for _,tuple in ipairs(selected) do
-                    local id=validQuestID(tuple[1])
-                    if group==1 then
-                        if not addSource(npc,id,false) then return nil,"entity-source-limit" end
-                    elseif group==2 then
-                        if not addSource(object,id,true) then return nil,"entity-source-limit" end
-                    else
-                        local added,why=addItem(id)
-                        if not added then return nil,why end
+            for _,row in ipairs(state.rows) do
+                if type(row.label)~="string" or type(row.finished)~="boolean" then return nil,row.labelReason or "label" end
+                local found
+                for i,name in ipairs(names) do
+                    if row.label==name or (group==1 and english and row.label==name.." slain") or row.label==aliases[i] then
+                        if found then return nil,"ambiguous" end
+                        found=i
+                    end
+                end
+                if not found then return nil,"no-match" end
+                if used[found] then return nil,"duplicate" end
+                used[found]=true
+                if row.finished==false then selected[#selected+1]=list[found] end
+            end
+            if #selected~=state.open then return nil,"count" end
+            return selected
+        end
+        -- Match counts by kind; icon metadata is never progress. A failed
+        -- identity proof still withholds that kind while preserving other kinds.
+        for group=1,3 do
+            local state=groups[group]
+            local raw=objectives[group]
+            local classified,secret=pcall(issecretvalue,raw)
+            if not classified or secret~=false or (raw~=nil and type(raw)~="table") then return nil,"objective-shape-unknown" end
+            local list=raw or {}
+            local n=0
+            for key,tuple in pairs(list) do
+                n=n+1
+                if n>8 or not validQuestID(key) or key>8 or not ordinary(tuple,"table") or not validQuestID(tuple[1]) then return nil,"objective-shape-unknown" end
+            end
+            if n~=#list or n~=(state and state.total or 0) then return nil,"objective-type-count-mismatch" end
+            if state and state.open>0 then
+                local selected=list
+                if state.open~=state.total then
+                    local why
+                    selected,why=identifyOpen(group,list,state)
+                    if selected then identified=true else
+                        ambiguous=true
+                        identityDetail=identityDetail or ("g"..group.."-"..(why or "unknown"))
+                    end
+                end
+                if selected then
+                    for _,tuple in ipairs(selected) do
+                        local id=validQuestID(tuple[1])
+                        if group==1 then
+                            if not addSource(npc,id,false) then return nil,"entity-source-limit" end
+                        elseif group==2 then
+                            if not addSource(object,id,true) then return nil,"entity-source-limit" end
+                        else
+                            local added,why=addItem(id)
+                            if not added then return nil,why end
+                        end
                     end
                 end
             end
         end
     end
+    if zoneWide and ambiguous then return nil,"mixed-progress-identity-unverified",identityDetail end
     if #sources==0 then return nil,ambiguous and "mixed-progress-identity-unverified" or "no-direct-sources",identityDetail end
     local cx,cy,w,h,reach=number(footprint and footprint.x),number(footprint and footprint.y),number(footprint and footprint.mapWidth),number(footprint and footprint.mapHeight),number(footprint and footprint.radius)
+    if zoneWide then cx,cy,w,h,reach=0,0,1,1,1 end
     if not cx or not cy or not w or not h or not reach or w<=0 or h<=0 or reach<=0 then return nil,"local-footprint-unverified" end
     -- Circumscribe the leased square, allowing rotated views and the 24-yard
     -- footprint to reach the edge. Select only actual historical coordinates.
-    local maxDistance=(reach*math.sqrt(2)+24)^2
+    local maxDistance=zoneWide and math.huge or (reach*math.sqrt(2)+24)^2
     local points,seen,count={}, {},0
     local spawnCap=#sources>16 and 4096 or 1024
     for _,source in ipairs(sources) do
         local entity,sourceID=source.entity,source.id
         if not entity then return nil,"entity-contract-unavailable" end
+        if turnIn and not source.object then
+            local faction=read(_G.UnitFactionGroup)
+            local friendly,friendlyOK=known(entity.friendlyToFaction,sourceID)
+            local factionKey=faction=="Alliance" and "A" or faction=="Horde" and "H" or nil
+            if not factionKey or not friendlyOK or (friendly~="AH" and friendly~=factionKey) then return nil,"finisher-faction-unverified" end
+        end
         if source.object then
             local faction,factionOK=known(entity.factionID,sourceID)
             local waypoints,waypointsOK=known(entity.waypoints,sourceID)
@@ -1352,6 +1378,12 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
             end
             if localCount~=#raw then return nil,"spawn-shape-unknown" end
         end
+    end
+    if zoneWide then
+        if #points==0 then return nil,"no-local-destination" end
+        if #points>pointLimit then return nil,"zone-point-limit" end
+        for _,point in ipairs(points) do point.distance=nil end
+        return points,turnIn and "historical-turn-in" or "historical-zone-objectives"
     end
     if #points<2 then return nil,"insufficient-local-spawns",identityDetail end
     table.sort(points,function(a,b)

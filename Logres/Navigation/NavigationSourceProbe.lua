@@ -748,6 +748,127 @@ function Density:Opacity(model,x,y)
     return 0.28*(1-math.exp(-0.8*total))
 end
 
+local function proximityRead(fn,...)
+    if type(fn)~="function" then return nil,false end
+    local ok,v=pcall(fn,...)
+    if ok and projectionOrdinary(v) then return v,true end
+    return nil,false
+end
+local function hoverText(value,limit)
+    if projectionOrdinary(value) and type(value)=="string" and #value>0 and #value<=limit
+        and not value:find("[%c|]") then return value end
+end
+local function readObjectiveGroups(log,id)
+    local list=proximityRead(log.GetQuestObjectives,id)
+    if type(list)~="table" then return nil,"live-objectives-unavailable",{} end
+    local reason,hoverObjectives=nil,{}
+    local groups,open,n={},0,0
+    for key,row in pairs(list) do
+        n=n+1
+        if n>8 or not projectionID(key,1) or key>8 or not projectionOrdinary(row) or type(row)~="table" then reason="live-objective-shape";break end
+        if not projectionOrdinary(row.type) then reason="live-objective-secret";break end
+        local group=row.type=="monster" and 1 or row.type=="object" and 2 or row.type=="item" and 3 or nil
+        if not group then reason="live-objective-kind";break end
+        if not projectionOrdinary(row.finished) or type(row.finished)~="boolean"
+            or not projectionID(row.numRequired,1) or not projectionID(row.numFulfilled,0)
+            or (row.finished==false and row.numFulfilled>=row.numRequired) then reason="live-progress-unverified";break end
+        local state=groups[group] or {total=0,open=0,rows={}};groups[group]=state;state.total=state.total+1
+        -- Optional identity evidence only. Unreadable text does not
+        -- invalidate an otherwise ordinary wholly-open kind.
+        local label,labelReason
+        if not projectionOrdinary(row.text) then labelReason="text-secret"
+        elseif type(row.text)~="string" or #row.text>256 then labelReason="text-shape"
+        else
+            local name,fulfilled,required=row.text:match("^(.+):%s*(%d+)%s*/%s*(%d+)$")
+            -- QuestieLib documents Forever's leading counter layout
+            -- ("0/1 Wolf slain"). Both complete layouts must agree
+            -- with the independent structured live progress.
+            if not name then fulfilled,required,name=row.text:match("^%s*(%d+)%s*/%s*(%d+)%s+(.+)$") end
+            if name then name=name:match("^%s*(.-)%s*$") end
+            if name and #name>0 and #name<=160 and #fulfilled<=12 and #required<=12
+                and tonumber(fulfilled)==row.numFulfilled and tonumber(required)==row.numRequired then label=name
+            else labelReason="text-format" end
+        end
+        state.rows[#state.rows+1]={label=label,finished=row.finished,labelReason=labelReason}
+        if row.finished==false then
+            state.open=state.open+1;open=open+1
+            if hoverText(label,160) then hoverObjectives[key]=label..": "..row.numFulfilled.."/"..row.numRequired end
+        end
+    end
+    if not reason then
+        if n~=#list then reason="live-objective-shape"
+        elseif open==0 then reason="no-unfinished-objectives"
+        end
+    end
+    if reason then return nil,reason,hoverObjectives end
+    return groups,nil,hoverObjectives
+end
+
+-- Zone-wide ranking uses the same validated progress identity as hatching,
+-- without the local radius, minimum-two-spawn, or 16-region display budget.
+function Probe:ReadProximityQuest(map,id,native)
+    local log=C_QuestLog
+    if not log or not projectionID(id,1) or not projectionID(map,1) then return nil,"source-unavailable" end
+    local on,ready=proximityRead(log.IsOnQuest,id),proximityRead(log.ReadyForTurnIn,id)
+    if on~=true or type(ready)~="boolean" then return nil,"acceptance-or-progress-unverified" end
+    local provider=Logres:GetModule("QuestieDBNearby")
+    local groups,why
+    if ready then groups={} else groups,why=readObjectiveGroups(log,id) end
+    if not groups then return nil,why end
+    if ready and native and native[id] then return native[id],"native-turn-in" end
+    if provider and type(provider.ReadObjectiveTerritory)=="function" then
+        local ok,points,reason=pcall(provider.ReadObjectiveTerritory,provider,map,id,groups,nil,4096,
+            ready and "zone-turn-in" or "zone-proximity")
+        if ok and points then return points,reason end
+        why=ok and reason or "provider-read-failed"
+    end
+    -- A documented native next-waypoint is a destination, not a guessed
+    -- spawn or an available-quest map pin. Accept only exact current map.
+    if type(log.GetNextWaypoint)=="function" then
+        local ok,m,x,y=pcall(log.GetNextWaypoint,id)
+        if ok and projectionID(m,1) and m==map and finite(x) and finite(y) and x>=0 and x<=1 and y>=0 and y<=1 and (x~=0 or y~=0) then
+            return {{x=x,y=y}},ready and "native-turn-in-waypoint" or "native-next-waypoint"
+        end
+    end
+    return nil,why or "destination-unverified"
+end
+
+function Probe:ReadProximityNativeDestinations(map)
+    local log=C_QuestLog
+    local rows=log and proximityRead(log.GetQuestsOnMap,map)
+    local result={}
+    if type(rows)~="table" then return result end
+    local count=0
+    for key,row in pairs(rows) do
+        count=count+1
+        if count>128 or not projectionID(key,1) or key>128 or not projectionOrdinary(row) or type(row)~="table" then return {} end
+        if projectionID(row.questID,1) and projectionID(row.mapID,1) and row.mapID==map
+            and projectionOrdinary(row.isQuestStart) and row.isQuestStart==false
+            and finite(row.x) and finite(row.y) and row.x>=0 and row.x<=1 and row.y>=0 and row.y<=1
+            and (row.x~=0 or row.y~=0) then
+            local list=result[row.questID] or {};result[row.questID]=list
+            list[#list+1]={x=row.x,y=row.y}
+        end
+    end
+    if count~=#rows then return {} end
+    return result
+end
+
+function Probe:ReadProximityContext()
+    local map=proximityRead(C_Map and C_Map.GetBestMapForUnit,"player")
+    if not projectionID(map,1) or proximityRead(IsInInstance)~=false then return nil end
+    local info=proximityRead(C_Map.GetMapInfo,map)
+    local zone=Enum and Enum.UIMapType and Enum.UIMapType.Zone
+    if not projectionID(zone,0) or type(info)~="table" or not projectionID(info.mapType,0) or info.mapType~=zone then return nil end
+    local pos=proximityRead(C_Map.GetPlayerMapPosition,map,"player")
+    if type(pos)~="table" and type(pos)~="userdata" then return nil end
+    local ok,x,y=pcall(function() return pos:GetXY() end)
+    local sized,w,h=pcall(C_Map.GetMapWorldSize,map)
+    if not ok or not sized or not finite(x) or not finite(y) or x<0 or x>1 or y<0 or y>1
+        or not finite(w) or not finite(h) or w<=0 or h<=0 then return nil end
+    return {map=map,x=x,y=y,w=w,h=h}
+end
+
 -- P0560: independent accepted-log membership, ordinary live objective state,
 -- and local historical geography. Never infer a quest's identity from a map pin.
 function Probe:ReadObjectiveTerritories(map,accepted,footprint)
@@ -762,11 +883,6 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
         local ok,v=pcall(fn,...)
         if ok and projectionOrdinary(v) then return v,true end
         return nil,false
-    end
-    -- P0601: optional ordinary tooltip identity; never gate geography on text.
-    local function hoverText(value,limit)
-        if projectionOrdinary(value) and type(value)=="string" and #value>0 and #value<=limit
-            and not value:find("[%c|]") then return value end
     end
     local ids,seen,decisions,acceptedNames={},{},{},{}
     local function add(id)
@@ -798,50 +914,12 @@ function Probe:ReadObjectiveTerritories(map,accepted,footprint)
         elseif ready~=false then reason=ready==true and "ready-for-turn-in" or "turn-in-unverified"
         elseif #result.regions>=16 or result.points>126 then reason="generation-budget"
         else
-            local list=read(log.GetQuestObjectives,id)
-            if type(list)~="table" then reason="live-objectives-unavailable"
+            local groups,groupReason,hover=readObjectiveGroups(log,id)
+            hoverObjectives=hover
+            if not groups then reason=groupReason
             else
-                local groups,open,n={},0,0
-                for key,row in pairs(list) do
-                    n=n+1
-                    if n>8 or not projectionID(key,1) or key>8 or not projectionOrdinary(row) or type(row)~="table" then reason="live-objective-shape";break end
-                    if not projectionOrdinary(row.type) then reason="live-objective-secret";break end
-                    local group=row.type=="monster" and 1 or row.type=="object" and 2 or row.type=="item" and 3 or nil
-                    if not group then reason="live-objective-kind";break end
-                    if not projectionOrdinary(row.finished) or type(row.finished)~="boolean"
-                        or not projectionID(row.numRequired,1) or not projectionID(row.numFulfilled,0)
-                        or (row.finished==false and row.numFulfilled>=row.numRequired) then reason="live-progress-unverified";break end
-                    local state=groups[group] or {total=0,open=0,rows={}};groups[group]=state;state.total=state.total+1
-                    -- Optional identity evidence only. Unreadable text does not
-                    -- invalidate an otherwise ordinary wholly-open kind.
-                    local label,labelReason
-                    if not projectionOrdinary(row.text) then labelReason="text-secret"
-                    elseif type(row.text)~="string" or #row.text>256 then labelReason="text-shape"
-                    else
-                        local name,fulfilled,required=row.text:match("^(.+):%s*(%d+)%s*/%s*(%d+)$")
-                        -- QuestieLib documents Forever's leading counter layout
-                        -- ("0/1 Wolf slain"). Both complete layouts must agree
-                        -- with the independent structured live progress.
-                        if not name then fulfilled,required,name=row.text:match("^%s*(%d+)%s*/%s*(%d+)%s+(.+)$") end
-                        if name then name=name:match("^%s*(.-)%s*$") end
-                        if name and #name>0 and #name<=160 and #fulfilled<=12 and #required<=12
-                            and tonumber(fulfilled)==row.numFulfilled and tonumber(required)==row.numRequired then label=name
-                        else labelReason="text-format" end
-                    end
-                    state.rows[#state.rows+1]={label=label,finished=row.finished,labelReason=labelReason}
-                    if row.finished==false then
-                        state.open=state.open+1;open=open+1
-                        if hoverText(label,160) then hoverObjectives[key]=label..": "..row.numFulfilled.."/"..row.numRequired end
-                    end
-                end
-                if not reason then
-                    if n~=#list then reason="live-objective-shape"
-                    elseif open==0 then reason="no-unfinished-objectives"
-                    else
-                        local ok,p,r,detail=pcall(provider.ReadObjectiveTerritory,provider,map,id,groups,footprint,math.min(64,128-result.points))
-                        if ok then points,reason,identityDetail=p,r,detail else reason="provider-read-failed" end
-                    end
-                end
+                local ok,p,r,detail=pcall(provider.ReadObjectiveTerritory,provider,map,id,groups,footprint,math.min(64,128-result.points))
+                if ok then points,reason,identityDetail=p,r,detail else reason="provider-read-failed" end
             end
         end
         if points and result.points+#points<=128 then
