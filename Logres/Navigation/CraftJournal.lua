@@ -604,9 +604,7 @@ function QuestJournal:Build(shell)
     s.caption=label(group,theme.ambientFont,"Quests","TOP",0,-246);s.caption:Hide()
     local panel=CreateFrame("Frame",nil,shell.root)
     s.panel=panel;panel:Hide();panel:SetPoint("TOP",shell.root,"BOTTOM",0,5);panel:SetSize(JOURNAL_WIDTH,QUEST_MIN)
-    -- This child owns its own parchment and text; don't inherit chart's 75%
-    -- terrain alpha when the client supports independent owned-frame alpha.
-    if type(panel.SetIgnoreParentAlpha)=="function" then pcall(panel.SetIgnoreParentAlpha,panel,true) end
+    -- Match Craft Journal: inherit the shared chart root alpha.
     panel:EnableMouse(false);panel:EnableMouseWheel(false)
     local paper=panel:CreateTexture(nil,"BACKGROUND");paper:SetAllPoints(panel);paper:SetTexture(theme.assets.panel)
     label(panel,theme.titleFont,"Quest Journal","TOP",0,-14)

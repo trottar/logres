@@ -24,9 +24,15 @@ present=p.split('function Progress:PresentLines(lines, reason, completed)',1)[1]
 assert 'self.proximityFocusEnabled = preferences.activeQuestEnabled == true' in apply and 'preferences.' not in present
 assert 'local changedRows = self.pendingNativeRows or {}' in p
 assert 'journalHeight(count,model.unknownSlots)' in j and 'journalHeight(count or 0,unknown or 0)' in j
-for t in ('SetMinMaxValues(1,limit)','OnMouseWheel','SetOrientation("VERTICAL")','quest-insufficient-space','s.visibleRows','s.offset','s.syncScroll','SetIgnoreParentAlpha'):
+for t in ('SetMinMaxValues(1,limit)','OnMouseWheel','SetOrientation("VERTICAL")','quest-insufficient-space','s.visibleRows','s.offset','s.syncScroll'):
     assert t in j,t
 assert 'QUEST_PAGE' not in j and 'SetClampedToScreen' not in j
+# P0607: both journals inherit the same chart opacity; no fixed alpha or bypass.
+for builder in ('function Journal:Build(shell)', 'function QuestJournal:Build(shell)'):
+    part=j.split(builder,1)[1].split('local paper=panel:CreateTexture',1)[0]
+    assert 'local panel=CreateFrame("Frame",nil,shell.root)' in part
+    assert 'SetIgnoreParentAlpha' not in part and 'SetAlpha(' not in part
+assert 'SetIgnoreParentAlpha' not in j
 assert 'P0605' in read('docs/memory/CURRENT.md') and 'P0606' in read('docs/memory/CURRENT.md')
 engine=os.environ.get('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('lua') or shutil.which('texlua');assert engine
 subprocess.run([engine,str(R/'tools/test_p0605_proximity_focus.lua'),str(R)],cwd=R,check=True)

@@ -17,3 +17,7 @@ Expanded actual-source P0605 fixture now invokes real Progress:OnInitialize/OnEn
 ## Author-side negative results
 
 Initial fast preflight refused handoff length (8002 bytes; limit <8000). Compacted whitespace and new evidence name; original scoped results retained. First full audit rejected P0535 exact archived controller digest due solely to newly owned journal close callback on successful drag. Added exact reverse hunk, retain historical digest and other checks; rerun complete suite. Neither candidate released or written to user checkout.
+
+## Subsequent user result
+
+P0606 `7b72a8f` verified. User reports “Really nice, the only issue is transparency should be just like professions too”. Scoped visual acceptance; opacity FAIL relative to Craft. No new captures or individual functional results. L-089 OPEN, L-090 PARTIAL. P0607 removes independent alpha override; see docs/memory/evidence/P0607_JOURNAL_ALPHA.md.

@@ -2952,3 +2952,7 @@ P0604 `90f33c5` verified; user relocation scoped PASS L-088. P0605 shared accept
 ## P0606 — Quest Journal lifecycle and compact scrolling (2026-12-07)
 
 P0605 `9a3d170e` verified; Forever71309 session398 #48471/73/75/77 runtime FAIL, focus inactive/processed0, 36 accepted/0 local, overlapping parchment. L-089/090 OPEN. Correct preference initialization in ApplyPreferences (not PresentLines), consume owned changedRows; actual enable/pref/progress event tests. Shared Craft width/height (5 professions 460x296), fixed Auto, bounded wheel/slider scroll, no upward clamp into footer; minimum/cap/above fallback, better title contrast. Existing single setter/geography/waypoint/X contracts unchanged; client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0606_QUEST_SCROLL.md.
+
+## P0607 — Shared journal opacity (2026-12-07)
+
+P0606 `7b72a8f` verified; user approves journal except opacity. L-090 PARTIAL, L-089 OPEN (no separate functional proof). Remove only Quest Journal parent-alpha bypass, match Craft inherited opacity; same dimensions/scroll/focus/waypoint/X. Client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0607_JOURNAL_ALPHA.md.

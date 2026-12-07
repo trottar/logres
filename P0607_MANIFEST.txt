@@ -1,0 +1,27 @@
+P0607 Match Quest Journal opacity to Craft Journal
+Verified baseline: 7b72a8ff9c4e62111b0946705cf50a5cee7eb976
+Candidate runtime version: 0.0.463-dev
+PREWRITE: 445/445 STATIC PASS
+POSTWRITE: 445/445 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/CraftJournal.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0606_QUEST_SCROLL.md
+docs/memory/evidence/P0607_JOURNAL_ALPHA.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0605_quest_proximity_contract.py
+tools/test_p0605_proximity_focus.lua
+P0607_MANIFEST.txt

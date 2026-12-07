@@ -37,6 +37,9 @@ for _,k in ipairs({"SetAllPoints","SetTextColor","SetTexture","EnableMouseWheel"
 function methods:SetPoint(...)self.anchor={...}end
 function methods:ClearAllPoints()self.anchor=nil end
 function methods:SetIgnoreParentAlpha(v)self.ignoreParentAlpha=v end
+function methods:GetEffectiveAlpha()
+    return (self.alpha or 1)*((self.parent and not self.ignoreParentAlpha) and self.parent:GetEffectiveAlpha() or 1)
+end
 function methods:EnableMouse(v)self.mouse=v end
 function methods:SetSize(w,h)self.width=w;self.height=h end
 function methods:SetHeight(h)self.height=h end
@@ -137,7 +140,20 @@ local shell={root=widget(),progression=widget(),progressionXPPlate=widget(),prog
 local Q=L.QuestJournal;Q:Start(shell);local j=shell.questJournal;assert(j.running and j.button.shown and not j.panel.shown and shell.progression.height==258)
 for i=7,20 do ids[#ids+1]=700+i end;F:Invalidate("log");complete();j.button.scripts.OnClick()
 assert(j.open and not craft.open and j.panel.shown and #j.model.rows==20 and j.offset==1 and j.visibleRows==4 and j.panel.height==296 and j.preferredHeight==296 and j.panel.width==460)
-assert(j.placement=="below" and j.panel.anchor[3]=="BOTTOM" and j.panel.ignoreParentAlpha and j.rows[1].title.font==L.Theme.activeQuest.titleFont)
+assert(j.placement=="below" and j.panel.anchor[3]=="BOTTOM" and not j.panel.ignoreParentAlpha and j.rows[1].title.font==L.Theme.activeQuest.titleFont)
+-- Exercise both real builders, not only the journal model stub. The mock
+-- reproduces inherited alpha, including later parent-alpha changes.
+local comparison={root=shell.root,progression=widget()}
+local realCraft=assert(L.CraftJournal:Build(comparison))
+assert(j.panel.parent==realCraft.panel.parent and not realCraft.panel.ignoreParentAlpha)
+for _,alpha in ipairs({.75,.45,1}) do
+    shell.root.alpha=alpha
+    near(j.panel:GetEffectiveAlpha(),realCraft.panel:GetEffectiveAlpha())
+    near(j.panel:GetEffectiveAlpha(),alpha)
+    near(j.rows[1].title:GetEffectiveAlpha(),alpha)
+    near(j.scroll:GetEffectiveAlpha(),alpha)
+end
+shell.root.alpha=.75
 assert(j.scroll.shown and j.scroll.max==17 and j.scroll.value==1 and j.rows[5].id==nil)
 j.rows[1].frame.scripts.OnMouseWheel(j.rows[1].frame,-1);assert(j.offset==2 and j.scroll.value==2)
 j.scroll:SetValue(8);assert(j.offset==8 and j.rows[1].id)

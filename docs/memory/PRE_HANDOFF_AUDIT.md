@@ -2735,3 +2735,11 @@ Author verified exact Git tree and diagnostic/ZIP hashes. Reviewed P0473/74/P054
 First draft fast preflight REFUSED CURRENT_HANDOFF 8002 bytes (limit <8000); compacted handoff whitespace and shortened new evidence filename, restoring historical scoped qualifiers in CURRENT. No full suite run or tracked user writes on first draft.
 
 First complete suite rejected P0535 archived controller digest after adding owned Quest Journal close on successful chart drag. Preserve original digest and reverse only the exact three-line P0606 callback before comparison, matching prior P0544/P0538/P0540 presentation reversals; no old source assertion removed. Rebuild and rerun all checks.
+
+## P0607 — Shared journal opacity (2026-12-07)
+
+P0606 `7b72a8f` verified; user approves journal except opacity. L-090 PARTIAL, L-089 OPEN (no separate functional proof). Remove only Quest Journal parent-alpha bypass, match Craft inherited opacity; same dimensions/scroll/focus/waypoint/X. Client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0607_JOURNAL_ALPHA.md.
+
+Exact baseline tree verified. Reviewed P0597/P0524 Craft and chart ownership, P0605/P0606 source/scroll/lifecycle contracts, P0535 archived controller, restoration/alpha exclusions. Only superseded independent-alpha assertion migrated to parity; all historical focus/scroll/input invariants retained. Actual-source fixture compares both real journal builders under changing shared root opacity; baseline rejection required. Full exact-candidate 445 checker suite, 99 Lua parse, version/diff and deterministic ZIP/baseline/tamper/rollback audit before handoff. No claim of client PASS.
+
+Initial author draft exceeded compact CURRENT/handoff byte budgets, with final first preflight refusal at 8000-byte handoff. Compact redundant prose/separators only; retain historical evidence, references and contract headings. No tracked writes.
