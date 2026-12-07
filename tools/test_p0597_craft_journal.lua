@@ -132,6 +132,39 @@ q.preQuestGroup={100};action,ok=result(356,225,225);assert(not ok);done[100]=tru
 q.requiredRaces=2;assert(not select(2,result(356,225,225)));q.requiredRaces=0
 q.startedBy={{1}};assert(not select(2,result(356,225,225)));q.startedBy={{12919}}
 assert(result(333,200,225):find("Uldaman"))
+-- P0600: preserve verified zone names in all destination methods.
+do
+    local names={[331]="Ashenvale",[33]="Stranglethorn Vale",[440]="Tanaris",[12]="Elwynn Forest",[15]="Dustwallow Marsh",[1519]="Stormwind City",[1337]="Uldaman"}
+    for area,name in pairs(names) do maps[area+10000].name=name end
+    local function exact(skill,rank,cap,expected,faction)
+        local text,verified=result(skill,rank,cap,faction)
+        assert(verified and text==expected,text)
+    end
+    ownedBook=nil
+    exact(185,146,150,"Obtain Book 16072 from NPC 3955 in Silverwind Refuge, Ashenvale.")
+    ownedBook=0
+    exact(356,125,150,"Purchase Book 16083 from NPC 2626 in Booty Bay, Stranglethorn Vale.")
+    exact(185,225,225,"Seek NPC 8125 in Gadgetzan, Tanaris for Quest 6610.")
+    exact(333,125,150,"Seek NPC 11072 in Tower of Azora, Elwynn Forest for Expert training.")
+    exact(356,225,225,"Seek NPC 12919 in Dustwallow Marsh for Quest 6607.")
+    exact(333,200,225,"Seek NPC 11073 in Uldaman for Artisan training.")
+    exact(185,50,75,"Seek NPC 5482 in Stormwind City for Journeyman training.")
+    -- Current composed vendor moved: omit the now-stale curated locality.
+    local vendor=all[3955];local area,spawns=vendor.zoneID,vendor.spawns
+    vendor.zoneID=12;vendor.spawns={[12]={{20,40}}}
+    exact(185,146,150,"Purchase Book 16072 from NPC 3955 in Elwynn Forest.")
+    vendor.zoneID=area;vendor.spawns=spawns
+    -- Unknown or restricted map name must preserve the existing route guard.
+    local map=maps[10331];maps[10331]=nil
+    assert(not select(2,result(185,146,150)))
+    maps[10331]={name=secret};assert(not select(2,result(185,146,150)))
+    maps[10331]=map
+    -- Non-enUS must not leak the catalog's English locality hint.
+    local locale=GetLocale;GetLocale=function() return "deDE" end
+    exact(185,146,150,"Purchase Book 16072 from NPC 3955 in Ashenvale.")
+    GetLocale=locale
+    for area in pairs(names) do maps[area+10000].name="Area "..area end
+end
 local oldContract=LibQuestieDB.RequireContract;LibQuestieDB.RequireContract=function() return false end;assert(not L.QuestieDBNearby:GetCraftJournalContext());LibQuestieDB.RequireContract=oldContract
 local professions={{"Alchemy",171,50,75,0},{"Fishing",356,125,150,0},{"First Aid",129,15,75,0}}
 function GetProfessions() return 1,nil,3,2,nil end

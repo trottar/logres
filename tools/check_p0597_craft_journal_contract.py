@@ -41,6 +41,11 @@ added=[r"Navigation\CraftJournalCatalog.lua",r"Navigation\CraftJournal.lua"]
 assert len(paths)==99 and len(set(paths))==99 and paths[-2:]==added
 assert hashlib.sha256(json.dumps(paths[:-2],separators=(',',':')).encode()).hexdigest()=='209d4d8a4f81366962f1acaa80f9c2646899509996aa7fd153149d8fdbb9f7f0'
 
+# P0600: locality supplements the existing verified zone; instance and source guards remain.
+location=j.split('local function location(context,area,hint)',1)[1].split('local function resolveNPC',1)[0]
+assert 'GetMapInfo' in location and 'if not name then return nil end' in location
+assert 'if locality~=name then return locality..", "..name end' in location
+assert location.index('instance-name-only')<location.index('GetMapInfo')
 # P0599: same owned atlas and semantic crop as the minimap, no stock icon.
 build=j.split('function Journal:Build(shell)',1)[1].split('function Journal:Start(shell)',1)[0]
 assert 'Logres.Theme.minimapServiceArt' in build and 'policy.coords.Pt' in build

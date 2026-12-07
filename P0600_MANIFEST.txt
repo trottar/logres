@@ -1,0 +1,26 @@
+P0600 Craft Journal locality and zone
+Verified baseline: 8859a1072dc02bf8e79fde403691c7fda8fe849c
+Candidate runtime version: 0.0.456-dev
+PREWRITE: 442/442 STATIC PASS
+POSTWRITE: 442/442 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/CraftJournal.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0599_PROFESSION_MEDALLION_ART.md
+docs/memory/evidence/P0600_CRAFT_JOURNAL_ZONE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0597_craft_journal_contract.py
+tools/test_p0597_craft_journal.lua
+P0600_MANIFEST.txt

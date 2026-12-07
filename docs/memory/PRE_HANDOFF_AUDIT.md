@@ -1,3 +1,9 @@
+## P0600 — Craft Journal locality and zone (2026-12-06)
+
+P0599 `8859a107` verified; user reports artwork looks really good (scoped visual PASS, no new export). P0600 retains the existing verified QuestieDB area-to-client-map name and appends it to distinct enUS locality hints for trainer/book/quest routes. No duplicates, stale moved-vendor locality, invented zone, or instance policy change. No geometry, artwork, progression or lifecycle change. Client UNVERIFIED; L-025 DEFERRED. Evidence: docs/memory/evidence/P0600_CRAFT_JOURNAL_ZONE.md.
+
+Author gate: exact reconstructed remote tree, P0597 catalog/resolver and P0598/P0599 behavior and artwork contracts inspected. Narrow location formatting only, preserve original source/instance/faction and chart guards. Expanded exact-source regression; full historical suite, Lua parse, diff hygiene, canonical ZIP/readback and rollback required. Client UNVERIFIED.
+
 ## P0599 — Shared profession medallion art (2026-12-06)
 
 P0598 `a3a142e` verified; user approves Cooking correction, L-085 RESOLVED-SCOPE (reported, no new export). User requests same glyph as minimap profession marker. P0599 reuses Theme.minimapServiceArt.coords.Pt in existing ring, 30x24 native atlas aspect, Pt fallback. No route/geometry/lifecycle change; artwork client UNVERIFIED. L-025 DEFERRED. Evidence: docs/memory/evidence/P0599_PROFESSION_MEDALLION_ART.md.

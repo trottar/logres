@@ -75,7 +75,12 @@ local function location(context,area,hint)
     local info=read(field(_G.C_Map,"GetMapInfo"),best)
     local name=stringValue(field(info,"name"))
     if not name then return nil end
-    if hint and hint.localityHintEnUS and read(_G.GetLocale)=="enUS" then return hint.localityHintEnUS end
+    -- Preserve the corroborated zone alongside the curated locality, without
+    -- duplicating a zone-only hint or changing the instance-only policy.
+    if hint and hint.localityHintEnUS and read(_G.GetLocale)=="enUS" then
+        local locality=hint.localityHintEnUS
+        if locality~=name then return locality..", "..name end
+    end
     return name
 end
 local function resolveNPC(context,id,faction,role,hint)

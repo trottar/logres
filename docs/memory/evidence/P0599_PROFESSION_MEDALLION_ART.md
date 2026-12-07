@@ -7,3 +7,7 @@ User explicitly requests the same profession symbol as the existing Logres minim
 Actual-source fixture loads Theme.lua and checks exact texture, UVs, ring, size, plus missing-policy, refused-texture and UV-error fallback including opening/closing journal. Existing P0597 72-transition and P0598 six-book/faction behavior retained. Static atlas bytes and minimap geometry unchanged. Full exact-candidate static suite, Lua syntax, whitespace, ZIP canonical readback and refusal/rollback gates before delivery; no static PASS is a client art PASS. Validate natural chart appearance, hover and journal toggle after deployment. No requirement to seek out a trainer solely for comparison.
 
 Author-side negative evidence: initial handoff compaction exceeded 8000 bytes; first full candidate rejected at 431/442 because historical active-checkpoint and bold-heading contracts require the original headings. Restored all original heading formats, retained byte limits, and reran the complete suite. No tracked writes or live failure.
+
+## Subsequent client report
+
+P0599 `8859a1072dc02bf8e79fde403691c7fda8fe849c` verified. User reports “Looks really good” and requests zone names in location-specific guidance. Scoped user-reported artwork PASS; no new screenshot, diagnostics, session/incident, combat or fallback proof. See P0600.
