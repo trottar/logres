@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0602 — Shared engraved waypoint and stable edge cue (2026-12-07)
+
+P0601 `3de7062` verified; Forever71309 session393 #48047/48049: waypoint art/edge true, 15 X hover shows, user reports X hover works scoped, waypoint too small/low contrast and glitches on move. L-086 OPEN, L-087 RESOLVED-SCOPE. Shared gold/dark engraved diamond-and-stem texture for chart and compass, 18x28 chart glyph with 20x28 reservation, 14x22 compass base and retained depth/edge scaling. Off-chart cue follows true clamped bearing without discrete offsets; quest/corpse pins remain above it, later details reserve it. Diagnostic edge conflict; actual jitter cause/client result UNVERIFIED. L-025 DEFERRED. Evidence: docs/memory/evidence/P0602_SHARED_WAYPOINT.md.
+
 ## P0601 — Chart waypoint art and objective X hover (2026-12-07)
 
 P0600 `606856e1` verified, user reports chart looks great (scoped approval; screenshot journal folded, no new diagnostic export). P0601 reuses compass manual waypoint texture on existing guarded chart detail rows, W fallback, same projection/edge placement. Carry all admitted quest IDs through X overlap, ordinary title/open-objective text, bounded owned motion-only glyph hover; original pins, source admission, density and native input ownership preserved. L-086/087 OPEN, client UNVERIFIED; L-025 DEFERRED. Evidence: docs/memory/evidence/P0601_CHART_WAYPOINT_HOVER.md.

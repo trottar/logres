@@ -58,7 +58,7 @@ function frameMethods:SetColorTexture(...) if refusedTiles then error("tile deni
 function frameMethods:SetTexture(texture)
     if refusedTiles and texture=="diamond-field.tga" then return false end
     if refusedServiceArt and texture:find("chart_service_markers.tga",1,true) then return false end
-    if refusedWaypointArt and texture:find("compass_manual_waypoint.tga",1,true) then return false end
+    if refusedWaypointArt and texture:find("compass_waypoint_engraved.tga",1,true) then return false end
     self.texture=texture;return true
 end
 function frameMethods:SetAtlas(atlas)
@@ -790,7 +790,8 @@ assert(calls==1 and serviceCalls==1 and #O.detailPins==24)
 assert(O.detailPins[1].label.text=="W" and O.detailPins[2].label.text=="P1" and O.detailPins[3].label.text=="F")
 assert(not O.detailPins[1].label.shown and not O.detailPins[1].bg.shown and O.detailPins[2].bg.shown)
 assert(O.detailPins[1].waypointArt.shown and O.detailPins[1].waypointArt.texture==L.Theme.compass.assets.manualWaypoint)
-assert(O.detailPins[1].waypointArt.width==9 and O.detailPins[1].waypointArt.height==15)
+assert(O.detailPins[1].waypointArt.width==18 and O.detailPins[1].waypointArt.height==28
+    and O.detailPins[1].width==20 and O.detailPins[1].height==28)
 assert(O:GetDebugStatus().detailWaypointShown and O:GetDebugStatus().detailWaypointArt and O:GetDebugStatus().detailWaypointEdge)
 assert(O.detailPins[3].art.shown and not O.detailPins[3].label.shown and not O.detailPins[3].bg.shown)
 assert(O.detailArtCount==3 and O.detailArtFallbackCount==0 and O.detailServiceCollisionOffsetCount==1)
@@ -849,7 +850,34 @@ assert(not O:GetDebugStatus().detailWaypointShown and not O.detailPins[1].waypoi
     assert(not O.detailPins[1].shown and O.detailPins[1].detailRow==nil)
     O:Stop();waypoint=nil;O=prior;assert(O:UpdateDetails(O.view,true))
 end)()
-print("P0601 shared compass waypoint art, inside/edge, missing-texture fallback, event clear and reuse PASS")
+-- P0602: use a real projected off-chart point; crossing a higher priority
+-- reservation changes the conflict diagnostic, not its position or visibility.
+;(function()
+    local v=O.view
+    local row={kind="waypoint",label="W",x=.99,y=v.playerY}
+    local saved=O.detailReservations;O.detailReservations={}
+    local first,n,_,edges,missing=O:PlanDetails(v,{row},{})
+    assert(n==1 and edges==1 and missing==0 and not first[1].edgeConflict)
+    local at=first[1];assert(at.edge and at.x==at.ax and at.y==at.ay)
+    O.detailReservations={{x=at.x,y=at.y}}
+    local second,count,_,e,m=O:PlanDetails(v,{row},{})
+    assert(count==1 and e==1 and m==0 and second[1].edgeConflict)
+    assert(second[1].x==at.x and second[1].y==at.y)
+    local shifted={kind="waypoint",label="W",x=row.x,y=row.y+.0001}
+    local third=O:PlanDetails(v,{shifted},{})
+    assert(third[1].edge and third[1].edgeConflict and third[1].x==third[1].ax and third[1].y==third[1].ay)
+    assert(math.abs(third[1].x-at.x)<1 and math.abs(third[1].y-at.y)<1)
+    waypoint={uiMapID=map};wpPos=vec(row.x,row.y)
+    assert(O:UpdateDetails(v,true));local pin=O.detailPins[1]
+    assert(pin.level==21 and not pin.leader.shown and O:GetDebugStatus().detailWaypointEdgeConflict)
+    -- In-map reuse, then non-waypoint reuse, restore footprint and level.
+    O.detailReservations={};wpPos=vec(.55,.5);assert(O:UpdateDetails(v,true))
+    assert(pin.level==23 and pin.height==28 and not O:GetDebugStatus().detailWaypointEdgeConflict)
+    waypoint=nil;grouped=true;otherMap=map;pos=vec(.54,.46);assert(O:UpdateDetails(v,true))
+    assert(pin.label.text=="P1" and pin.height==16 and pin.width==20 and pin.level==23 and not pin.waypointArt.shown)
+    grouped=false;O.detailReservations=saved;assert(O:UpdateDetails(v,true))
+end)()
+print("P0602 shared engraved waypoint art, true edge bearing under conflict, role footprint and reuse PASS")
 O.driver.scripts.OnEvent(O.driver,"GROUP_ROSTER_UPDATE");assert(O.detailCount==0)
 -- P0576: a historical mailbox remains visible on approach to the player.
 -- The underlying geographic point stays fixed, and the owned leader is

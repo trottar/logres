@@ -539,7 +539,7 @@ local Compass = Logres:RegisterModule("Compass", {
                 "Navigation-Tombstone-Icon")
         end
         if not atlasOK then
-            corpseMarker:SetTexture(compassAssets.manualWaypoint)
+            corpseMarker:SetTexture(compassAssets.corpseFallback or compassAssets.manualWaypoint)
             corpseMarker:SetVertexColor(0.77, 0.82, 0.94, 1)
         end
         corpseMarker:SetAlpha(CORPSE_ALPHA)

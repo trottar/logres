@@ -17,6 +17,7 @@ ASSETS = {
     "Logres/Media/Compass/compass_tick_cardinal.tga": "39674bc269b14323d08731e55959df3f9f120dc59b57be491f53229f99d80ee2",
     "Logres/Media/Compass/compass_tick_intercardinal.tga": "75d40e22cc9bcee221f5f4cf3006b73a4f226daec970d44062314f57f653b543",
     "Logres/Media/Compass/compass_manual_waypoint.tga": "822af5e20d2e6883a0fc0d4f677b28b2c5e1cbf49642cf122210eff5e684ef2a",
+    "Logres/Media/Compass/compass_waypoint_engraved.tga": "160e318b0d354f702325feb0b9cf7ed795882b9b0c637dbc64cbc950033dcbba",
 }
 
 errors = []
@@ -47,7 +48,8 @@ if THEME.is_file():
         'center = MEDIA_ROOT .. "Compass\\\\compass_center.tga"',
         'cardinalTick = MEDIA_ROOT .. "Compass\\\\compass_tick_cardinal.tga"',
         'intercardinalTick = MEDIA_ROOT .. "Compass\\\\compass_tick_intercardinal.tga"',
-        'manualWaypoint = MEDIA_ROOT .. "Compass\\\\compass_manual_waypoint.tga"',
+        'manualWaypoint = MEDIA_ROOT .. "Compass\\\\compass_waypoint_engraved.tga"',
+        'corpseFallback = MEDIA_ROOT .. "Compass\\\\compass_manual_waypoint.tga"',
     ]
     for fragment in required:
         if fragment not in source:

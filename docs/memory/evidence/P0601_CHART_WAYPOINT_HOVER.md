@@ -11,3 +11,7 @@ For the existing admitted historical objective territories, preserve original li
 ## Validation
 
 Actual source fixtures check readable/secret/missing quest identity and objective text, existing admission budgets and decisions; duplicate/reordered support geometry unchanged, overlap list, hit bounds, no click/wheel binding, owner-aware cleanup and partial capability/placement failure. Waypoint same atlas path, proportional dimensions, same-map/edge, W fallback, event invalidation and pooled reuse. First target run with historical fixture expected 2 art icons (W was text); updated the explicit expectation to shared waypoint art, preserving 2 service art checks and verifying old W fallback. New static gate plus entire historical suite, Lua syntax, diff hygiene, canonical ZIP/preimage/tamper/rollback gates required before release. No runtime PASS claimed. Test normal waypoint create/remove and hover, naturally admitted Xs and normal individual quest pin, overlap if naturally available, normal wheel/right click and close/reopen/OFF. No travel or contrived quest acquisition required. On optional capability refusal preserve usable chart and report diagnostics; L-086/087 remain OPEN until client results.
+
+## Subsequent client report
+
+P0601 `3de7062` verified; Forever71309 session393 #48047/48049 art/edge true, 15 X hover shows and user says works. Waypoint visibility/size FAIL and movement glitch reported; no per-frame placement trace. L-087 RESOLVED-SCOPE, L-086 OPEN. See P0602.

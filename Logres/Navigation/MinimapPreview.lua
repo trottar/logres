@@ -2566,7 +2566,7 @@ do
             detailCorpseShown=self.detailCorpseShown==true,detailCorpseArt=self.detailCorpseArt==true,
             detailCorpseDistance=self.detailCorpseDistance,detailCorpseEdge=self.detailCorpseEdge==true,
             detailWaypointShown=self.detailWaypointShown==true,detailWaypointArt=self.detailWaypointArt==true,
-            detailWaypointEdge=self.detailWaypointEdge==true,
+            detailWaypointEdge=self.detailWaypointEdge==true,detailWaypointEdgeConflict=self.detailWaypointEdgeConflict==true,
             detailHoverReadyCount=hoverReady,detailHoverShows=hoverShows,
             detailServiceCollisionOffsetCount=self.detailServiceCollisionOffsetCount or 0,
             detailServiceCollisionOmittedCount=self.detailServiceCollisionOmittedCount or 0,
@@ -2599,7 +2599,14 @@ do
         if row.edge then lines[#lines+1]="Direction only - outside chart" end
         return title,lines
     end
-    local DETAIL_STYLE={waypoint={.66,.83,1},corpse={.92,.91,.85},party={.58,.86,.79},service={.83,.73,.51}}
+    local DETAIL_STYLE={waypoint={.94,.84,.62},corpse={.92,.91,.85},party={.58,.86,.79},service={.83,.73,.51}}
+    -- P0602: one authored waypoint texture, with a proportional chart footprint.
+    local waypointStyle=Logres.Theme.compass and Logres.Theme.compass.manualWaypoint or {}
+    local WAYPOINT_W,WAYPOINT_H=waypointStyle.chartWidth or 18,waypointStyle.chartHeight or 28
+    local function detailSize(kind)
+        if kind=="waypoint" then return math.max(20,WAYPOINT_W),WAYPOINT_H end
+        return 20,16
+    end
     local function checked(fn,...)
         if type(fn)~="function" then return false end
         local ok,v=pcall(fn,...)
@@ -2698,7 +2705,7 @@ do
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
         self.detailCorpseShown=false;self.detailCorpseArt=false;self.detailCorpseDistance=nil;self.detailCorpseEdge=false
-        self.detailWaypointShown=false;self.detailWaypointArt=false;self.detailWaypointEdge=false
+        self.detailWaypointShown=false;self.detailWaypointArt=false;self.detailWaypointEdge=false;self.detailWaypointEdgeConflict=false
         self.detailServiceCollisionOffsetCount=0;self.detailServiceCollisionOmittedCount=0
         self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
     end
@@ -2742,14 +2749,14 @@ do
                     local loaded=pin.corpseArt:SetAtlas("Navigation-Tombstone-Icon")
                     assert(ordinary(loaded) and loaded~=false)
                 end)
-                -- Same owned manual-waypoint asset as Compass.lua, scaled
-                -- proportionally inside the existing 20x16 placement box.
+                -- Same engraved asset as Compass.lua. The waypoint role
+                -- gets its own footprint when the pooled detail pin is bound.
                 pin.waypointArtAvailable=pcall(function()
                     local style=Logres.Theme.compass
                     local texture=style and style.assets and style.assets.manualWaypoint
                     assert(type(texture)=="string" and #texture>0)
                     pin.waypointArt=pin:CreateTexture(nil,"OVERLAY",nil,1)
-                    pin.waypointArt:Hide();pin.waypointArt:SetSize(9,15)
+                    pin.waypointArt:Hide();pin.waypointArt:SetSize(WAYPOINT_W,WAYPOINT_H)
                     pin.waypointArt:SetPoint("CENTER",pin,"CENTER",0,0)
                     local loaded=pin.waypointArt:SetTexture(texture)
                     assert(ordinary(loaded) and loaded~=false)
@@ -2816,13 +2823,13 @@ do
         local deferred,collisionOffsets,collisionOmitted={},0,0
         local hw,hh=view.width/2-11,view.height/2-9
         if hw<=0 or hh<=0 then return result,0,0,0,#live end
-        local function overlaps(p,x,y)
-            return math.abs(p.x-x)<(p.w+20)/2+2 and math.abs(p.y-y)<(p.h+16)/2+2
+        local function overlaps(p,x,y,w,h)
+            return math.abs(p.x-x)<(p.w+(w or 20))/2+2 and math.abs(p.y-y)<(p.h+(h or 16))/2+2
         end
-        local function free(x,y)
-            if math.abs(x)>hw or math.abs(y)>hh then return false end
+        local function free(x,y,w,h)
+            if math.abs(x)>view.width/2-w/2-1 or math.abs(y)>view.height/2-h/2-1 then return false end
             for _,p in ipairs(used) do
-                if overlaps(p,x,y) then return false end
+                if overlaps(p,x,y,w,h) then return false end
             end
             return true
         end
@@ -2831,6 +2838,9 @@ do
             local p=Logres.MinimapProjection:Project(view,{mapID=view.mapID,instanceID=view.instanceID,
                 floorKey=view.floorKey,generation=view.generation,x=row.x*view.mapWidth,y=row.y*view.mapHeight})
             if not p then if kind~="service" then missing=missing+1 end;return end
+            local w,h=detailSize(kind)
+            local hw,hh=view.width/2-w/2-1,view.height/2-h/2-1
+            if hw<=0 or hh<=0 then if kind~="service" then missing=missing+1 end;return end
             local ax,ay=p.x,p.y
             local edge=false
             if math.abs(ax)>hw or math.abs(ay)>hh then
@@ -2839,7 +2849,14 @@ do
                 ax,ay=ax*factor,ay*factor;edge=true
             end
             local x,y=ax,ay
-            if not free(x,y) then
+            local edgeConflict=false
+            -- A directional waypoint is not a local POI. Keep its true edge
+            -- bearing continuous instead of selecting a different 24-unit
+            -- offset each time a quest/corpse reservation crosses its path.
+            -- Higher-priority pins remain above it; later details reserve it.
+            if kind=="waypoint" and edge then
+                edgeConflict=not free(x,y,w,h)
+            elseif not free(x,y,w,h) then
                 -- P0576 retains immediate central-cue displacement. P0579
                 -- defers service-only conflicts until all direct anchors have
                 -- had a chance. Quest/live reservations still veto optional
@@ -2854,16 +2871,17 @@ do
                     end
                 end
                 local found=false
-                for _,offset in ipairs({{0,24},{24,0},{0,-24},{-24,0},{24,24},{24,-24},{-24,24},{-24,-24}}) do
+                local step=kind=="waypoint" and 32 or 24
+                for _,offset in ipairs({{0,step},{step,0},{0,-step},{-step,0},{step,step},{step,-step},{-step,step},{-step,-step}}) do
                     local dx,dy=ax+offset[1],ay+offset[2]
-                    if free(dx,dy) then x,y,found=dx,dy,true;break end
+                    if free(dx,dy,w,h) then x,y,found=dx,dy,true;break end
                 end
                 if not found then
                     if kind~="service" then missing=missing+1 end
                     return
                 end
             end
-            used[#used+1]={x=x,y=y,w=20,h=16,kind=kind}
+            used[#used+1]={x=x,y=y,w=w,h=h,kind=kind}
             -- Carry ordinary historical identity for hover only; placement unchanged.
             local name=kind=="service" and ordinary(row.name) and type(row.name)=="string"
                 and #row.name>0 and #row.name<=128 and row.name or nil
@@ -2873,7 +2891,7 @@ do
                 local dx,dy=(row.x-view.playerX)*view.mapWidth,(row.y-view.playerY)*view.mapHeight
                 distance=math.sqrt(dx*dx+dy*dy)
             end
-            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge,name=name,distance=distance}
+            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge,name=name,distance=distance,edgeConflict=edgeConflict}
             if kind=="service" then serviceCount=serviceCount+1 else liveCount=liveCount+1 end
             if edge then edges=edges+1 end
             return true
@@ -2927,6 +2945,12 @@ do
                     local c=DETAIL_STYLE[row.kind]
                     pin:ClearAllPoints();pin:SetPoint("CENTER",self.root,"CENTER",row.x,row.y)
                     pin.label:SetText(row.label);pin.label:SetTextColor(c[1],c[2],c[3],1)
+                    if not prior or prior.kind~=row.kind or prior.edge~=row.edge then
+                        pin:SetSize(detailSize(row.kind))
+                        -- Only the owned edge cue may share a higher-priority
+                        -- reservation; keep quest and corpse pins above it.
+                        pin:SetFrameLevel(row.kind=="waypoint" and row.edge and MARKER_LEVEL-1 or MARKER_LEVEL+1)
+                    end
                     if not prior or prior.kind~=row.kind or prior.label~=row.label then self:ApplyDetailArt(pin,row) end
                     if row.ax~=row.x or row.ay~=row.y then
                         pin.leader:SetColorTexture(c[1],c[2],c[3],.85)
@@ -2946,13 +2970,14 @@ do
         self.detailMailboxCount=0;self.detailMailboxOffsetCount=0
         self.detailArtCount=0;self.detailArtFallbackCount=0
         self.detailCorpseShown=false;self.detailCorpseArt=false;self.detailCorpseDistance=nil;self.detailCorpseEdge=false
-        self.detailWaypointShown=false;self.detailWaypointArt=false;self.detailWaypointEdge=false
+        self.detailWaypointShown=false;self.detailWaypointArt=false;self.detailWaypointEdge=false;self.detailWaypointEdgeConflict=false
         for i,row in ipairs(plan) do
             local pin=self.detailPins[i]
             if pin.detailArtShown then self.detailArtCount=self.detailArtCount+1 end
             if pin.detailArtFallback then self.detailArtFallbackCount=self.detailArtFallbackCount+1 end
             if row.kind=="waypoint" then
                 self.detailWaypointShown=true;self.detailWaypointArt=pin.detailArtShown==true;self.detailWaypointEdge=row.edge==true
+                self.detailWaypointEdgeConflict=row.edgeConflict==true
             end
             if row.kind=="corpse" then
                 self.detailCorpseShown=true;self.detailCorpseArt=pin.detailArtShown==true

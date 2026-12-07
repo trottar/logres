@@ -1,0 +1,34 @@
+P0602 Shared engraved waypoint and stable edge cue
+Verified baseline: 3de7062b41b10c175c483ded5d30ced177f6a2e0
+Candidate runtime version: 0.0.458-dev
+PREWRITE: 443/443 STATIC PASS
+POSTWRITE: 443/443 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Media/Compass/compass_waypoint_engraved.tga
+Logres/Media/Theme.lua
+Logres/Navigation/Compass.lua
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/design/navigation/P0602_WAYPOINT_ENGRAVED.svg
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0601_CHART_WAYPOINT_HOVER.md
+docs/memory/evidence/P0602_SHARED_WAYPOINT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_compass_visual_contract.py
+tools/check_p0579_service_collisions_contract.py
+tools/check_p0601_chart_waypoint_hover_contract.py
+tools/test_p0544_live_minimap_quests.lua
+P0602_MANIFEST.txt

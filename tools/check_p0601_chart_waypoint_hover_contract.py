@@ -17,7 +17,7 @@ assert "self:BuildTerritoryHover()" in v and "territoryHoverCount=self.territory
 for token in ("hoverText(read(log.GetTitleForQuestID,id),160)", "if projectionOrdinary(value)", "hoverText(label,160)", "name=name,objectives=objectives"):
     assert token in s,token
 assert "compassAssets.manualWaypoint" in read("Logres/Navigation/Compass.lua")
-assert 'style.assets.manualWaypoint' in v and 'pin.waypointArt:SetSize(9,15)' in v and 'pin.waypointArt:SetTexture(texture)' in v
+assert 'style.assets.manualWaypoint' in v and 'pin.waypointArt:SetSize(WAYPOINT_W,WAYPOINT_H)' in v and 'pin.waypointArt:SetTexture(texture)' in v
 assert 'addDetail(rows,"waypoint","W",pos)' in v and 'C_Map.GetUserWaypointPositionForMap' in v
 assert 'row.kind=="waypoint" and pin.waypointArtAvailable' in v and 'pin.waypointArt:Hide()' in v
 for key in ("territoryHoverReady","territoryHoverCount","territoryHoverShows","detailWaypointShown","detailWaypointArt","detailWaypointEdge"):
