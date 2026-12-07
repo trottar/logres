@@ -41,7 +41,15 @@ assert 'line:SetColorTexture(.76,.56,.29,.44)' in perimeter
 # P0573 adds a separately owned passive detail-label leader, not density art.
 # Preserve the global color-call exclusion except for this exact Line owner.
 remainder,details=(outline+rest).split('    -- P0573: independent detail layer',1)
+# P0603 has a separate explicit input-mode border. Keep density atlas-only.
+remainder, placement = remainder.split('    -- P0603: explicit, modifier-held waypoint input.',1)
 assert 'SetColorTexture(' not in remainder
+assert placement.count('SetColorTexture(')==1
+assert 'local frame=CreateFrame("Button",nil,self.root)' in placement
+assert 'local line=frame:CreateTexture(nil,"OVERLAY")' in placement
+assert 'line:SetColorTexture(.94,.78,.45,1)' in placement
+assert 'frame:SetAllPoints(Overlay.root)' in placement
+assert 'self.waypointInput:Hide()' in placement
 assert details.count('SetColorTexture(')==1
 assert 'pin.leader:SetColorTexture(c[1],c[2],c[3],.85)' in details
 assert 'pin.leader=self.root:CreateLine(nil,"ARTWORK")' in details

@@ -1897,6 +1897,7 @@ do
         return true
     end
     function Overlay:Clear(reason)
+        if self.waypointShell then self.waypointShell:CancelWaypointInput() end
         if reason=="shell-hidden" and self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
         self.reason=reason or "withdrawn"
         self.regions,self.markers,self.overlapGroups,self.peakDensity,self.croppedRegions,self.tiles=0,0,0,0,0,0
@@ -2572,6 +2573,180 @@ do
             detailServiceCollisionOmittedCount=self.detailServiceCollisionOmittedCount or 0,
             detailReason=self.detailReason or "inactive",detailServiceReason=self.detailServiceReason or "inactive"}
     end
+    -- P0603: explicit, modifier-held waypoint input. The native terrain
+    -- retains its scripts and all unmodified input. Never use a stale pixel
+    -- or synthetic waypoint as navigation authority.
+    local function waypointModifier()
+        return unlocked() and read(IsControlKeyDown)==true
+            and ordinaryFalse(IsAltKeyDown) and ordinaryFalse(IsShiftKeyDown)
+    end
+    local function waypointRuleAllows()
+        local rule=Enum and Enum.GameRule and Enum.GameRule.WorldMapTrackingPinDisabled
+        return number(rule,0,1000000) and rule%1==0
+            and read(C_GameRules and C_GameRules.IsGameRuleActive,rule)==false
+    end
+    local function waypointView(shell)
+        if not waypointModifier() or not shell.CanWaypointInput or not shell:CanWaypointInput()
+            or not Overlay.running or not Overlay.presented or Overlay.shellRoot~=shell.root
+            or not Overlay.root or read(Overlay.root.IsVisible,Overlay.root)~=true then return nil end
+        if type(ChatEdit_GetActiveWindow)=="function" then
+            local ok,w=pcall(ChatEdit_GetActiveWindow)
+            if not ok or not ordinary(w) or w~=nil then return nil end
+        end
+        local view=Overlay:Context()
+        local prior=Overlay.lastDraw
+        if not view or not prior or view.surfaceScope~="outdoor-zone-trial" or view.combat~=false
+            or not shell:CanWaypointInput(view)
+            or view.mapID~=prior.mapID or view.instanceID~=prior.instanceID or view.floorKey~=prior.floorKey
+            or view.zoom~=prior.zoom or view.radius~=prior.radius or view.rotating~=prior.rotating
+            or view.width~=prior.width or view.height~=prior.height
+            or view.mapWidth~=prior.mapWidth or view.mapHeight~=prior.mapHeight
+            or (view.x-prior.x)^2+(view.y-prior.y)^2>25
+            or (view.rotating and math.abs(view.facing-prior.facing)>0.05) then return nil end
+        view.generation=prior.generation
+        return view
+    end
+    local function waypointSample(shell)
+        local view=waypointView(shell)
+        if not view or not waypointRuleAllows() then return nil end
+        local ok,px,py=pcall(GetCursorPosition)
+        local center,cx,cy=pcall(Overlay.root.GetCenter,Overlay.root)
+        local scale=read(Overlay.root.GetEffectiveScale,Overlay.root)
+        if not ok or not center or not number(px,-100000,100000) or not number(py,-100000,100000)
+            or not number(cx,-100000,100000) or not number(cy,-100000,100000)
+            or not number(scale,.001,100) then return nil end
+        local target=Logres.MinimapProjection:Unproject(view,px/scale-cx,py/scale-cy)
+        if not target then return nil end
+        return {px=px,py=py,target=target,view=view,scale=scale,cx=cx,cy=cy}
+    end
+    local function waypointXY(point)
+        if not ordinary(point) or (type(point)~="table" and type(point)~="userdata") then return nil end
+        local ok,id,x,y=pcall(function()
+            local id=point.uiMapID
+            local pos=point.position
+            if not ordinary(id) or not ordinary(pos) or not pos then return end
+            local x,y=pos:GetXY()
+            return id,x,y
+        end)
+        if ok and number(id,1,1000000) and id%1==0 and number(x,0,1) and number(y,0,1) then return id,x,y end
+    end
+    local function waypointApply(target,button)
+        if not waypointModifier() or not waypointRuleAllows() or type(C_Map)~="table"
+            or type(C_Map.GetUserWaypoint)~="function" then return "waypoint-capability-unavailable" end
+        local ok,previous=pcall(C_Map.GetUserWaypoint)
+        if not ok or not ordinary(previous) or (previous~=nil and not waypointXY(previous)) then
+            return "waypoint-source-unverified"
+        end
+        if button=="RightButton" then
+            if previous==nil then return "waypoint-already-clear" end
+            if type(C_Map.ClearUserWaypoint)~="function" then return "waypoint-clear-unavailable" end
+            local called=pcall(C_Map.ClearUserWaypoint)
+            if not called then return "waypoint-clear-refused" end
+            local known,after=pcall(C_Map.GetUserWaypoint)
+            if known and ordinary(after) and after==nil then return "waypoint-cleared" end
+            return "waypoint-clear-unconfirmed"
+        end
+        if button~="LeftButton" or read(C_Map.CanSetUserWaypointOnMap,target.mapID)~=true
+            or type(C_Map.SetUserWaypoint)~="function" or type(UiMapPoint)~="table" then
+            return "waypoint-place-unavailable"
+        end
+        local point=read(UiMapPoint.CreateFromCoordinates,target.mapID,target.x,target.y)
+        local id,x,y=waypointXY(point)
+        if id~=target.mapID or math.abs(x-target.x)>1e-6 or math.abs(y-target.y)>1e-6 then
+            return "waypoint-point-unverified"
+        end
+        local called,result=pcall(C_Map.SetUserWaypoint,point)
+        if not called or not ordinary(result) or result~=true then return "waypoint-place-refused" end
+        local known,after=pcall(C_Map.GetUserWaypoint)
+        local newID,nx,ny
+        if known then newID,nx,ny=waypointXY(after) end
+        if newID==id and math.abs(nx-x)<=1e-5 and math.abs(ny-y)<=1e-5 then return "waypoint-placed" end
+        return "waypoint-place-unconfirmed"
+    end
+    function Preview:CancelWaypointInput()
+        self.waypointGesture=nil;self.waypointInputActive=false
+        if Overlay.waypointShell==self then Overlay.waypointShell=nil end
+        if self.waypointInput then self.waypointInput:Hide() end
+    end
+    function Preview:BuildWaypointInput()
+        if self.waypointInput then return self.waypointInputReady==true end
+        if self.waypointInputFailed or not self.liveGeometry then return false end
+        local ok=pcall(function()
+            local frame=CreateFrame("Button",nil,self.root)
+            self.waypointInput=frame;frame:Hide()
+            frame:SetAllPoints(Overlay.root)
+            frame:SetFrameStrata("HIGH");frame:SetFrameLevel(80)
+            if type(frame.SetFixedFrameStrata)=="function" then frame:SetFixedFrameStrata(true) end
+            if type(frame.SetFixedFrameLevel)=="function" then frame:SetFixedFrameLevel(true) end
+            frame:EnableMouse(true);frame:EnableMouseWheel(false)
+            frame:SetMouseClickEnabled(true);frame:SetMouseMotionEnabled(true)
+            frame:SetPropagateMouseClicks(false);frame:SetPropagateMouseMotion(false)
+            assert(read(frame.IsMouseClickEnabled,frame)==true and read(frame.IsMouseMotionEnabled,frame)==true)
+            local label=frame:CreateFontString(nil,"OVERLAY",Logres.Theme.activeQuest.ambientFont)
+            label:SetPoint("TOP",frame,"TOP",0,-8)
+            label:SetTextColor(1,.88,.62,1)
+            label:SetText("Waypoint  |  Left: place   Right: clear")
+            self.waypointInputLabel=label
+            for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+                local line=frame:CreateTexture(nil,"OVERLAY")
+                line:SetColorTexture(.94,.78,.45,1)
+                local horizontal=edge=="TOP" or edge=="BOTTOM"
+                line:SetPoint(horizontal and edge.."LEFT" or "TOP"..edge,frame,horizontal and edge.."LEFT" or "TOP"..edge,0,0)
+                line:SetPoint(horizontal and edge.."RIGHT" or "BOTTOM"..edge,frame,horizontal and edge.."RIGHT" or "BOTTOM"..edge,0,0)
+                if horizontal then line:SetHeight(2) else line:SetWidth(2) end
+            end
+            frame:SetScript("OnHide",function() self.waypointGesture=nil;self.waypointInputActive=false end)
+            frame:SetScript("OnMouseDown",function(_,button)
+                self.waypointGesture=nil
+                if read(frame.IsVisible,frame)~=true or not ordinary(button) or (button~="LeftButton" and button~="RightButton") then return end
+                local called,sample=pcall(waypointSample,self)
+                if called and sample then sample.button=button;self.waypointGesture=sample end
+            end)
+            frame:SetScript("OnMouseUp",function(_,button)
+                local first=self.waypointGesture;self.waypointGesture=nil
+                if not first or read(frame.IsVisible,frame)~=true or not ordinary(button) or first.button~=button then return end
+                local called,result=pcall(function()
+                    local last=waypointSample(self)
+                    if not last or (last.px-first.px)^2+(last.py-first.py)^2>=16
+                        or last.scale~=first.scale or last.cx~=first.cx or last.cy~=first.cy
+                        or last.view.mapID~=first.view.mapID or last.view.instanceID~=first.view.instanceID
+                        or last.view.floorKey~=first.view.floorKey or last.view.generation~=first.view.generation
+                        or last.view.zoom~=first.view.zoom or last.view.radius~=first.view.radius
+                        or last.view.rotating~=first.view.rotating or last.view.width~=first.view.width or last.view.height~=first.view.height
+                        or last.view.mapWidth~=first.view.mapWidth or last.view.mapHeight~=first.view.mapHeight
+                        or (last.view.x-first.view.x)^2+(last.view.y-first.view.y)^2>25
+                        or (last.view.rotating and math.abs(last.view.facing-first.view.facing)>0.05) then
+                        return "waypoint-gesture-cancelled" end
+                    self.waypointAttempts=(self.waypointAttempts or 0)+1
+                    return waypointApply(last.target,button)
+                end)
+                self.waypointResult=called and result or "waypoint-gesture-failed"
+                if self.waypointResult=="waypoint-placed" or self.waypointResult=="waypoint-cleared" then
+                    label:SetText(self.waypointResult=="waypoint-placed" and "Waypoint placed" or "Waypoint cleared")
+                elseif self.waypointResult=="waypoint-already-clear" then label:SetText("No waypoint to clear")
+                else label:SetText("Waypoint unavailable  |  Use world map") end
+            end)
+        end)
+        self.waypointInputReady=ok;self.waypointInputFailed=not ok
+        if not ok then self:CancelWaypointInput() end
+        return ok
+    end
+    function Preview:UpdateWaypointInput()
+        local ok,eligible=pcall(function()
+            if not waypointView(self) or not waypointRuleAllows() or self.dragging
+                or (self.moveOverlay and self.moveOverlay:IsShown()) then return false end
+            if self.waypointInput and self.waypointInput:IsShown() then return true end
+            -- Never take over a native gesture already in progress.
+            return type(IsMouseButtonDown)=="function" and read(IsMouseButtonDown,"LeftButton")==false
+                and read(IsMouseButtonDown,"RightButton")==false
+        end)
+        if not ok or not eligible or not self:BuildWaypointInput() then self:CancelWaypointInput();return end
+        if not self.waypointInput:IsShown() then
+            self.waypointInputLabel:SetText("Waypoint  |  Left: place   Right: clear")
+            self.waypointInput:Show();Overlay.waypointShell=self;self.waypointInputActive=true
+        end
+    end
+
     -- P0573: independent detail layer, shared geographic projection and
     -- existing leased motion driver. No native pin reads or new ticker.
     local DETAIL_CAP, SERVICE_CAP, DETAIL_SAMPLE_TICKS=24,18,6

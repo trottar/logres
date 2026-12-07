@@ -477,6 +477,29 @@ function Projection:Project(view, point)
     return {x=x, y=y, inside=inside, u=u, v=v}, "projected"
 end
 
+-- P0603: inverse of the existing yard-space projection. The caller must
+-- supply the freshly qualified, same-generation chart view. No clamping.
+function Projection:Unproject(view, x, y)
+    if not self:Project(view,view) or not finite(x) or not finite(y)
+        or not finite(view.mapWidth) or view.mapWidth<=0
+        or not finite(view.mapHeight) or view.mapHeight<=0 then
+        return nil,"invalid-geometry"
+    end
+    local u,v=2*x/view.width,-2*y/view.height
+    if math.max(math.abs(u),math.abs(v))>1
+        or (view.shape=="ROUND" and u*u+v*v>1) then return nil,"outside-chart" end
+    local dx,dy=u*view.radius,v*view.radius
+    if view.rotating then
+        local c,s=math.cos(view.facing),math.sin(view.facing)
+        dx,dy=dx*c+dy*s,-dx*s+dy*c
+    end
+    local mx,my=(view.x+dx)/view.mapWidth,(view.y+dy)/view.mapHeight
+    if not finite(mx) or not finite(my) or mx<0 or mx>1 or my<0 or my>1 then
+        return nil,"outside-map"
+    end
+    return {mapID=view.mapID,x=mx,y=my},"unprojected"
+end
+
 -- A manual geometry sample, separate from the normal Compass capture and
 -- its counters. Compare native world-vector axis deltas to map world size;
 -- the HBD convention is native vector X=north, Y=west. Never guess a floor,

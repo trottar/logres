@@ -1442,6 +1442,21 @@ function NativeAccess:BuildLiveMinimap()
     if not shell or not shell:Build() then return nil end
     local owner = self
     shell.CanDrag = function() return owner.liveMapLease ~= nil and owner.liveMapRequested == true and mapUnlocked() end
+    shell.CanWaypointInput = function(_,view)
+        local lease=owner.liveMapLease
+        return owner.liveMapModifierEvent==true and owner.liveMapRequested==true and not owner.liveMapClosePending
+            and not owner.worldMapPriorityOpen and mapUnlocked() and Logres:GetPreference("immersionEnabled")==true
+            and lease and lease.map==Minimap and mapFrameSafe(lease.map)
+            and (not owner.liveMapPrepared or owner.liveMapVisible==true)
+            and (not owner.blipTrial or (owner.blipTrial.clean and not owner.blipTrial.pending))
+            and (not view or owner:IsChartBuildSupported(view.build))
+            and shell.root:IsShown() and not shell.dragging
+            and not (lease.directDrag and lease.directDrag.gesture and not lease.directDrag.gesture.finished)
+    end
+    shell.CancelMoveMode=function(s)
+        if s.CancelWaypointInput then pcall(s.CancelWaypointInput,s) end
+        Logres.MinimapPreview.CancelMoveMode(s)
+    end
     shell.Hide = function() owner:RequestLiveMinimap(false, "close-button") end
     shell.StepZoom = function(_, delta) owner:StepLiveMinimapZoom(delta) end
     shell.SetZoomLevel = function(_, level) owner:SetLiveMinimapZoom(level) end
@@ -1525,6 +1540,10 @@ function NativeAccess:UpdateLiveMapMoveMode()
     if direct and direct.gesture and not direct.gesture.finished then active=false end
     if self.blipTrial then active=false end
     shell:SetMoveMode(active)
+    if shell.UpdateWaypointInput then
+        local ok=pcall(shell.UpdateWaypointInput,shell)
+        if not ok then pcall(shell.CancelWaypointInput,shell) end
+    end
 end
 
 function NativeAccess:RefreshLiveMinimapZoom()
@@ -3101,7 +3120,10 @@ function NativeAccess:OnNativeEvent(event, arg)
     end
     if event == "MINIMAP_UPDATE_ZOOM" then self:RefreshLiveMinimapZoom(); return end
     if event == "MODIFIER_STATE_CHANGED" then self:UpdateLiveMapMoveMode(); return end
-    if event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" then self:RefreshLiveMapLocation(); return end
+    if event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="ZONE_CHANGED_NEW_AREA" then
+        if self.liveMapShell and self.liveMapShell.CancelWaypointInput then self.liveMapShell:CancelWaypointInput() end
+        self:RefreshLiveMapLocation(); return
+    end
     if event == "PLAYER_REGEN_DISABLED" then
         if self.liveMapPrepared and self.liveMapVisible then self.liveMapCombatResume=true end
         if self.blipTrial then self.blipTrial.pending=true;self.blipTrialReason="combat-restore-deferred";self:RefreshCleanBlipControl() end
@@ -3295,6 +3317,10 @@ function NativeAccess:GetDebugStatus()
         liveMinimapDirectUp = self.liveMapShell and self.liveMapShell.directUp or 0,
         liveMinimapDirectDrags = self.liveMapShell and self.liveMapShell.directDrags or 0,
         liveMinimapDirectClicks = self.liveMapShell and self.liveMapShell.directClicks or 0,
+        liveMinimapWaypointInputReady=self.liveMapShell and self.liveMapShell.waypointInputReady==true,
+        liveMinimapWaypointInputActive=self.liveMapShell and self.liveMapShell.waypointInputActive==true,
+        liveMinimapWaypointAttempts=self.liveMapShell and self.liveMapShell.waypointAttempts or 0,
+        liveMinimapWaypointResult=self.liveMapShell and self.liveMapShell.waypointResult or "not-attempted",
         liveMinimapDirectFailures = self.liveMapShell and self.liveMapShell.directFailures or 0,
         liveMinimapMoveDown = self.liveMapShell and self.liveMapShell.moveDown or 0,
         liveMinimapMoveUp = self.liveMapShell and self.liveMapShell.moveUp or 0,

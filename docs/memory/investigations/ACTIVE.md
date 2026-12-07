@@ -13,6 +13,10 @@ L-030 OPEN/PARTIAL, P0486 client UNVERIFIED. Evidence:
 `docs/memory/evidence/P0486_INFORMATIONAL_QUEST_FLAGS.md`.
 
 
+## P0603 — Explicit chart waypoint placement (2026-12-07)
+
+P0602 `2141e9a7` verified; user reports artwork looks great, scoped visual PASS, movement retest not separately reported (L-086 remains OPEN/PARTIAL). Ctrl-held visible owned terrain plane with left place/replace and right clear; no native script change, guarded inverse projection, fresh same-context click, native capability/rule, OOC and readback. No independent waypoint or quest-focus mutation. Existing direct native click lease unavailable in earlier capture; modifier plane independent of that lease. Client UNVERIFIED. Next P0604 proximity focus/Quest medallion design approved in chat; see P0603 evidence. L-025 DEFERRED. Evidence: docs/memory/evidence/P0603_CHART_WAYPOINT_INPUT.md.
+
 ## P0602 — Shared engraved waypoint and stable edge cue (2026-12-07)
 
 P0601 `3de7062` verified; Forever71309 session393 #48047/48049: waypoint art/edge true, 15 X hover shows, user reports X hover works scoped, waypoint too small/low contrast and glitches on move. L-086 OPEN, L-087 RESOLVED-SCOPE. Shared gold/dark engraved diamond-and-stem texture for chart and compass, 18x28 chart glyph with 20x28 reservation, 14x22 compass base and retained depth/edge scaling. Off-chart cue follows true clamped bearing without discrete offsets; quest/corpse pins remain above it, later details reserve it. Diagnostic edge conflict; actual jitter cause/client result UNVERIFIED. L-025 DEFERRED. Evidence: docs/memory/evidence/P0602_SHARED_WAYPOINT.md.
