@@ -6,6 +6,7 @@ local secret=setmetatable({}, {__tostring=function() error("secret formatted") e
 function issecretvalue(v) return rawequal(v,secret) end
 function L:RegisterModule(name,module) self[name]=module;return module end
 function L:GetModule(name) return self[name] end
+load("Media/Theme.lua")
 load("Quest/TrainerProfessionContext.lua");load("Navigation/QuestieDBNearby.lua")
 load("Navigation/CraftJournalCatalog.lua");load("Navigation/CraftJournal.lua")
 local J=L.CraftJournal
@@ -147,8 +148,14 @@ local function widget(parent) return setmetatable({parent=parent,shown=true,scri
 for _,name in ipairs({"SetPoint","ClearAllPoints","SetAllPoints","SetTextColor","SetTexture","SetTexCoord","EnableMouse","EnableMouseWheel","RegisterForClicks","SetWidth","SetJustifyH","SetJustifyV","SetWordWrap"}) do methods[name]=function() end end
 function methods:SetSize(w,h) self.width=w;self.height=h end
 function methods:SetText(s) self.text=s end
-function methods:CreateTexture() return widget(self) end
-function methods:CreateFontString() return widget(self) end
+function methods:CreateTexture()
+    local w=widget(self);self.textures=self.textures or {};self.textures[#self.textures+1]=w;return w
+end
+function methods:CreateFontString()
+    local w=widget(self);self.fonts=self.fonts or {};self.fonts[#self.fonts+1]=w;return w
+end
+function methods:SetTexture(path) self.texture=path end
+function methods:SetTexCoord(...) self.coords={...} end
 function methods:Show() self.shown=true end
 function methods:Hide() self.shown=false;if self.scripts.OnHide then self.scripts.OnHide() end end
 function methods:SetScript(name,fn) self.scripts[name]=fn end
@@ -160,6 +167,31 @@ local tooltip={lines={}}
 GameTooltip={SetOwner=function(_,owner) tooltip.owner=owner end,SetText=function(_,s) tooltip.title=s;tooltip.lines={} end,AddLine=function(_,s) tooltip.lines[#tooltip.lines+1]=s end,Show=function() tooltip.shown=true end,Hide=function() tooltip.shown=false;tooltip.owner=nil end,IsOwned=function(_,b) return tooltip.owner==b end}
 local shell={root=widget(),progression=widget(),progressionXPPlate=widget(),progressionHearthPlate=widget(),progressionXPCaption=widget(),progressionHearthCaption=widget(),progressionDivider=widget(),progressionRunning=true}
 J:Start(shell);local s=shell.craftJournal;assert(s.running and s.button.shown and not s.panel.shown)
+do
+    local policy=L.Theme.minimapServiceArt
+    local glyph=s.button.textures[2]
+    assert(s.button.width==48 and s.button.height==48)
+    assert(s.button.textures[1].texture==L.Theme.mediaRoot.."Compass\\chart_medallion.tga")
+    assert(glyph.shown and glyph.texture==policy.texture and glyph.width==30 and glyph.height==24)
+    for i,v in ipairs(policy.coords.Pt) do assert(glyph.coords[i]==v) end
+    -- Optional art failure must not disable the button or the journal.
+    local function verifyFallback()
+        local f={root=widget(),progression=widget(),progressionXPPlate=widget(),progressionHearthPlate=widget(),progressionXPCaption=widget(),progressionHearthCaption=widget(),progressionDivider=widget(),progressionRunning=true}
+        J:Start(f)
+        local state=f.craftJournal
+        assert(state.running and state.button.shown and state.button.fonts[1].text=="Pt")
+        assert(not state.button.textures[2] or not state.button.textures[2].shown)
+        state.button.scripts.OnClick();assert(state.open and state.panel.shown)
+        J:Stop(f)
+    end
+    L.Theme.minimapServiceArt=nil;verifyFallback();L.Theme.minimapServiceArt=policy
+    local old=methods.SetTexture
+    methods.SetTexture=function(self,path) if path==policy.texture then return false end;return old(self,path) end
+    verifyFallback();methods.SetTexture=old
+    local uv=methods.SetTexCoord
+    methods.SetTexCoord=function() error("injected UV failure") end
+    verifyFallback();methods.SetTexCoord=uv
+end
 s.button.scripts.OnEnter();assert(tooltip.shown and #tooltip.lines==3)
 s.button.scripts.OnClick();assert(s.panel.shown and s.open and s.rows[1].frame.shown and not tooltip.shown)
 professions[3][3]=50;s.driver.scripts.OnEvent(nil,"SKILL_LINES_CHANGED");assert(s.rows[2].action.text:find("training"))

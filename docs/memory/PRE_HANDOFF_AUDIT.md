@@ -1,3 +1,9 @@
+## P0599 — Shared profession medallion art (2026-12-06)
+
+P0598 `a3a142e` verified; user approves Cooking correction, L-085 RESOLVED-SCOPE (reported, no new export). User requests same glyph as minimap profession marker. P0599 reuses Theme.minimapServiceArt.coords.Pt in existing ring, 30x24 native atlas aspect, Pt fallback. No route/geometry/lifecycle change; artwork client UNVERIFIED. L-025 DEFERRED. Evidence: docs/memory/evidence/P0599_PROFESSION_MEDALLION_ART.md.
+
+Author gate: verified exact reconstructed P0598 tree; inspected P0577/P0578 art and atlas contracts, P0538 chart lifecycle, P0597 journal/source fixture and additive inventory requirements. Reuse existing policy with optional fallback; all old assertions retained. Exact candidate full suite, Lua syntax, diff hygiene, canonical ZIP/readback, baseline/tamper refusal and rollback required. Client UNVERIFIED. Initial prepared memory exceeded the handoff byte budget (8008); compacted shorthand before packaging. No tracked writes. First full candidate 431/442: eleven historical active-checkpoint and bold-heading contracts rejected formatting compression. Restored exact baseline heading formats; only compact next-action and handoff tokens changed. All historical contracts remain mandatory; no runtime failures or tracked writes.
+
 ## P0598 — Craft Journal book guidance (2026-12-06)
 
 P0597 `2e018272` verified; Sentinel Hill screenshot user visual PASS scoped, Cooking 146/150 book-ownership fallback FAIL (L-085 OPEN). P0598 known positive Study, known zero Purchase, unknown Obtain from independently verified vendor; retain route uncertainty for missing/mismatched provider/item/vendor. No chart, catalog, reader or lifecycle change. Client UNVERIFIED; L-025 DEFERRED. Evidence: docs/memory/evidence/P0598_CRAFT_BOOK_GUIDANCE.md.

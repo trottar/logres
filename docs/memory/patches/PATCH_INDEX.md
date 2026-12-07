@@ -1,3 +1,7 @@
+## P0599 — Shared profession medallion art (2026-12-06)
+
+P0598 `a3a142e` verified; user approves Cooking correction, L-085 RESOLVED-SCOPE (reported, no new export). User requests same glyph as minimap profession marker. P0599 reuses Theme.minimapServiceArt.coords.Pt in existing ring, 30x24 native atlas aspect, Pt fallback. No route/geometry/lifecycle change; artwork client UNVERIFIED. L-025 DEFERRED. Evidence: docs/memory/evidence/P0599_PROFESSION_MEDALLION_ART.md.
+
 ## P0598 — Craft Journal book guidance (2026-12-06)
 
 P0597 `2e018272` verified; Sentinel Hill screenshot user visual PASS scoped, Cooking 146/150 book-ownership fallback FAIL (L-085 OPEN). P0598 known positive Study, known zero Purchase, unknown Obtain from independently verified vendor; retain route uncertainty for missing/mismatched provider/item/vendor. No chart, catalog, reader or lifecycle change. Client UNVERIFIED; L-025 DEFERRED. Evidence: docs/memory/evidence/P0598_CRAFT_BOOK_GUIDANCE.md.

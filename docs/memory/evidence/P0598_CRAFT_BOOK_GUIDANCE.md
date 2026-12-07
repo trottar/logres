@@ -15,3 +15,7 @@ Retain item identity/level, trained cap, skill, character, faction and provider 
 ## Validation
 
 Actual-source fixture keeps all 72 rank/faction transitions and existing lifecycle tests; expands all six book/faction routes with positive/zero/unknown nil/secret/malformed/error/missing-function counts, missing vendor, missing provider, missing book identity and restricted level. Cooking 146/150 has explicit expected locality fixture. Mock NPC/item names are not live verification. Mandatory exact-candidate full historical suite, syntax, diff hygiene and canonical ZIP/refusal/rollback gates before release; applier separately runs PREWRITE and POSTWRITE. Client validation remains UNVERIFIED. On same character, reload, open chart and journal, inspect Cooking and capture Report Bug diagnostics. Do not manufacture travel or buy a book just to exercise the unknown branch. Close/reopen and hover smoke test. If the route is still uncertain, inspect provider/item/vendor evidence instead of weakening source gates. Do not close L-085 until verified push and scoped runtime PASS.
+
+## Subsequent client report
+
+P0598 `a3a142ed611024ddedd1505e9f91285cb37e7c4f` verified on main. User reports “Awesome looks great” following P0598 and requests only a Logres-style profession symbol. Cooking correction user-reported PASS scoped; no new screenshot, exact route string, session/incident ID or diagnostics. L-085 RESOLVED-SCOPE, not proof of every profession route or ownership/API condition. See P0599.

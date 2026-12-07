@@ -41,6 +41,12 @@ added=[r"Navigation\CraftJournalCatalog.lua",r"Navigation\CraftJournal.lua"]
 assert len(paths)==99 and len(set(paths))==99 and paths[-2:]==added
 assert hashlib.sha256(json.dumps(paths[:-2],separators=(',',':')).encode()).hexdigest()=='209d4d8a4f81366962f1acaa80f9c2646899509996aa7fd153149d8fdbb9f7f0'
 
+# P0599: same owned atlas and semantic crop as the minimap, no stock icon.
+build=j.split('function Journal:Build(shell)',1)[1].split('function Journal:Start(shell)',1)[0]
+assert 'Logres.Theme.minimapServiceArt' in build and 'policy.coords.Pt' in build
+assert 'icon:SetTexture(policy.texture)' in build and 'icon:SetTexCoord(coords[1],coords[2],coords[3],coords[4])' in build
+assert 'icon:SetSize(30,24)' in build and 'Trade_BlackSmithing' not in j
+assert 'icon:SetSize(30,24)' in build and 'label(button,theme.ambientFont,"Pt","CENTER",0,0)' in build
 assert 'incident.snapshot.craftJournal=' in read('Logres/Dev/Panel.lua')
 assert 'P0597' in read('docs/memory/CURRENT.md') and 'L-025' in read('docs/memory/evidence/P0597_CRAFT_JOURNAL.md')
 engine=os.environ.get('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('lua') or shutil.which('texlua')

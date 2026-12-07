@@ -338,9 +338,24 @@ function Journal:Build(shell)
     button:EnableMouse(true);button:EnableMouseWheel(false);button:RegisterForClicks("LeftButtonUp")
     local base=button:CreateTexture(nil,"BACKGROUND");base:SetAllPoints(button)
     base:SetTexture(Logres.Theme.mediaRoot.."Compass\\chart_medallion.tga")
-    -- Existing stock craft icon inset in the accepted engraved medallion.
-    local icon=button:CreateTexture(nil,"ARTWORK");icon:SetSize(26,26);icon:SetPoint("CENTER",button,"CENTER",0,0)
-    icon:SetTexture("Interface\\Icons\\Trade_BlackSmithing");icon:SetTexCoord(.08,.92,.08,.92)
+    -- Use the exact owned profession-trainer glyph from the chart service
+    -- atlas; preserve its 100:80 aspect ratio inside the existing ring.
+    local icon
+    local artOK=pcall(function()
+        local policy=Logres.Theme.minimapServiceArt
+        local coords=policy.coords.Pt
+        icon=button:CreateTexture(nil,"ARTWORK");icon:Hide()
+        icon:SetSize(30,24);icon:SetPoint("CENTER",button,"CENTER",0,0)
+        local loaded=icon:SetTexture(policy.texture)
+        assert(ordinary(loaded) and loaded~=false)
+        local cropped=icon:SetTexCoord(coords[1],coords[2],coords[3],coords[4])
+        assert(ordinary(cropped) and cropped~=false)
+        icon:Show()
+    end)
+    if not artOK then
+        if icon then pcall(icon.Hide,icon) end
+        label(button,theme.ambientFont,"Pt","CENTER",0,0)
+    end
     s.caption=label(group,theme.ambientFont,"Professions","TOP",0,-214);s.caption:Hide()
     local panel=CreateFrame("Frame",nil,shell.root)
     s.panel=panel;panel:Hide();panel:SetPoint("TOP",shell.root,"BOTTOM",0,5);panel:SetSize(460,104)

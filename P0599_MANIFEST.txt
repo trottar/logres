@@ -1,0 +1,27 @@
+P0599 Shared profession medallion artwork
+Verified baseline: a3a142ed611024ddedd1505e9f91285cb37e7c4f
+Candidate runtime version: 0.0.455-dev
+PREWRITE: 442/442 STATIC PASS
+POSTWRITE: 442/442 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/CraftJournal.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0598_CRAFT_BOOK_GUIDANCE.md
+docs/memory/evidence/P0599_PROFESSION_MEDALLION_ART.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0597_craft_journal_contract.py
+tools/test_p0597_craft_journal.lua
+P0599_MANIFEST.txt
