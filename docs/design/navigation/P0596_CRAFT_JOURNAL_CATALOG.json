@@ -1,0 +1,1190 @@
+{
+  "schema": 1,
+  "status": "source-corroborated-design; live server curriculum unverified",
+  "client": {
+    "flavor": "Forever",
+    "version": "1.60.1",
+    "interface": 16001,
+    "build": 71309
+  },
+  "provider": {
+    "repo": "Questie/QuestieDB",
+    "tag": "v1.1.11",
+    "tree": "3544060832c89501431f34cad50f08a036cb137c",
+    "observedContract": 5,
+    "minimumContractForResolver": 4
+  },
+  "scope": "All twelve conventional professions, four ranks; curated routes for both factions, not an exhaustive list of trainers. Show learned skills only. Numeric rank/cap inputs refer to unmodified skill.",
+  "selectionPolicy": {
+    "factions": [
+      "A",
+      "H"
+    ],
+    "trainer": "Use explicit candidates for current cap only; read composed QuestieDB NPC identity, friendly faction, flag, zone and spawn data; prefer a candidate in current mapped area, then stable listed order. Not a nearest-trainer guarantee. No title-only inference.",
+    "book": "Use current composed ItemDB.vendors and validate friendly vendor with resolved location. Expected vendor IDs are audit fixtures, not an immutable vendor list. If owned book is positively verified and requirements met, read rather than repurchase.",
+    "quest": "Use faction-specific quest ID, composed QuestDB.requiredSkill, requiredLevel, requiredRaces, startedBy and relevant prerequisite state. Current live eligibility or completion is not established by historical data. In-progress -> complete quest; already completed with old cap -> verify training, not repeat; contradictory or missing -> unknown.",
+    "location": "Use composed NPC zoneID/spawns and accepted AreaID to UiMap mapping; no execute provider code. Curated enUS settlement hint only for the matching NPC and area. Instance-name-only means no coordinate or waypoint.",
+    "gates": "Unknown/restricted or contradictory skill, base cap, level, faction, provider or row -> explicit unavailable status, never a fabricated instruction. RequiredSkill is the minimum for the next rank, not the old cap. If skill short, tell skill threshold; then character level if required; then acquisition. At cap 300 with skill below 300, train skill to mastery, not another rank. At skill 300 and cap 300, mastery. Do not assume bonus-adjusted ranks are base ranks."
+  },
+  "professions": [
+    {
+      "skillID": 171,
+      "name": "Alchemy",
+      "category": "crafting",
+      "source": "https://www.wow-professions.com/forever/alchemy-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1215,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 12
+            },
+            {
+              "npcID": 11046,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 10,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5499,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3347,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 20,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 4160,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1657
+            },
+            {
+              "npcID": 4611,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1497
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 35,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 7948,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 357,
+              "localityHintEnUS": "Feathermoon Stronghold"
+            },
+            {
+              "npcID": 1386,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 8,
+              "localityHintEnUS": "Stonard"
+            },
+            {
+              "npcID": 259585,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 361,
+              "source": "generated-and-traced"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 164,
+      "name": "Blacksmithing",
+      "category": "crafting",
+      "source": "https://www.wow-professions.com/forever/blacksmithing-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 514,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 12
+            },
+            {
+              "npcID": 10266,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 10,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5511,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 1383,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 20,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 4258,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1537
+            },
+            {
+              "npcID": 3355,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 35,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 2836,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 33,
+              "localityHintEnUS": "Booty Bay"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 333,
+      "name": "Enchanting",
+      "category": "crafting",
+      "source": "https://www.wow-professions.com/forever/enchanting-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 3606,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 141
+            },
+            {
+              "npcID": 11066,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 10,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1317,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3345,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 20,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 11072,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 12,
+              "localityHintEnUS": "Tower of Azora"
+            },
+            {
+              "npcID": 11074,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 406,
+              "localityHintEnUS": "Sun Rock Retreat"
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 35,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 11073,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 1337,
+              "localityHintEnUS": "Uldaman",
+              "locationPolicy": "instance-name-only"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 202,
+      "name": "Engineering",
+      "category": "crafting",
+      "source": "https://www.wow-professions.com/forever/engineering-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1702,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1
+            },
+            {
+              "npcID": 2857,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 10,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5518,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3412,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 20,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5174,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1537
+            },
+            {
+              "npcID": 11017,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 35,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 8736,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 440,
+              "localityHintEnUS": "Gadgetzan"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 182,
+      "name": "Herbalism",
+      "category": "gathering",
+      "source": "https://www.wow-professions.com/forever/herbalism-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5566,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3404,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 908,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 33,
+              "localityHintEnUS": "Booty Bay"
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5566,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3404,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 908,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 33,
+              "localityHintEnUS": "Booty Bay"
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5566,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3404,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 908,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 33,
+              "localityHintEnUS": "Booty Bay"
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5566,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3404,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 908,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 33,
+              "localityHintEnUS": "Booty Bay"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 165,
+      "name": "Leatherworking",
+      "category": "crafting",
+      "source": "https://www.wow-professions.com/forever/leatherworking-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1632,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 12
+            },
+            {
+              "npcID": 5811,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 10,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5564,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3365,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 20,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 4212,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1657
+            },
+            {
+              "npcID": 3007,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1638
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 35,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 11097,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 47,
+              "localityHintEnUS": "Aerie Peak"
+            },
+            {
+              "npcID": 11098,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 357,
+              "localityHintEnUS": "Camp Mojache"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 186,
+      "name": "Mining",
+      "category": "gathering",
+      "source": "https://www.wow-professions.com/forever/mining-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5513,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3357,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8128,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 440,
+              "localityHintEnUS": "Gadgetzan"
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5513,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3357,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8128,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 440,
+              "localityHintEnUS": "Gadgetzan"
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5513,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3357,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8128,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 440,
+              "localityHintEnUS": "Gadgetzan"
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5513,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3357,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8128,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 440,
+              "localityHintEnUS": "Gadgetzan"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 393,
+      "name": "Skinning",
+      "category": "gathering",
+      "source": "https://www.wow-professions.com/forever/skinning-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1292,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 7088,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8144,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 357,
+              "localityHintEnUS": "Camp Mojache"
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1292,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 7088,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8144,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 357,
+              "localityHintEnUS": "Camp Mojache"
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1292,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 7088,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8144,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 357,
+              "localityHintEnUS": "Camp Mojache"
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1292,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 7088,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            },
+            {
+              "npcID": 8144,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 357,
+              "localityHintEnUS": "Camp Mojache"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 197,
+      "name": "Tailoring",
+      "category": "crafting",
+      "source": "https://www.wow-professions.com/forever/tailoring-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1300,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 2855,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 10,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5567,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3363,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 20,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 1346,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 4576,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1497
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 200,
+          "requiredCharacterLevel": 35,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 11052,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 15,
+              "localityHintEnUS": "Theramore Isle"
+            },
+            {
+              "npcID": 2399,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 267,
+              "localityHintEnUS": "Tarren Mill"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 185,
+      "name": "Cooking",
+      "category": "secondary",
+      "source": "https://www.wow-professions.com/forever/cooking-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5482,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3399,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5482,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3399,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 0,
+          "method": "book",
+          "itemID": 16072,
+          "expectedVendorRecords": [
+            {
+              "npcID": 3955,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 331,
+              "localityHintEnUS": "Silverwind Refuge"
+            },
+            {
+              "npcID": 12033,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 405,
+              "localityHintEnUS": "Shadowprey Village"
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 225,
+          "requiredCharacterLevel": 35,
+          "method": "quest",
+          "questIDsByFaction": {
+            "AH": 6610
+          },
+          "expectedStarterRecords": [
+            {
+              "npcID": 8125,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 440,
+              "localityHintEnUS": "Gadgetzan"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 129,
+      "name": "First Aid",
+      "category": "secondary",
+      "source": "https://www.wow-professions.com/forever/first-aid-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 2327,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3373,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 2327,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3373,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 0,
+          "method": "book",
+          "itemID": 16084,
+          "expectedVendorRecords": [
+            {
+              "npcID": 2805,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 45,
+              "localityHintEnUS": "Stromgarde Keep"
+            },
+            {
+              "npcID": 13476,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 15,
+              "localityHintEnUS": "Brackenwall Village"
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 225,
+          "requiredCharacterLevel": 35,
+          "method": "quest",
+          "questIDsByFaction": {
+            "A": 6624,
+            "H": 6622
+          },
+          "expectedStarterRecords": [
+            {
+              "npcID": 12939,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 15,
+              "localityHintEnUS": "Theramore Isle"
+            },
+            {
+              "npcID": 12920,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 45,
+              "localityHintEnUS": "Hammerfall"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    },
+    {
+      "skillID": 356,
+      "name": "Fishing",
+      "category": "secondary",
+      "source": "https://www.wow-professions.com/forever/fishing-trainers",
+      "ranks": [
+        {
+          "rank": "Apprentice",
+          "currentCap": 0,
+          "nextCap": 75,
+          "requiredSkill": 0,
+          "requiredCharacterLevel": 0,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5493,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3332,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Journeyman",
+          "currentCap": 75,
+          "nextCap": 150,
+          "requiredSkill": 50,
+          "requiredCharacterLevel": 10,
+          "method": "trainer",
+          "trainerCandidates": [
+            {
+              "npcID": 5493,
+              "expectedFriendlyToFaction": "A",
+              "expectedAreaID": 1519
+            },
+            {
+              "npcID": 3332,
+              "expectedFriendlyToFaction": "H",
+              "expectedAreaID": 1637
+            }
+          ]
+        },
+        {
+          "rank": "Expert",
+          "currentCap": 150,
+          "nextCap": 225,
+          "requiredSkill": 125,
+          "requiredCharacterLevel": 20,
+          "method": "book",
+          "itemID": 16083,
+          "expectedVendorRecords": [
+            {
+              "npcID": 2626,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 33,
+              "localityHintEnUS": "Booty Bay"
+            }
+          ]
+        },
+        {
+          "rank": "Artisan",
+          "currentCap": 225,
+          "nextCap": 300,
+          "requiredSkill": 225,
+          "requiredCharacterLevel": 35,
+          "method": "quest",
+          "questIDsByFaction": {
+            "AH": 6607
+          },
+          "expectedStarterRecords": [
+            {
+              "npcID": 12919,
+              "expectedFriendlyToFaction": "AH",
+              "expectedAreaID": 15,
+              "localityHintEnUS": "Dustwallow Marsh"
+            }
+          ]
+        }
+      ],
+      "terminalCap": 300
+    }
+  ],
+  "deferredCandidates": [
+    {
+      "skillID": 202,
+      "npcID": 249235,
+      "name": "Kaylaena Springwhisper",
+      "reason": "Forever guide lists multiple ranks and generated/traced NPC location/faction exists; trainer flag absent in inspected composed-source layers, cannot qualify via generic flag policy. Existing Buzzek route covers both factions."
+    }
+  ],
+  "runtimeStatus": "NOT IMPLEMENTED; catalog/design checkpoint only"
+}

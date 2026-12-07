@@ -1,0 +1,22 @@
+P0596 Deterministic Craft Journal catalog
+Verified baseline: 8180fb701789c2118e703210fcc1998ee90427d1
+Candidate runtime version: 0.0.452-dev
+PREWRITE: 441/441 STATIC PASS
+POSTWRITE: 441/441 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: NO RUNTIME FILES CHANGED
+Commit/push performed: NO
+
+Changed paths:
+docs/ROADMAP.md
+docs/design/navigation/P0596_CRAFT_JOURNAL_CATALOG.json
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0596_CRAFT_JOURNAL_CATALOG.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+P0596_MANIFEST.txt
