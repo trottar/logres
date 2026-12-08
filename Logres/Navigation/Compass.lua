@@ -739,6 +739,8 @@ local Compass = Logres:RegisterModule("Compass", {
         end)
         self.nameplateEventFrame = nameplateFrame
 
+        self.motionDriver = CreateFrame("Frame", nil, UIParent)
+        self.motionDriver:Show()
         self.onUpdateHandler = function(_, elapsed)
             self:OnUpdate(elapsed)
         end
@@ -1412,9 +1414,9 @@ function Compass:SetUpdateActive(enabled)
     self.waypointElapsed = 0
 
     if enabled then
-        self.frame:SetScript("OnUpdate", self.onUpdateHandler)
+        self.motionDriver:SetScript("OnUpdate", self.onUpdateHandler)
     else
-        self.frame:SetScript("OnUpdate", nil)
+        self.motionDriver:SetScript("OnUpdate", nil)
     end
 end
 
@@ -2115,7 +2117,7 @@ function Compass:ReconcilePolicy(reason)
     self.policyEligible =
         self.moduleEnabled == true
         and self.immersionEnabled == true
-        and self.context == "world"
+        and (self.context == "world" or self.context == "instance")
 
     if not self.policyEligible then
         self:SetUpdateActive(false)
@@ -2135,7 +2137,7 @@ function Compass:ReconcilePolicy(reason)
         return
     end
 
-    -- World context is the only context in which navigation samples are used.
+    -- World and instance contexts use the same ordinary-source gates.
     -- If a sample is temporarily unavailable, keep the throttled sampler alive
     -- so capability can recover without inventing heading or waypoint state.
     self:SetUpdateActive(true)

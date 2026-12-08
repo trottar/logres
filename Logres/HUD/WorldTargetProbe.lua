@@ -926,10 +926,13 @@ function Probe:SampleGroupAnchors()
                     elseif sanitizedBoolean(readBoolean(anchor.IsForbidden,anchor))~=false then sample.unsafe=sample.unsafe+1
                     else
                         local protected=sanitizedBoolean(readBoolean(anchor.IsProtected,anchor))
-                        local shown=sanitizedBoolean(readBoolean(anchor.IsShown,anchor))
-                        local behind=sanitizedBoolean(readBoolean(C_NamePlateManager and C_NamePlateManager.IsNamePlateUnitBehindCamera,unit))
-                        if protected==false and shown==true and behind==false then sample.accessible=sample.accessible+1
-                        else sample.unsafe=sample.unsafe+1 end
+                        if protected~=false then sample.unsafe=sample.unsafe+1
+                        else
+                            local shown=sanitizedBoolean(readBoolean(anchor.IsShown,anchor))
+                            local behind=sanitizedBoolean(readBoolean(C_NamePlateManager and C_NamePlateManager.IsNamePlateUnitBehindCamera,unit))
+                            if shown==true and behind==false then sample.accessible=sample.accessible+1
+                            else sample.unsafe=sample.unsafe+1 end
+                        end
                     end
                 end
             end

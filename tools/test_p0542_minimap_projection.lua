@@ -276,3 +276,18 @@ assert(live.reason=="ordinary-world-basis-candidate" and live.densityStatus=="no
 assert(owner.minimapProjectionSample==savedSample and owner.minimapProjectionCount==savedCount)
 nearby.QueryQuestGeography=savedQuery;env.C_QuestLog.GetQuestsOnMap=savedRead
 print("P0544 live view is shared read-only geometry, no eligibility rescan or manual sample overwrite PASS")
+
+;(function()
+    local old=env.C_Map.GetMapInfo
+    local mapType,infoID=4,map
+    env.C_Map.GetMapInfo=function()return {mapType=mapType,mapID=infoID,parentMapID=1415} end
+    local v=probe:ReadMinimapProjection(nil,false)
+    assert(v.instanceLocalMap==true,"exact local map ID not admitted")
+    mapType=5;assert(probe:ReadMinimapProjection(nil,false).instanceLocalMap==true)
+    mapType=3;assert(probe:ReadMinimapProjection(nil,false).instanceLocalMap==true)
+    mapType=2;assert(probe:ReadMinimapProjection(nil,false).instanceLocalMap==false)
+    mapType=4;infoID=map+1;assert(probe:ReadMinimapProjection(nil,false).instanceLocalMap==false)
+    infoID=secret;assert(probe:ReadMinimapProjection(nil,false).instanceLocalMap==false)
+    env.C_Map.GetMapInfo=old
+    print("P0610 native local map identity, supported map types and refusal PASS")
+end)()

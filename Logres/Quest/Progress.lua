@@ -432,7 +432,7 @@ local function idListEqual(a,b)
     return true
 end
 local function sameContext(a,b)
-    return a and b and a.map==b.map and a.w==b.w and a.h==b.h
+    return a and b and a.map==b.map and a.w==b.w and a.h==b.h and a.instanced==b.instanced
 end
 -- One bounded generation, advanced in the existing compass motion cadence.
 -- Never publish partial rankings while a zone/log generation is being built.
@@ -558,6 +558,9 @@ function Focus:Pulse()
     end
     local first=self.rank.rows[1]
     local target=first and first.distance and first.id or 0
+    if target==0 and self.cache.context.instanced==true then
+        self.reason="instance-destination-unverified";return
+    end
     -- Keep a confirmed automatic focus within five yards of the nearest.
     if target>0 and current==self.autoID then
         for _,row in ipairs(self.rank.rows) do

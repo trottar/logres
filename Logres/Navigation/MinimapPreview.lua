@@ -1933,6 +1933,7 @@ do
         end
     end
     function Overlay:Context()
+        self.projectionReason=nil;self.projectionMapID=nil;self.projectionMapType=nil;self.projectionInstanceID=nil
         if not self.running or Logres.MinimapLiveActive~=true
             or Logres:GetPreference("immersionEnabled")~=true then return nil,"inactive" end
         -- P0563: ordinary combat state permits read-only projection and
@@ -1947,7 +1948,8 @@ do
         -- projection as P0584. It is not floor qualification.
         local outdoors,instanced=read(IsOutdoors),read(IsInInstance)
         local indoor=outdoors==false and instanced==false
-        if outdoors~=true or instanced~=false then
+        if not ordinary(instanced) or type(instanced)~="boolean" then return nil,"instance-context-unverified" end
+        if instanced==false and outdoors~=true then
             local access=Logres:GetModule("NativeAccess")
             if not (indoor and self.indoorTrialWanted==true and combat==false
                 and access and access.cleanBlipsWanted~=false and access.liveMapLease
@@ -1959,8 +1961,18 @@ do
         local probe=Logres:GetModule("NavigationSourceProbe")
         if not probe or not probe.ReadMinimapProjection then return nil,"projection-unavailable",indoor end
         local view=probe:ReadMinimapProjection(nil,false)
+        self.projectionReason=view.reason
+        self.projectionMapID=view.mapID
+        self.projectionMapType=view.mapType
+        self.projectionInstanceID=view.instanceID
         if view.reason~="ordinary-world-basis-candidate" then return nil,view.reason,indoor end
-        if view.mapType~=3 then return nil,"surface-map-type-unsupported",indoor end
+        if instanced then
+            if view.instanceLocalMap~=true or not number(view.instanceID,0,1000000000)
+                or (view.mapIdentityEvidence~="matched-minimap-map"
+                    and view.mapIdentityEvidence~="world-corroborated-without-minimap-id") then
+                return nil,"instance-floor-unverified",false
+            end
+        elseif view.mapType~=3 then return nil,"surface-map-type-unsupported",indoor end
         if view.shape~="SQUARE" then return nil,"surface-shape-unsupported",indoor end
         if indoor then
             local access=Logres:GetModule("NativeAccess")
@@ -1971,7 +1983,12 @@ do
         view.combat=self.combatMode
         view.surfaceScope="outdoor-zone-trial"
         view.floorKey="outdoor-zone:"..view.mapID
-        if indoor then
+        if instanced then
+            -- Exact native UI map + independently corroborated world basis;
+            -- do not reuse another floor or claim landmark alignment proof.
+            view.surfaceScope="instance-local-map"
+            view.floorKey="instance-map:"..view.instanceID..":"..view.mapID
+        elseif indoor then
             view.surfaceScope="indoor-zone-comparison"
             view.floorKey="indoor-comparison:"..view.mapID
         end
@@ -2031,7 +2048,7 @@ do
         local view=self:Context()
         local prior=self.lastDraw
         if not view or not prior or view.surfaceScope=="indoor-zone-comparison"
-            or view.mapID~=prior.mapID or view.instanceID~=prior.instanceID
+            or view.mapID~=prior.mapID or view.instanceID~=prior.instanceID or view.floorKey~=prior.floorKey
             or view.radius~=prior.radius or view.rotating~=prior.rotating
             or (view.x-prior.x)^2+(view.y-prior.y)^2>25
             or (view.rotating and math.abs(view.facing-prior.facing)>0.05) then return end
@@ -2464,6 +2481,16 @@ do
                     self.view=nil;self.cache=nil;self.dirty=true;self:Clear("indoor-trial-stock-not-ready");return
                 end
             end
+            if view.surfaceScope=="instance-local-map" then
+                local access=Logres:GetModule("NativeAccess")
+                -- Preserve every native group/quest/encounter blip in instances.
+                if access and access.blipTrial then
+                    if self.cleanBlipOwner and not access.blipTrial.pending then self.cleanBlipOwner:UpdateCleanBlipView(view) end
+                    if access.blipTrial then
+                        self.view=nil;self.cache=nil;self.dirty=true;self:Clear("instance-stock-restore-pending");return
+                    end
+                end
+            end
             if self.view and self.view.combat and not view.combat then self.dirty=true end
             self.view=view
             local cache=self:RefreshCache(view)
@@ -2518,6 +2545,7 @@ do
         return {running=self.running==true,reason=self.reason or "inactive",mapID=v.mapID,instanceID=v.instanceID,
             combatPresentation=v.combat==true and self.presented==true,markerInputEnabled=self.presented==true and self.lastClickable==true,
             surfaceScope=v.surfaceScope,zoom=v.zoom,radius=v.radius,
+            projectionReason=self.projectionReason,projectionMapID=self.projectionMapID,projectionMapType=self.projectionMapType,projectionInstanceID=self.projectionInstanceID,
             indoorTrialWanted=self.indoorTrialWanted==true,
             indoorTrialActive=v.surfaceScope=="indoor-zone-comparison" and self.presented==true,
             indoorTrialCueShown=v.surfaceScope=="indoor-zone-comparison" and self.cleanBlipOwner~=nil

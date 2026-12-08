@@ -239,8 +239,13 @@ function Logres:CaptureBugIncident()
     incident.snapshot.selectedPlayerMenu = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("TargetFrameReplacement"):GetPlayerMenuIncidentStatus()
     end), {"ready","eventsReady","requestedVisible","reason","applied","pending"})
+    incident.snapshot.groupLeave = pickTraceStatus(ownedTraceStatus(function()
+        return self:GetModule("HUD"):GetGroupLeaveIncidentStatus()
+    end), {"shown","reason","result","attempts"})
     incident.snapshot.groupAnchorProbe = pickTraceStatus(ownedTraceStatus(function()
-        return self:GetModule("WorldTargetProbe"):GetGroupAnchorIncidentStatus()
+        local probe=self:GetModule("WorldTargetProbe")
+        probe:SampleGroupAnchors()
+        return probe:GetGroupAnchorIncidentStatus()
     end), {"reason","members","visible","accessible","absent","unsafe","refused","unknown","added","addedAccessible"})
     incident.snapshot.gossip = pickTraceStatus(ownedTraceStatus(function()
         return self.NPCGossipPresentation.GetAudit()
@@ -599,7 +604,7 @@ function Logres:CaptureBugIncident()
     local liveMinimapStatus = ownedTraceStatus(function()
         return Logres.LiveMinimapQuests:GetDebugStatus()
     end)
-    incident.snapshot.liveMinimapQuests = pickTraceStatus(liveMinimapStatus, {"running","reason","combatPresentation","markerInputEnabled","mapID","instanceID","surfaceScope","indoorTrialWanted","indoorTrialActive","indoorTrialCueShown","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldMeshGrid","fieldMotionInterval","fieldRebuilds","fieldTranslations","fieldTileWrites","fieldPool","fieldFailures","perimeterReady","perimeterSegments","perimeterFailures","perimeterPool",
+    incident.snapshot.liveMinimapQuests = pickTraceStatus(liveMinimapStatus, {"running","reason","combatPresentation","markerInputEnabled","mapID","instanceID","surfaceScope","projectionReason","projectionMapID","projectionMapType","projectionInstanceID","indoorTrialWanted","indoorTrialActive","indoorTrialCueShown","zoom","radius","densityReason","densitySource","acceptedSource","markerReady","questieState","markerReason","layerPolicy","overlayStrata","overlayLevel","overlayShown","markerStrata","markerLevel","cells","tiles","peakAlpha","regions","croppedRegions","peakPinAlpha","densityGain","compositeAlphaBound","renderPolicy","markerClickReady","peakDensity","fieldGrid","fieldMeshGrid","fieldMotionInterval","fieldRebuilds","fieldTranslations","fieldTileWrites","fieldPool","fieldFailures","perimeterReady","perimeterSegments","perimeterFailures","perimeterPool",
         "densityNativeRows","densityProviderRows","densityChecks","densityTotalChecks","densityPasses","densityPending","densityBatchReason","densityBudgetSubset","densityLimited","densityVetoed","densityWithheld","densityFailures","densityLineStatus","fieldReady","playerX","playerY",
         "objectIndexStatus","objectIndexedRows","objectIndexWithheld","objectQualifiedRows","objectModelStatus","objectChecked","objectLimited","objectDeferred","objectWithheld","objectFailures","nearestObjectID","nearestObjectQuestID","nearestObjectReason",
         "densityCompletenessReason","densityLocalHistoryIncomplete",

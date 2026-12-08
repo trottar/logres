@@ -1220,7 +1220,7 @@ local function runCompassCheck()
 
     local expectedPolicy =
         preferences.immersionEnabled == true
-        and state.context == "world"
+        and (state.context == "world" or state.context == "instance")
 
     local policyMatches =
         debugStatus.immersionEnabled

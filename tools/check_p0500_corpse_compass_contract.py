@@ -25,7 +25,7 @@ assert 'name = "Your body [corpse]", kind = "corpse"' in c
 assert 'self:RefreshCorpseBearing("onupdate")' in c
 assert 'self:RefreshCorpseBearing(reason or "policy")' in c
 assert '"PLAYER_UNGHOST"' in c and '"PLAYER_DEAD"' in c
-assert c.count('self.frame:SetScript("OnUpdate", self.onUpdateHandler)') == 1
+assert c.count('self.motionDriver:SetScript("OnUpdate", self.onUpdateHandler)') == 1
 assert 'incident.snapshot.compassCorpse' in p
 for field in ('corpseAPIAvailable','corpseMarkerShown','corpseSourcePresent',
               'corpseDistanceYards','corpseEdgeCued','lastCorpseReason'):

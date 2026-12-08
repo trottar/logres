@@ -435,6 +435,17 @@ local function projectionID(v, minimum)
     return finite(v) and v >= minimum and v == math.floor(v)
 end
 
+-- P0610: exact native local-map identity, not an instance-type whitelist.
+-- Dungeon/Micro maps and Zone maps (e.g. PvP instances) may be usable.
+-- Never promote a parent continent, instance ID or an ambiguous map to a floor.
+local function instanceLocalMap(map, info)
+    if not projectionID(map,1) or not projectionOrdinary(info) or type(info)~="table"
+        or not projectionID(info.mapID,1) or info.mapID~=map
+        or not projectionID(info.mapType,0) then return false end
+    local kind=info.mapType
+    return kind==3 or kind==4 or kind==5
+end
+
 function Projection:Project(view, point)
     if not projectionOrdinary(view) or type(view) ~= "table"
         or not projectionOrdinary(point) or type(point) ~= "table" then
@@ -566,6 +577,7 @@ function Probe:ReadMinimapProjection(emit, diagnostic)
         if info then
             if projectionID(info.mapType,0) then result.mapType = info.mapType end
             if projectionID(info.parentMapID,0) then result.parentMapID = info.parentMapID end
+            result.instanceLocalMap=instanceLocalMap(result.mapID,info)
         end
         local provider = Logres:GetModule("QuestieDBNearby")
         if diagnostic and provider and provider.GetQuestGeographySnapshot then
@@ -856,17 +868,20 @@ end
 
 function Probe:ReadProximityContext()
     local map=proximityRead(C_Map and C_Map.GetBestMapForUnit,"player")
-    if not projectionID(map,1) or proximityRead(IsInInstance)~=false then return nil end
+    local instanced=proximityRead(IsInInstance)
+    if not projectionID(map,1) or type(instanced)~="boolean" then return nil end
     local info=proximityRead(C_Map.GetMapInfo,map)
     local zone=Enum and Enum.UIMapType and Enum.UIMapType.Zone
-    if not projectionID(zone,0) or type(info)~="table" or not projectionID(info.mapType,0) or info.mapType~=zone then return nil end
+    if instanced then
+        if not instanceLocalMap(map,info) then return nil end
+    elseif not projectionID(zone,0) or type(info)~="table" or not projectionID(info.mapType,0) or info.mapType~=zone then return nil end
     local pos=proximityRead(C_Map.GetPlayerMapPosition,map,"player")
     if type(pos)~="table" and type(pos)~="userdata" then return nil end
     local ok,x,y=pcall(function() return pos:GetXY() end)
     local sized,w,h=pcall(C_Map.GetMapWorldSize,map)
     if not ok or not sized or not finite(x) or not finite(y) or x<0 or x>1 or y<0 or y>1
         or not finite(w) or not finite(h) or w<=0 or h<=0 then return nil end
-    return {map=map,x=x,y=y,w=w,h=h}
+    return {map=map,x=x,y=y,w=w,h=h,instanced=instanced}
 end
 
 -- P0560: independent accepted-log membership, ordinary live objective state,

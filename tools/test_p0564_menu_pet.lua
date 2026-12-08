@@ -44,3 +44,36 @@ owner:EnableInteraction();assert(owner:GetMenuIncidentStatus().mouseOwned);owner
 allowBind=false;owner:OnInitialize();assert(not owner:IsInteractionReady());assert(not owner.interaction.shown and owner.interaction.mouse==false)
 allowBind=true;resource.width=secret;owner:OnInitialize();assert(not owner:IsInteractionReady());assert(not owner.interaction.shown)
 print('P0564 pet lifecycle, ordinary/opaque boundaries, menu footprint/anchor and unavailable geometry refusal PASS')
+
+-- P0610 direct visible group action with native ordinary/instance routing.
+local group,category,raid,canLeave=true,false,false,true
+local home,inside,menus=0,0,0
+local leave=frame();leave.label={SetText=function(_,t)leave.text=t end,SetTextColor=function()end}
+HUD.groupLeaveButton=leave
+local nativeRefusal=false
+local callFail=false
+env.LE_PARTY_CATEGORY_INSTANCE=2
+env.IsInGroup=function(c)if c~=nil then assert(c==2);return category end;return group end
+env.IsInRaid=function()return raid end
+env.PartyUtil={CanLeaveInstance=function()return canLeave end}
+env.C_PartyInfo={LeaveParty=function()assert(not locked and group and not category);if callFail then error("refused") end;home=home+1;return nativeRefusal and false or nil end}
+env.ConfirmOrLeaveParty=function()assert(not locked and group and category and canLeave);inside=inside+1 end
+env.UnitPopup_OpenMenu=function(which,data)assert(which=="SELF" and data.unit=="player" and data.ownerFrame==leave);menus=menus+1 end
+HUD:RefreshGroupLeave();assert(leave.shown and leave.mouse and leave.text=="Leave party")
+HUD:GroupLeaveClick(leave,"LeftButton");assert(home==1 and HUD.groupLeaveResult=="native-requested-unconfirmed")
+HUD:GroupLeaveClick(leave,"RightButton");assert(menus==1 and home==1)
+category=true;HUD:GroupLeaveClick(leave,"LeftButton");assert(inside==0 and HUD.groupLeaveResult=="group-category-changed")
+HUD:GroupLeaveClick(leave,"LeftButton");assert(inside==1 and home==1)
+canLeave=false;HUD:RefreshGroupLeave();assert(leave.text=="Group actions")
+HUD:GroupLeaveClick(leave,"LeftButton");assert(menus==2 and inside==1)
+canLeave=true;HUD:GroupLeaveClick(leave,"LeftButton");assert(inside==1 and HUD.groupLeaveResult=="group-category-changed")
+locked=true;event("PLAYER_REGEN_DISABLED");assert(not leave.mouse and HUD.groupLeaveReason=="combat-deferred")
+HUD:GroupLeaveClick(leave,"LeftButton");assert(inside==1)
+locked=false;event("PLAYER_REGEN_ENABLED");assert(leave.mouse)
+category=false;raid=true;HUD:RefreshGroupLeave();assert(leave.text=="Leave raid")
+callFail=true;HUD:GroupLeaveClick(leave,"LeftButton");assert(HUD.groupLeaveResult=="native-call-refused" and home==1);callFail=false
+nativeRefusal=true;env.C_PartyInfo.LeaveParty=function()return false end;HUD:GroupLeaveClick(leave,"LeftButton");assert(HUD.groupLeaveResult=="native-call-refused")
+category=secret;HUD:RefreshGroupLeave();assert(leave.text=="Group actions");HUD:GroupLeaveClick(leave,"LeftButton");assert(menus==3 and home==1)
+group=secret;HUD:RefreshGroupLeave();assert(not leave.shown and not leave.mouse);HUD:GroupLeaveClick(leave,"LeftButton");assert(menus==3)
+group=false;event("GROUP_ROSTER_UPDATE");assert(not leave.shown)
+print("P0610 direct home/instance/raid leave, native menu fallback, stale-category and restricted/combat refusal PASS")

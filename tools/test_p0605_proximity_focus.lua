@@ -121,7 +121,23 @@ fail=false;assert(F:Auto());complete();assert(focused==101)
 lag=true;x=.79;before=#writes;pulse();assert(#writes==before+1 and F.pending and focused==101);pulse();assert(#writes==before+1);focused=202;F:OnNativeEvent();lag=false;assert(F.autoID==202 and not F.pending)
 -- Invalid membership, unknown context, and restricted geometry must not write.
 ids={0,101,secret};F:Invalidate("log");before=#writes;complete();assert(#writes==before and not F.rank)
-ids={0,101,202,303,404,505,606};F:Invalidate("log");instance=true;complete();assert(#writes==before and not F.rank);instance=false
+ids={0,101,202,303,404,505,606};F:Invalidate("log");instance=true;complete();assert(#writes==before and not F.rank)
+-- Positive native local map identity, not blanket instance exclusion.
+local oldInfo=env.C_Map.GetMapInfo
+local localKind=4
+local infoMap=map
+function env.C_Map.GetMapInfo()return {mapID=infoMap,mapType=localKind}end
+assert(probe:ReadProximityContext().instanced==true)
+localKind=3;assert(probe:ReadProximityContext().instanced==true)
+localKind=5;assert(probe:ReadProximityContext().instanced==true)
+localKind=2;assert(not probe:ReadProximityContext());localKind=4
+infoMap=map+1;assert(not probe:ReadProximityContext());infoMap=map
+complete();assert(F.rank and F.rank.context.instanced==true and #F.rank.ids>0)
+local beforeInstance=#writes
+map=1437;N.mapID=1437;N.areaID=41;infoMap=map;F:Invalidate("instance-floor");complete()
+assert(F.rank and #F.rank.ids==0 and #writes==beforeInstance and F.reason=="instance-destination-unverified")
+map=1436;N.mapID=1436;N.areaID=40;env.C_Map.GetMapInfo=oldInfo;instance=false
+F:Invalidate("instance-exit");before=#writes
 x=secret;complete();assert(#writes==before and not F.rank);x=.51
 F:Invalidate("log");complete();assert(focused==101)
 -- Event registration capability gate, and manual fallback under missing geography.

@@ -1,0 +1,42 @@
+P0610 Instance navigation and explicit group exit
+Verified baseline: 6689afa66170568fd169c05ca1e415f4b78798b2
+Candidate runtime version: 0.0.466-dev
+PREWRITE: 447/447 STATIC PASS
+POSTWRITE: 447/447 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Core/Commands.lua
+Logres/Dev/Panel.lua
+Logres/HUD/HUD.lua
+Logres/HUD/WorldTargetProbe.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/Compass.lua
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Quest/Progress.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0609_PLAYER_MENU_GROUP_ANCHORS.md
+docs/memory/evidence/P0610_INSTANCE_GROUP.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_compass_contract.py
+tools/check_p0500_corpse_compass_contract.py
+tools/check_p0544_live_minimap_quests_contract.py
+tools/check_p0610_instance_navigation_group_leave_contract.py
+tools/test_p0542_minimap_projection.lua
+tools/test_p0544_live_minimap_quests.lua
+tools/test_p0564_menu_pet.lua
+tools/test_p0605_proximity_focus.lua
+tools/test_p0610_instance_compass.lua
+P0610_MANIFEST.txt

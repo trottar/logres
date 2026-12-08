@@ -1114,3 +1114,38 @@ print("P0586/P0587 default-on indoor geography, explicit OFF across reopen, one 
     O:Stop();refusedCorpseAtlas=false;dead=false
     print("P0589 actual prepared combat renderer restart, corpse atlas/distance/edge, resurrection, reuse and restricted/fallback PASS")
 end)()
+
+-- P0610: instance membership alone is not a refusal. The exact local map
+-- and corroborated basis are required; no global native blip suppression.
+;(function()
+    locked=false;outdoors=false;inInstance=true;basis="ordinary-world-basis-candidate"
+    px,py=.5,.5;radius=100;zoom=2;map=1436;sourceStatus="home-zone-index"
+    local original=probe.ReadMinimapProjection
+    local kind,localMap,identity,physical=4,true,"world-corroborated-without-minimap-id",33
+    function probe:ReadMinimapProjection(emit,diagnostic)
+        local v=original(self,emit,diagnostic);v.mapType=kind;v.instanceLocalMap=localMap
+        v.mapIdentityEvidence=identity;v.instanceID=physical;return v
+    end
+    O=fresh();O:Start(shell);assert(O.running and O.view and O.view.surfaceScope=="instance-local-map")
+    assert(O.markers>0 and O.view.floorKey=="instance-map:33:1436")
+    local generation=O.cache.generation;map=1437;O:Tick()
+    assert(O.view.floorKey=="instance-map:33:1437" and O.cache.generation>generation)
+    generation=O.cache.generation;physical=34;O:Tick();assert(O.cache.generation>generation)
+    localMap=false;O:Tick();assert(not O.view and O.reason=="instance-floor-unverified" and O.markers==0)
+    localMap=true;identity="unknown";O:Tick();assert(not O.view)
+    identity="matched-minimap-map";basis="player-world-unavailable";O:Tick()
+    assert(not O.view and O.reason=="player-world-unavailable" and O:GetDebugStatus().projectionReason==basis)
+    basis="ordinary-world-basis-candidate";kind=5;O:Tick();assert(O.view and O.markers>0)
+    kind=3;O:Tick();assert(O.view and O.markers>0)
+    -- Pending native restore must not project a replacement over hidden stock.
+    local restored=0;modules.NativeAccess={blipTrial={clean=true,pending=false}}
+    O.cleanBlipOwner={UpdateCleanBlipView=function(_,view)
+        if view then assert(view.surfaceScope=="instance-local-map");restored=restored+1;modules.NativeAccess.blipTrial.pending=true end
+    end}
+    O:Tick();assert(restored==1 and not O.view and O.reason=="instance-stock-restore-pending")
+    O:Tick();assert(restored==1 and not O.view)
+    modules.NativeAccess.blipTrial=nil;O.cleanBlipOwner=nil;O:Tick();assert(O.view and O.markers>0)
+    inInstance=false;outdoors=true;physical=0;O:Tick();assert(O.view.surfaceScope=="outdoor-zone-trial")
+    O:Stop();modules.NativeAccess=nil;probe.ReadMinimapProjection=original
+    print("P0610 exact instance chart, map/instance transition, restricted fallback and restore-pending PASS")
+end)()

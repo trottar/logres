@@ -1758,7 +1758,7 @@ end
 -- P0586: opt-in indoor ordinary world-basis projection may use the same
 -- clean lease. No new native writer; mismatched or unqualified scope refuses.
 local function cleanScopeEligible(o,view)
-    if not o or not view then return false end
+    if not o or not view or view.surfaceScope=="instance-local-map" then return false end
     if o.ordinaryIndoor==true or view.surfaceScope=="indoor-zone-comparison" then
         return o.ordinaryIndoor==true and view.surfaceScope=="indoor-zone-comparison"
             and o.indoorTrialWanted==true and view.combat==false

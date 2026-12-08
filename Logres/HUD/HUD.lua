@@ -823,10 +823,76 @@ function HUD:GetPlayerMenuGeometry()
     return w,h
 end
 
+-- P0610: explicit group exit independent of the hidden player portrait.
+-- Read ordinary group/lockdown facts; use the same native action as the SELF
+-- menu, including the separate instance-group confirmation/restriction path.
+local function groupRead(fn,...)
+    if type(fn)~="function" or type(issecretvalue)~="function" then return nil end
+    local ok,v=pcall(fn,...)
+    if not ok then return nil end
+    local checked,secret=pcall(issecretvalue,v)
+    if checked and secret==false then return v end
+end
+function HUD:GroupLeaveMode()
+    if groupRead(IsInGroup)~=true then return nil,"group-unverified-or-absent" end
+    local category=LE_PARTY_CATEGORY_INSTANCE
+    if type(issecretvalue)~="function" or issecretvalue(category) or type(category)~="number" then return nil,"group-category-unavailable" end
+    local instance=groupRead(IsInGroup,category)
+    if type(instance)~="boolean" then return nil,"group-category-unverified" end
+    if instance then
+        if groupRead(PartyUtil and PartyUtil.CanLeaveInstance)~=true
+            or type(ConfirmOrLeaveParty)~="function" then return nil,"native-instance-leave-unavailable" end
+        return "instance","ready"
+    end
+    if not C_PartyInfo or type(C_PartyInfo.LeaveParty)~="function" then return nil,"native-leave-unavailable" end
+    return "home","ready"
+end
+function HUD:RefreshGroupLeave()
+    local button=self.groupLeaveButton
+    if not button then return end
+    if not self.root or not self.root:IsShown() or groupRead(IsInGroup)~=true then
+        button:Hide();button:EnableMouse(false);self.groupLeaveMode=nil;self.groupLeaveShown=false;self.groupLeaveReason="not-grouped-or-hidden";return
+    end
+    local mode,reason=self:GroupLeaveMode()
+    local unlocked=groupRead(InCombatLockdown)==false
+    local clickable=unlocked and (mode~=nil or type(UnitPopup_OpenMenu)=="function")
+    self.groupLeaveMode=mode
+    button.label:SetText(mode and (groupRead(IsInRaid)==true and "Leave raid" or "Leave party") or "Group actions")
+    button:EnableMouse(clickable)
+    button.label:SetTextColor(0.88,0.78,0.58,clickable and 1 or 0.45)
+    button:Show();self.groupLeaveShown=true;self.groupLeaveReason=unlocked and reason or "combat-deferred"
+end
+function HUD:GroupLeaveClick(button,mouse)
+    if button~=self.groupLeaveButton or not self.root or not self.root:IsShown()
+        or not button:IsShown() or groupRead(InCombatLockdown)~=false or groupRead(IsInGroup)~=true then return end
+    local mode,reason=self:GroupLeaveMode()
+    if mouse=="LeftButton" and mode~=self.groupLeaveMode then
+        self.groupLeaveResult="group-category-changed";self:RefreshGroupLeave();return
+    end
+    local ok,value
+    self.groupLeaveAttempts=(self.groupLeaveAttempts or 0)+1
+    if mouse=="LeftButton" and mode=="home" then
+        ok,value=pcall(C_PartyInfo.LeaveParty)
+    elseif mouse=="LeftButton" and mode=="instance" then
+        ok,value=pcall(ConfirmOrLeaveParty)
+    elseif (mouse=="RightButton" or mouse=="LeftButton" and not mode) and type(UnitPopup_OpenMenu)=="function" then
+        ok,value=pcall(UnitPopup_OpenMenu,"SELF",{ownerFrame=button,unit="player"})
+    else self.groupLeaveResult=reason;return end
+    -- Native execution/confirmation is not proved by a successful Lua call.
+    local checked,secret=pcall(issecretvalue,value)
+    self.groupLeaveResult=ok and not (checked and secret==false and value==false)
+        and "native-requested-unconfirmed" or "native-call-refused"
+end
+function HUD:GetGroupLeaveIncidentStatus()
+    return {shown=self.root and self.root:IsShown() and self.groupLeaveShown==true or false,reason=self.groupLeaveReason or "not-read",
+        result=self.groupLeaveResult or "not-requested",attempts=self.groupLeaveAttempts or 0}
+end
+
 function HUD:UpdateAllies()
     for index = 1, #ALLY_UNITS do
         self:UpdateAllyUnit(ALLY_UNITS[index])
     end
+    self:RefreshGroupLeave()
 end
 
 function HUD:UpdateTarget()
@@ -2608,6 +2674,16 @@ function HUD:OnInitialize()
         self.allyRowsByUnit[unit] = row
     end
 
+    local groupLeave=CreateFrame("Button",nil,allyAnchor)
+    groupLeave:SetSize(184,20)
+    groupLeave:SetPoint("TOPLEFT",allyAnchor,"BOTTOMLEFT",0,-3)
+    local label=groupLeave:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    label:SetAllPoints(groupLeave);label:SetJustifyH("LEFT")
+    label:SetShadowColor(0,0,0,0.94);label:SetShadowOffset(1,-1)
+    groupLeave.label=label;groupLeave:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    groupLeave:SetScript("OnClick",function(button,mouse) self:GroupLeaveClick(button,mouse) end)
+    groupLeave:EnableMouse(false);groupLeave:Hide();self.groupLeaveButton=groupLeave
+
     local healthEventFrame = CreateFrame("Frame")
     healthEventFrame:SetScript("OnEvent", function(_, event, unit)
         if event == "PLAYER_DEAD" or event == "PLAYER_ALIVE"
@@ -2862,7 +2938,9 @@ function HUD:OnInitialize()
     local allyRosterEventFrame = CreateFrame("Frame")
     allyRosterEventFrame:SetScript("OnEvent", function(_,event)
         -- PET_UI_UPDATE is also used by the native PetFrame's lifecycle.
-        if event=="PET_UI_UPDATE" or event=="UNIT_PET" then
+        if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
+            self:RefreshGroupLeave()
+        elseif event=="PET_UI_UPDATE" or event=="UNIT_PET" then
             self:RefreshPetRow(event)
         else
             self.petRowEvent=event
@@ -2935,6 +3013,8 @@ function HUD:OnEnable()
     end
 
     self.allyRosterEventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+    self.allyRosterEventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    self.allyRosterEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     self.allyRosterEventFrame:RegisterUnitEvent("UNIT_PET", "player")
     local registered,result=pcall(self.allyRosterEventFrame.RegisterEvent,self.allyRosterEventFrame,"PET_UI_UPDATE")
     self.petUIEventRegistered=registered and not issecretvalue(result) and result~=false
