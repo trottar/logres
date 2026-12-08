@@ -1,7 +1,8 @@
 local root=assert(arg[1]);local f=assert(io.open(root..'/Logres/Immersion/TargetFrameReplacement.lua','rb'));local src=f:read('*a');f:close()
 local T;local locked=false;local writes=0;local failure
 local L={RegisterModule=function(_,name,opts)T={options=opts};return T end}
-local env={Logres=L,InCombatLockdown=function()return locked end,
+L.GetPreference=function()return true end -- existing screen-mode restoration seam
+local env={Logres=L,issecretvalue=function()return false end,InCombatLockdown=function()return locked end,
  RegisterUnitWatch=function()end,UnregisterUnitWatch=function()end}
 env._G=env;setmetatable(env,{__index=_G})
 assert(load(src,'actual-target-owner','t',env))(nil,L)

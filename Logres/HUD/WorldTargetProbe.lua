@@ -876,12 +876,84 @@ function Probe:ObserveSecondaryVisualEligibility(event, eventUnit, observation)
     return "inconclusive"
 end
 
-function Probe:RunDevNameplateLifecycleStatus(emit)
-    -- Reads only addon-owned scalar observations; no live protected reads.
-    local lines = self:GetNameplateLifecycleLines()
-    for i = 1, #lines do emit(lines[i]) end
+-- P0609: bounded group-anchor evidence. No friendly CVar change, native
+-- frame enumeration, stored anchor, protected mutation or renderer claim.
+local function groupMember(unit)
+    if sanitizedBoolean(readBoolean(UnitIsPlayer, unit)) ~= true
+        or sanitizedBoolean(readBoolean(UnitIsUnit, unit, "player")) ~= false then return false end
+    if sanitizedBoolean(readBoolean(UnitInParty, unit)) == true then return true end
+    local source, index = callOrdinary(UnitInRaid, unit)
+    return source.ok and not source.secret and source.present and type(index) == "number"
+        and index >= 1 and index <= 40 and index % 1 == 0
 end
 
+function Probe:ObserveGroupAnchorEvent(event, eventUnit, observation)
+    if event ~= "NAME_PLATE_UNIT_ADDED" or not observation then return end
+    local unit = ordinaryNameplateToken(eventUnit)
+    if not unit or not groupMember(unit) then return end
+    self.groupAnchorAdded = (self.groupAnchorAdded or 0) + 1
+    if observation.anchorSafe == true then
+        self.groupAnchorAddedAccessible = (self.groupAnchorAddedAccessible or 0) + 1
+    end
+end
+
+function Probe:SampleGroupAnchors()
+    local sample = {members=0, visible=0, accessible=0, absent=0, unsafe=0, refused=0,
+        unknown=0, reason="group-state-unverified"}
+    self.groupAnchorSample = sample
+    local raid = sanitizedBoolean(readBoolean(IsInRaid))
+    local group = sanitizedBoolean(readBoolean(IsInGroup))
+    if raid == nil or group == nil then return sample end
+    if not group and not raid then sample.reason="not-grouped";return sample end
+    sample.reason="roster-sampled"
+    local prefix, limit = raid and "raid" or "party", raid and 40 or 4
+    for i=1,limit do
+        local unit=prefix..i
+        local exists = readBoolean(UnitExists, unit)
+        if exists.secret or exists.failure or not exists.ok then
+            sample.unknown=sample.unknown+1
+        elseif exists.value==true then
+            local selfUnit=sanitizedBoolean(readBoolean(UnitIsUnit,unit,"player"))
+            if selfUnit==nil then sample.unknown=sample.unknown+1
+            elseif not selfUnit then
+                if not groupMember(unit) then sample.unknown=sample.unknown+1
+                else
+                    sample.members=sample.members+1
+                    if sanitizedBoolean(readBoolean(UnitIsVisible,unit))==true then sample.visible=sample.visible+1 end
+                    local source, anchor=readEventNameplate(unit)
+                    if not source.ok or source.secret then sample.refused=sample.refused+1
+                    elseif not source.present then sample.absent=sample.absent+1
+                    elseif sanitizedBoolean(readBoolean(anchor.IsForbidden,anchor))~=false then sample.unsafe=sample.unsafe+1
+                    else
+                        local protected=sanitizedBoolean(readBoolean(anchor.IsProtected,anchor))
+                        local shown=sanitizedBoolean(readBoolean(anchor.IsShown,anchor))
+                        local behind=sanitizedBoolean(readBoolean(C_NamePlateManager and C_NamePlateManager.IsNamePlateUnitBehindCamera,unit))
+                        if protected==false and shown==true and behind==false then sample.accessible=sample.accessible+1
+                        else sample.unsafe=sample.unsafe+1 end
+                    end
+                end
+            end
+        end
+    end
+    return sample
+end
+
+function Probe:GetGroupAnchorIncidentStatus()
+    local s=self.groupAnchorSample or {}
+    return {reason=s.reason or "not-sampled",members=s.members,visible=s.visible,
+        accessible=s.accessible,absent=s.absent,unsafe=s.unsafe,refused=s.refused,
+        unknown=s.unknown,added=self.groupAnchorAdded or 0,
+        addedAccessible=self.groupAnchorAddedAccessible or 0}
+end
+
+function Probe:RunDevNameplateLifecycleStatus(emit)
+    local lines = self:GetNameplateLifecycleLines()
+    for i = 1, #lines do emit(lines[i]) end
+    local s=self:SampleGroupAnchors()
+    emit(string.format("Group anchor probe: %s; members=%d visible=%d accessible=%d absent=%d unsafe=%d refused=%d unknown=%d; ADD=%d accessible ADD=%d",
+        s.reason,s.members,s.visible,s.accessible,s.absent,s.unsafe,s.refused,s.unknown,
+        self.groupAnchorAdded or 0,self.groupAnchorAddedAccessible or 0))
+end
 -- P0441: opt-in world display may request a short-lived, ordinary anchor
 -- during nameplate events. It never writes to the Blizzard frame.
 -- P0440's read-only lifecycle observations remain independent.
@@ -1369,6 +1441,7 @@ function Probe:OnInitialize()
     lifecycleFrame:SetScript("OnEvent", function(_, event, unit)
         if self.moduleEnabled ~= true then return end
         local observation = self:ObserveNameplateLifecycle(event, unit)
+        self:ObserveGroupAnchorEvent(event, unit, observation)
         -- Preserve independent threat provenance; its 0/1/2/3 status
         -- must NOT determine whether Blizzard or Logres draws a nameplate.
         self:ObserveSecondaryThreat(event, unit, observation)

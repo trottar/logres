@@ -15,6 +15,9 @@ local TargetFrameReplacement =
             self.contextualSuppressedCount = 0
             self.lastError = nil
             self.lastReason = "not-yet-requested"
+            self.playerMenuReason = "not-built"
+            self.playerMenuReady = false
+            self.playerMenuEventsReady = false
 
             local interaction = CreateFrame(
                 "Button",
@@ -46,6 +49,7 @@ local TargetFrameReplacement =
 
         OnEnable = function(self)
             self.eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+            self.playerMenuEventsReady = self:RegisterPlayerMenuEvents()
 
             self:SubscribePreferences(function(_, _, changes)
                 if changes.screenSpaceEnemyFrameEnabled and self.appliedEnabled then
@@ -295,6 +299,166 @@ function TargetFrameReplacement:RefreshScreenPresentation()
     if ok and hud and type(hud.UpdateTarget) == "function" then hud:UpdateTarget() end
 end
 
+-- P0609: selected-player menu is a separate, visibly labelled secure control.
+-- It never borrows a hidden world plate or the opt-out enemy hit rectangle.
+local function playerMenuRead(fn, ...)
+    if type(fn) ~= "function" or type(issecretvalue) ~= "function" then return nil, false end
+    local ok, value = pcall(fn, ...)
+    if not ok then return nil, false end
+    local checked, secret = pcall(issecretvalue, value)
+    if not checked or secret ~= false then return nil, false end
+    return value, true
+end
+
+local function playerMenuUnlocked()
+    local value, ok = playerMenuRead(InCombatLockdown)
+    return ok and value == false
+end
+
+function TargetFrameReplacement:RegisterPlayerMenuEvents()
+    local function register(fn, ...)
+        local result, ok = playerMenuRead(fn, self.eventFrame, ...)
+        return ok and result ~= false
+    end
+    return register(self.eventFrame.RegisterEvent, "PLAYER_TARGET_CHANGED")
+        and register(self.eventFrame.RegisterEvent, "PLAYER_ENTERING_WORLD")
+        and register(self.eventFrame.RegisterEvent, "PLAYER_REGEN_DISABLED")
+        and register(self.eventFrame.RegisterUnitEvent, "UNIT_NAME_UPDATE", "target")
+end
+
+function TargetFrameReplacement:BuildPlayerMenu()
+    if self.playerMenuReady then return true end
+    if self.playerMenuBuildFailed or not playerMenuUnlocked()
+        or not self.playerMenuEventsReady or type(RegisterStateDriver) ~= "function" then
+        self.playerMenuReason = "secure-menu-capability-unavailable"
+        return false
+    end
+    local ok = pcall(function()
+        local button = CreateFrame("Button", "LogresSelectedPlayerMenu", UIParent,
+            "SecureUnitButtonTemplate,SecureHandlerStateTemplate")
+        self.playerMenu = button
+        button:Hide()
+        button:SetSize(198, 34)
+        assert(Logres.Layout.Bind(button, "targetFallback", "CENTER", "CENTER") == true)
+        button:SetFrameStrata("HIGH")
+        button:SetFrameLevel(102)
+        button:RegisterForClicks("AnyUp")
+        button:SetAttribute("unit", "target")
+        button:SetAttribute("*type1", "target")
+        button:SetAttribute("*type2", "togglemenu")
+        -- The native driver may hide on combat/no target; it never shows.
+        -- Only an ordinary fresh target classification below may show it.
+        button:SetAttribute("_onstate-logresplayermenu", [[
+            if newstate == "hide" then self:Hide() end
+        ]])
+        local name = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        name:SetPoint("TOP", button, "TOP", 0, 0)
+        name:SetWidth(190)
+        name:SetJustifyH("CENTER")
+        local color = Logres.Theme.hudTypography.targetName
+        name:SetTextColor(color[1], color[2], color[3], color[4])
+        name:SetShadowColor(0, 0, 0, .96)
+        name:SetShadowOffset(1, -1)
+        local cue = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cue:SetPoint("TOP", name, "BOTTOM", 0, -3)
+        cue:SetTextColor(.85, .75, .56, 1)
+        cue:SetText("Player actions  ·  Right-click")
+        self.playerMenuName = name
+        local result, registered = playerMenuRead(RegisterStateDriver, button,
+            "logresplayermenu", "[combat] hide; [@target,noexists] hide; ready")
+        assert(registered and result ~= false)
+        button:EnableMouse(true)
+    end)
+    if not ok then
+        if self.playerMenu then pcall(self.playerMenu.Hide, self.playerMenu) end
+        self.playerMenuBuildFailed = true
+        self.playerMenuReason = "secure-menu-build-refused"
+        return false
+    end
+    self.playerMenuReady = true
+    self.playerMenuReason = "ready-hidden"
+    return true
+end
+
+function TargetFrameReplacement:HidePlayerMenu(reason)
+    self.playerMenuRequestedVisible = false
+    if not playerMenuUnlocked() then
+        self.playerMenuReason = "secure-driver-hide-deferred"
+        return true -- native driver owns combat hide, no protected write here
+    end
+    if self.playerMenu then self.playerMenu:Hide() end
+    self.playerMenuReason = reason or "hidden"
+    return true
+end
+
+function TargetFrameReplacement:PlayerMenuFailOpen(reason)
+    -- Preserve stock information/interaction before retiring our own surface.
+    local restored = true
+    if self.appliedEnabled then
+        local ok, result = pcall(self.DisableReplacement, self, "player-menu-fail-open")
+        restored = ok and result == true
+    end
+    if restored then
+        self.requestedEnabled = false
+        self.pending = false
+        self.lastReason = "player-menu-fail-open"
+        self.lastError = reason
+    else
+        -- If restoration itself refused, do not pretend the old identity
+        -- still owns the menu. Keep any surviving visible control generic.
+        if self.playerMenuName then pcall(self.playerMenuName.SetText, self.playerMenuName, "Target") end
+        self.lastReason = "player-menu-restore-refused"
+        self.lastError = "player-menu-stock-restore-refused"
+    end
+    self.playerMenuReason = reason
+    return false
+end
+
+function TargetFrameReplacement:RefreshPlayerMenu()
+    if not playerMenuUnlocked() then
+        self.playerMenuRequestedVisible = false
+        self.playerMenuReason = "combat-driver-hide"
+        return true
+    end
+    if not self.appliedEnabled or Logres:GetPreference("immersionEnabled") ~= true
+        or Logres:GetPreference("screenSpaceEnemyFrameEnabled") == true then
+        return self:HidePlayerMenu("native-or-screen-menu")
+    end
+    local exists, known = playerMenuRead(UnitExists, "target")
+    if not known or (exists ~= nil and type(exists) ~= "boolean") then
+        return self:PlayerMenuFailOpen("target-existence-unverified")
+    end
+    if exists ~= true then return self:HidePlayerMenu("no-target") end
+    local player, playerKnown = playerMenuRead(UnitIsPlayer, "target")
+    if not playerKnown or type(player) ~= "boolean" then
+        return self:PlayerMenuFailOpen("target-player-unverified")
+    end
+    if not player then return self:HidePlayerMenu("not-player") end
+    local own, ownKnown = playerMenuRead(UnitIsUnit, "target", "player")
+    if not ownKnown or type(own) ~= "boolean" then
+        return self:PlayerMenuFailOpen("target-self-unverified")
+    end
+    if own then return self:HidePlayerMenu("self-menu-retained") end
+    if not self:BuildPlayerMenu() then return self:PlayerMenuFailOpen(self.playerMenuReason) end
+    local shown = pcall(function()
+        -- The name is secret-capable: direct native forwarding only. The
+        -- static action caption remains visible even if the name is absent.
+        self.playerMenuName:SetText(UnitName("target"))
+        self.playerMenu:Show()
+    end)
+    if not shown then return self:PlayerMenuFailOpen("player-menu-consumer-refused") end
+    self.playerMenuRequestedVisible = true
+    self.playerMenuReason = "selected-player-menu"
+    return true
+end
+
+function TargetFrameReplacement:GetPlayerMenuIncidentStatus()
+    return {ready=self.playerMenuReady==true, eventsReady=self.playerMenuEventsReady==true,
+        requestedVisible=self.playerMenuRequestedVisible==true,
+        reason=self.playerMenuReason or "not-built", applied=self.appliedEnabled==true,
+        pending=self.pending==true}
+end
+
 function TargetFrameReplacement:EnableInteraction()
     if Logres:GetPreference("screenSpaceEnemyFrameEnabled") ~= true then
         self:DisableInteraction()
@@ -362,17 +526,23 @@ function TargetFrameReplacement:RestoreStock(snapshot)
 end
 
 function TargetFrameReplacement:EnableReplacement(reason)
-    if InCombatLockdown() then
+    if not playerMenuUnlocked() then
         self.pending = true
         self.lastReason = reason or "deferred-enable"
         return false
+    end
+    -- If the ordinary player menu cannot be built, do not suppress the
+    -- only remaining native target action surface when screen fallback is off.
+    if Logres:GetPreference("screenSpaceEnemyFrameEnabled") ~= true
+        and not self:BuildPlayerMenu() then
+        return self:PlayerMenuFailOpen(self.playerMenuReason)
     end
     if self.appliedEnabled then
         local ok = pcall(self.EnableInteraction, self)
         self.pending = not ok
         self.lastError = not ok and "screen interaction update refused" or nil
         self.lastReason = reason or "already-applied"
-        return ok
+        return ok and self:RefreshPlayerMenu()
     end
 
     local snapshot, captureError = self:CaptureStock()
@@ -448,7 +618,7 @@ function TargetFrameReplacement:EnableReplacement(reason)
     self.lastError = nil
     self.lastReason = reason or "enabled"
 
-    return true
+    return self:RefreshPlayerMenu()
 end
 
 function TargetFrameReplacement:DisableReplacement(reason)
@@ -460,6 +630,7 @@ function TargetFrameReplacement:DisableReplacement(reason)
 
         pcall(function()
             self:DisableInteraction()
+            self:HidePlayerMenu("stock-retained")
         end)
 
         self.contextualSuppressedCount = 0
@@ -503,6 +674,7 @@ function TargetFrameReplacement:DisableReplacement(reason)
     local interactionDisabled, interactionError =
         pcall(function()
             self:DisableInteraction()
+            self:HidePlayerMenu("stock-restored")
         end)
 
     self.appliedEnabled = false
@@ -558,6 +730,7 @@ function TargetFrameReplacement:HandleEvent(event)
         self:ApplyRequestedState("PLAYER_REGEN_ENABLED")
         self:RefreshScreenPresentation()
     end
+    if self.appliedEnabled then self:RefreshPlayerMenu() end
 end
 
 function TargetFrameReplacement:GetRecoveryStatus()

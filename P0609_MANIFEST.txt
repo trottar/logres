@@ -1,0 +1,31 @@
+P0609 Selected player menu and group-anchor capability
+Verified baseline: ad7daf0cc1e0a2e3d972d6776d63588c6f2b66ff
+Candidate runtime version: 0.0.465-dev
+PREWRITE: 446/446 STATIC PASS
+POSTWRITE: 446/446 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/WorldTargetProbe.lua
+Logres/Immersion/TargetFrameReplacement.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0608_AUTO_FOCUS_CHECK.md
+docs/memory/evidence/P0609_PLAYER_MENU_GROUP_ANCHORS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0609_player_menu_group_probe_contract.py
+tools/test_p0466_names_defaults.lua
+tools/test_p0471_target_crest.lua
+tools/test_p0609_player_menu_group_probe.lua
+P0609_MANIFEST.txt

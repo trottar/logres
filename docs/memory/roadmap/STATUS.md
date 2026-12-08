@@ -3051,3 +3051,6 @@ P0606 `7b72a8f` verified; user approves journal except opacity. L-090 PARTIAL, L
 ## P0608 — Automatic focus checkbox (2026-12-07)
 
 P0607 `44f184e5` verified; screenshot translucent journal, 1 local/34 accepted, Auto Selected, focused Explosive Consultation 694yd. L-089/090 PARTIAL; no comparative opacity or movement/manual/cycle proof. Match tracker [x]/[ ] in right-side Auto status, preserve Waiting/Unavailable, selected diamond, scroll, focus and waypoint. Client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0608_AUTO_FOCUS_CHECK.md.
+
+## P0609 — Selected player menu and group-anchor capability (2026-12-07)
+P0608 `ad7daf0c` verified; user approves checkbox. User requests group-only green world plates and player invite/whisper/inspect access; L-075 OPEN, L-091 BLOCKED on group-only anchor proof. Selected-player visible secure menu uses native togglemenu, OOC only, restore stock on refusal; no friendly CVar change, no group/raid frame suppression. Existing Phase H Nameplate Lifecycle now samples bounded roster anchors and group ADD evidence. Green renderer deferred, client UNVERIFIED. L-025 deferred. Evidence: docs/memory/evidence/P0609_PLAYER_MENU_GROUP_ANCHORS.md.

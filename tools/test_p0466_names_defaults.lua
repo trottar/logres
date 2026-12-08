@@ -97,7 +97,11 @@ local inputCalls=0
 T.interaction={EnableMouse=function(self,v)self.mouse=v;inputCalls=inputCalls+1 end,
  Hide=function(self)self.hidden=true end}
 local enabledScreen=false
-local tenv={TargetFrameReplacement=T,Logres={GetPreference=function()return enabledScreen end},
+-- P0609's separate selected-player owner is exercised in its own full-module
+-- fixture. Keep this historical screen-interaction seam isolated.
+T.BuildPlayerMenu=function()return true end
+T.RefreshPlayerMenu=function()return true end
+local tenv={TargetFrameReplacement=T,playerMenuUnlocked=function()return not locked end,Logres={GetPreference=function()return enabledScreen end},
  InCombatLockdown=function()return locked end,RegisterUnitWatch=function()end,UnregisterUnitWatch=function()end}
 setmetatable(tenv,{__index=_G})
 local target=read("Logres/Immersion/TargetFrameReplacement.lua")

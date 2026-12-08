@@ -1,11 +1,11 @@
 # P0486:q35 PASS;P0487;L-030 PARTIAL.
 # L-075/076 OPEN;P0573;P0574;P0575;P0576 PASS;P0577;P0578 PASS;P0579 FAIL;P0580 PASS;P0581 PASS;P0582;P0572 PASS;P0571;P0570 PASS;P0569 PARTIAL;P0568 PASS;P0567 PARTIAL;P0566 PARTIAL;P0565 FAIL;P0566 R0 REFUSED;P0564/63 FAIL;P0562 combat FAIL/OOC PASS;P0561 PARTIAL;P0560 PASS/PARTIAL;P0559 FAIL;P0557/58 BLOCKED;P0556 PARTIAL;P0555 FAIL;P0554;P0553 FAIL;P0552 PASS;P0551/P0549;P0548 PASS;P0547 PARTIAL;P0546 FAIL;L-074 PARTIAL;P0545/P0544 FAIL;P0543 PASS;L-072 PARTIAL.
 # P0490 hover PASS/combat FAIL;P0491 PASS/fade FAIL.
-# P0492 fade;P0493 sibling,P0494 tags.
+# P0492 fade;P0493 sibling,P0494 tags
 # OOC0; combat main/Bar4=1, side/pet=.85, utility/Bar5=.75.
 # P0497 PASS;P0501 L-002 UNVERIFIED.
 # P0499 PASS;P0500;P0502 camera PASS;
-# P0505 PASS;P0506;P0507 FAIL;P0508.
+# P0505 PASS;P0506;P0507 FAIL;P0508
 # P0510/11 pending;P0512 PARTIAL;P0513 PASS;P0514 q579;P0515/16 L-041/062.
 # L-056 BLOCKED protected.
 # P0485 FAIL.
@@ -74,10 +74,10 @@ L-002 native Continue-only OPEN. R2 addon geometry diagnostics only,
 P0372 `39f404c` PASS. P0373 v0.0.260-dev, checker #243: trainer purchase FAIL; Trainer denial shows cause and restores native stock; guards intact. Quest popup L-002/L-005 FAIL: keep safe Blizzard fallback; record QUEST_COMPLETE ownership/fallback. L-001 FAIL, L-021 PASS, L-019 BLOCKED. P0378 ZIP; P0377 R0-R3 REFUSED, choice; L-035/L-038; P0376, P0375, P0374; P0373 claim unconfirmed; L-034 OPEN. P0372 R0–R3 and P0373 R0/R1 checker REFUSED; P0371 R0/R1 REFUSED; P0362 P0363 P0367 P0368 P0370; P0369 R0/R1, P0366 R0, P0365 R0, P0364 R0; P0337 `cfdc07af`; P0354 R0 P0354 R1 P0354 R2 check_memory_health.py; P0355 R0 P0355 R1, P0358 R0, P0361 R0 handoff. D-046/D-047/D-048 and L-022/L-027/L-028/L-031/L-033 OPEN/DEFERRED. No polling/secret reads.
 # P0361 — ImmersionController diagnostic owner; CURRENT.md authoritative
 
-P0360 `8963fb1d` 231/231 STATIC; WoW UNVERIFIED. P0361 moves read-only immersioncheck to Immersion/Controller; Commands, Phase D, schema3/D-048 and camera unchanged; #232. P0321 GossipFrame FIRST client gate, L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refusals retained; P0337 `cfdc07af`. P0361 R0 handoff error (premature client deployment instructions) corrected in R1; no WSL result from R0 recorded. P0361 unverified.
+P0360 `8963fb1d` 231/231 STATIC; WoW UNVERIFIED. P0361 moves read-only immersioncheck to Immersion/Controller; Commands, Phase D, schema3/D-048 and camera unchanged; #232. P0321 GossipFrame FIRST client gate, L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refusals retained; P0337 `cfdc07af`. P0361 R0 handoff error (premature deploy instructions) corrected in R1; no WSL result from R0 recorded. P0361 unverified.
 # P0360 — D-026 TargetFrame diagnostic seam; CURRENT.md authoritative
 
-P0359 `6ec4b5a` 230/230 STATIC, WoW UNVERIFIED. Read-only D-026 TargetFrame check moves to TargetFrameReplacement; Commands, target auras and native target-of-target/focus/boss/party unchanged. Historical target checker rehomes diagnostic-only assertions; P0359 #230 ceiling becomes floor. Candidate `0.0.249-dev`, #231, 94 Lua, 120 actions/38 previews; schema3, D-046, D-047 camera and D-048 selectors unchanged. No runtime frame mutation, secret inspection, event or polling. P0321 GossipFrame restore FIRST contingent client gate; L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refused with zero writes and remain preserved. P0337 `cfdc07af` retained. WoW unverified.
+P0359 `6ec4b5a` 230/230 STATIC, WoW UNVERIFIED. Read-only D-026 TargetFrame check moves to TargetFrameReplacement; Commands, target auras and native target-of-target/focus/boss/party unchanged. Historical target checker rehomes diagnostic-only assertions; P0359 #230 ceiling becomes floor. Candidate `0.0.249-dev`, #231, 94 Lua, 120 actions/38 previews; schema3, D-046, D-047 camera and D-048 selectors unchanged. No runtime frame mutation, secret inspection, event or polling. P0321 GossipFrame restore FIRST contingent client gate; L-022/L-027/L-028 OPEN, L-019 BLOCKED, L-031 deferred. P0354 R0/R1/R2 check_memory_health.py, P0355 R0/R1 and P0358 R0 refused with zero writes preserved. P0337 `cfdc07af` retained. WoW unverified.
 # P0359 — D-026 PlayerFrame diagnostic seam; CURRENT.md authoritative
 
 P0359 read-only PlayerFrame diagnostics; native unchanged. P0358 R1 229 STATIC, WoW UNVERIFIED; P0321 gate, L-019/L-022/L-027/L-028/L-031 unresolved; see evidence.
@@ -91,7 +91,7 @@ P0357 objective-progress diagnostics to quest module; P0356 227 STATIC, WoW UNVE
 
 P0356 XP/P0355 primary stock ownership: evidence/handoffs. P0321/L-019 BLOCKED, L-022/L-027/L-028 OPEN; refusals below.
 ## Safety gates and negative evidence
-P0321 GossipFrame restoration FIRST client gate;L-022 focused-quest artifact, L-027 native popup, L-028 target debuffs OPEN; L-019 distribution BLOCKED; L-031 natural compass validation DEFERRED. UNVERIFIED. P0354 R0 Git SHA guard, P0354 R1 check_checker_version_policy.py, P0354 R2 check_memory_health.py: REFUSED with zero tracked writes; P0354 R3 passed. P0355 R0 handoff assertion REFUSED before shadow checks, zero tracked writes. P0355 R1 historical P0354 checker REFUSED at 191/226 because check_memory_health.py marker missing; zero tracked writes. P0353 R0 checker refusal preserved. See `docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md`, `docs/memory/handoffs/P0353_FULL_HANDOFF_ARCHIVE.md`, and P0355 evidence. P0337 `cfdc07af` and D-046 preview-first, D-047 frozen camera, D-048 offline only preserved.
+P0321 GossipFrame restoration FIRST client gate;L-022 focused-quest artifact, L-027 native popup, L-028 target debuffs OPEN; L-019 distribution BLOCKED; L-031 natural compass validation DEFERRED. UNVERIFIED. P0354 R0 Git SHA guard, P0354 R1 check_checker_version_policy.py, P0354 R2 check_memory_health.py: REFUSED zero tracked writes; P0354 R3 passed. P0355 R0 handoff assertion REFUSED before shadow checks, zero tracked writes. P0355 R1 historical P0354 checker REFUSED at 191/226 because check_memory_health.py marker missing; zero tracked writes. P0353 R0 checker refusal preserved. See `docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md`, `docs/memory/handoffs/P0353_FULL_HANDOFF_ARCHIVE.md`, and P0355 evidence. P0337 `cfdc07af` and D-046 preview-first, D-047 frozen camera, D-048 offline only preserved.
 ## Next action
-P0583/84/86–88 PASS;P0585 FAIL;P0589 R1 PASS;P0590 FAIL;P0591 PASS;P0592 reject;P0593 PARTIAL;P0594/95;P0596;P0597/98/99;P0600–04;P0605 FAIL;P0606–08.
+P0583/84/86–88 PASS;P0585 FAIL;P0589 R1 PASS;P0590 FAIL;P0591 PASS;P0592 reject;P0593 PARTIAL;P0594/95;P0596;P0597/98/99;P0600–04;P0605 FAIL;P0606/07;P0608 PASS;P0609;L-091 BLOCKED.
 P0317 P0318 P0319 P0320 P0321 P0322 P0323 P0324 P0325 P0326 P0327 P0328 P0329 P0330 P0331 P0332 P0333 P0334 P0335 P0336 P0337 P0338 P0339 P0340 P0341 P0342 P0343 P0344 P0345 P0346 P0347 P0348 P0349 P0350 P0351 P0352 P0353 P0354 P0355
