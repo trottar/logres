@@ -59,6 +59,20 @@ end
 targetKind='npc';event('PLAYER_TARGET_CHANGED');assert(not T.playerMenu.shown and T.appliedEnabled)
 targetKind='self';event('PLAYER_TARGET_CHANGED');assert(not T.playerMenu.shown)
 targetKind='player';event('PLAYER_TARGET_CHANGED');assert(T.playerMenu.shown)
+-- P0619: source-qualified native controller menu fallback, only while chart open.
+local controllerMenuReady=true
+function L:ControllerChartTargetMenuReady() return self.MinimapLiveActive==true and self.controllerKeyboardYielded==true and controllerMenuReady end
+L.MinimapLiveActive=true;L.controllerKeyboardYielded=true;L:RefreshControllerChartPlayerMenu()
+assert(not T.playerMenu.shown and T.playerMenuChartYielded and T.playerMenuReason=='controller-chart-native-menu')
+event('PLAYER_TARGET_CHANGED');assert(not T.playerMenu.shown)
+L.MinimapLiveActive=false;L:RefreshControllerChartPlayerMenu();assert(T.playerMenu.shown and not T.playerMenuChartYielded)
+L.MinimapLiveActive=true;L:RefreshControllerChartPlayerMenu();assert(not T.playerMenu.shown)
+L.controllerKeyboardYielded=false;L:RefreshControllerChartPlayerMenu();assert(T.playerMenu.shown and not T.playerMenuChartYielded)
+L.controllerKeyboardYielded=true;controllerMenuReady=false;L:RefreshControllerChartPlayerMenu();assert(T.playerMenu.shown)
+controllerMenuReady=true;L:RefreshControllerChartPlayerMenu();assert(not T.playerMenu.shown)
+locked=true;local beforeChart=writes;L.MinimapLiveActive=false;L:RefreshControllerChartPlayerMenu();assert(writes==beforeChart and not T.playerMenu.shown)
+locked=false;event('PLAYER_REGEN_ENABLED');assert(T.playerMenu.shown)
+L.controllerKeyboardYielded=false;L.MinimapLiveActive=false
 locked=true;nativeState('hide');local before=writes;event('PLAYER_REGEN_DISABLED');targetKind='npc';event('PLAYER_TARGET_CHANGED');assert(writes==before and not T.playerMenu.shown)
 locked=false;nativeState('ready');assert(not T.playerMenu.shown);event('PLAYER_REGEN_ENABLED');assert(not T.playerMenu.shown)
 targetKind='player';event('PLAYER_TARGET_CHANGED');assert(T.playerMenu.shown)

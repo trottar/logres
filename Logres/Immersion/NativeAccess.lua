@@ -2333,6 +2333,7 @@ function NativeAccess:WritePreparedVisibility(wanted)
     end
     self.liveMapVisible=wanted
     Logres.MinimapLiveActive=wanted
+    if not wanted and Logres.RefreshControllerChartPlayerMenu then Logres:RefreshControllerChartPlayerMenu() end
     return true,wanted and "prepared-visible" or "prepared-hidden"
 end
 
@@ -2594,6 +2595,7 @@ function NativeAccess:ReleaseLiveMinimap(reason)
         Logres.MinimapLiveActive = false
         self.liveMapShell:SetLiveProgressionWanted(false)
         self.liveMapShell.root:Hide()
+        if Logres.RefreshControllerChartPlayerMenu then Logres:RefreshControllerChartPlayerMenu() end
     end
     if self.liveMapPrior ~= nil then
         self.manualOpen.navigation = self.liveMapPrior
@@ -2759,6 +2761,7 @@ function NativeAccess:StartLiveMapPresentation()
     if not shell then return end
     self:SyncChartBagForeground(true)
     self:SyncChartForeground(true)
+    if Logres.RefreshControllerChartPlayerMenu then Logres:RefreshControllerChartPlayerMenu() end
     shell:SetLiveProgressionWanted(true)
     if Logres.LiveMinimapQuests then pcall(Logres.LiveMinimapQuests.Start,Logres.LiveMinimapQuests,shell.root) end
     if not mapUnlocked() then

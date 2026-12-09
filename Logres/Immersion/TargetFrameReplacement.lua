@@ -340,7 +340,10 @@ function TargetFrameReplacement:BuildPlayerMenu()
         button:Hide()
         button:SetSize(198, 34)
         assert(Logres.Layout.Bind(button, "targetFallback", "CENTER", "CENTER") == true)
-        button:SetFrameStrata("HIGH")
+        -- P0619: the chart has a mouse-enabled MEDIUM shell and independent
+        -- HIGH markers. Keep our secure menu below both; no invisible
+        -- foreground hit region is installed.
+        button:SetFrameStrata("LOW")
         button:SetFrameLevel(102)
         button:RegisterForClicks("AnyUp")
         button:SetAttribute("unit", "target")
@@ -387,6 +390,7 @@ function TargetFrameReplacement:HidePlayerMenu(reason)
         return true -- native driver owns combat hide, no protected write here
     end
     if self.playerMenu then self.playerMenu:Hide() end
+    self.playerMenuChartYielded = reason == "controller-chart-native-menu"
     self.playerMenuReason = reason or "hidden"
     return true
 end
@@ -439,6 +443,9 @@ function TargetFrameReplacement:RefreshPlayerMenu()
         return self:PlayerMenuFailOpen("target-self-unverified")
     end
     if own then return self:HidePlayerMenu("self-menu-retained") end
+    if Logres.ControllerChartTargetMenuReady and Logres:ControllerChartTargetMenuReady() then
+        return self:HidePlayerMenu("controller-chart-native-menu")
+    end
     if not self:BuildPlayerMenu() then return self:PlayerMenuFailOpen(self.playerMenuReason) end
     local shown = pcall(function()
         -- The name is secret-capable: direct native forwarding only. The
@@ -448,8 +455,20 @@ function TargetFrameReplacement:RefreshPlayerMenu()
     end)
     if not shown then return self:PlayerMenuFailOpen("player-menu-consumer-refused") end
     self.playerMenuRequestedVisible = true
+    self.playerMenuChartYielded = false
     self.playerMenuReason = "selected-player-menu"
     return true
+end
+
+-- Explicit chart visibility or controller ownership edge, no polling.
+-- Combat uses the existing hide-only secure driver and regen reconciliation.
+function Logres:RefreshControllerChartPlayerMenu()
+    if not playerMenuUnlocked() then return end
+    local found, target = pcall(self.GetModule,self,"TargetFrameReplacement")
+    if not found or not target or not target.appliedEnabled then return end
+    if not target.playerMenuChartYielded and not (self.MinimapLiveActive == true and self.controllerKeyboardYielded == true) then return end
+    local ok = pcall(target.RefreshPlayerMenu,target)
+    if not ok then target.playerMenuReason = "controller-chart-menu-refused" end
 end
 
 function TargetFrameReplacement:GetPlayerMenuIncidentStatus()

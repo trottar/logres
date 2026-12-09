@@ -226,6 +226,8 @@ do
             s.paletteReason=ownedField(actionContext,"controllerPaletteReason","not-attempted")
             s.paletteCaptured=integer(ownedField(actionContext,"controllerPaletteCaptured",0),0,84)
             s.paletteLeased=integer(ownedField(actionContext,"controllerPaletteLeased",0),0,84)
+            s.resourceLane=read(function() return Logres.Layout.GetControllerResourceStatus() end)
+            s.legendReason=ownedField(actionContext,"controllerLegendReason","not-attempted")
         end
         s.reason="sampled-not-execution-proof"
         self.sample=s
@@ -253,6 +255,7 @@ do
         for _,row in ipairs(s.nativeRows or {}) do emit(row.command..": "..row.keys) end
         emit("Keyboard presentation yielded="..fmt(s.keyboardYielded).." handoff="..fmt(s.actionHandoff))
         emit("Controller palette="..fmt(s.paletteReason).." captured="..fmt(s.paletteCaptured).." leased="..fmt(s.paletteLeased))
+        emit("Controller resource="..fmt(s.resourceLane).." legend="..fmt(s.legendReason))
         emit("Presence/bindings are not proof of native focus ownership or combat execution.")
         return s
     end
@@ -514,7 +517,8 @@ function Logres:CaptureBugIncident()
         "secureRootDriverCount", "secureRootDriverLastResult", "secureRootAckCount",
         "combatEventLastDriver", "controllerActionNative", "controllerKeyboardYielded",
         "controllerActionPending", "controllerActionReason", "controllerPaletteReason",
-        "controllerPaletteCaptured", "controllerPaletteLeased"})
+        "controllerPaletteCaptured", "controllerPaletteLeased", "controllerResourceReason",
+        "controllerLegendReason", "controllerLegendLeased"})
     incident.snapshot.activeQuest = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("ActiveQuest"):GetDebugStatus()
     end), {"presentationShown", "lastQuestID", "previewMode",

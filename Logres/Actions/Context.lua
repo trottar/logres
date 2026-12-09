@@ -339,6 +339,7 @@ function Context:FinishPendingDisable()
         self.disableEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         return false
     end
+    self:ReconcileControllerPresentation(false)
     self.pendingDisableReconcile = false
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_DISABLED")
@@ -395,7 +396,8 @@ end
 function Context:ReconcileControllerActions(reason)
     if self.controllerActionReconciling then return end
     if not InputUtil and not Logres.controllerKeyboardYielded and not self.controllerActionNative
-        and not self.controllerPaletteAttempted and not self.controllerPaletteTokens then return end
+        and not self.controllerPaletteAttempted and not self.controllerPaletteTokens
+        and not self.controllerLegendToken then return end
     -- No capability or protected ownership queries while locked.
     if controllerRead(InCombatLockdown) ~= false then
         self.controllerActionReason = "combat-deferred"
@@ -409,6 +411,7 @@ function Context:ReconcileControllerActions(reason)
     if not native and not hadNative and not Logres.controllerKeyboardYielded
         and not self.controllerActionPending then
         self:ReconcileControllerPalette(false)
+        self:ReconcileControllerPresentation(false)
         if self.controllerActionWaitingForCore then self.controllerActionReason = capability end
         return
     end
@@ -476,6 +479,7 @@ function Context:ReconcileControllerActions(reason)
     self.controllerActionPending = not ok or (result ~= "native-controller-owned"
         and result ~= "keyboard-presentation-restored" and result ~= "immersion-off")
     self:ReconcileControllerPalette(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)
+    self:ReconcileControllerPresentation(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)
 end
 
 function Context:ResolvePolicyName(state)
@@ -492,6 +496,126 @@ function Context:ResolvePolicyName(state)
     end
 
     return "world"
+end
+
+-- P0619: source-identified passive persistent legend, not native action
+-- geometry. The native template has a single TOPLEFT UIParent anchor and
+-- independent children; qualify an ordinary nonprotected frame before any
+-- anchor observation. Keep foreign positions and all native input intact.
+local function legendSafe(frame)
+    if not controllerOrdinary(frame) or (type(frame) ~= "table" and type(frame) ~= "userdata") then return false end
+    if controllerRead(paletteField(frame,"IsForbidden"),frame) ~= false then return false end
+    if controllerRead(paletteField(frame,"IsProtected"),frame) ~= false then return false end
+    return controllerRead(paletteField(frame,"GetObjectType"),frame) == "Frame"
+        and controllerRead(paletteField(frame,"GetParent"),frame) == UIParent
+end
+
+local function legendAnchor(frame)
+    if not legendSafe(frame) or controllerRead(paletteField(frame,"GetNumPoints"),frame) ~= 1 then return nil end
+    local fn = paletteField(frame,"GetPoint")
+    if type(fn) ~= "function" then return nil end
+    local ok, p, relative, rp, x, y = pcall(fn,frame,1)
+    if not ok or not controllerOrdinary(p) or not controllerOrdinary(relative)
+        or not controllerOrdinary(rp) or not controllerOrdinary(x) or not controllerOrdinary(y)
+        or relative ~= UIParent or type(p) ~= "string" or type(rp) ~= "string"
+        or type(x) ~= "number" or type(y) ~= "number" then return nil end
+    return {p,relative,rp,x,y}
+end
+
+local function legendSame(a,b)
+    if not a or not b then return false end
+    for i=1,5 do if a[i] ~= b[i] then return false end end
+    return true
+end
+
+local function legendWrite(frame,point)
+    if not legendSafe(frame) then return false end
+    local clear,set = paletteField(frame,"ClearAllPoints"),paletteField(frame,"SetPoint")
+    if type(clear) ~= "function" or type(set) ~= "function" then return false end
+    local ok,result = pcall(clear,frame)
+    if not ok or not controllerOrdinary(result) or result == false then return false end
+    ok,result = pcall(set,frame,point[1],point[2],point[3],point[4],point[5])
+    return ok and controllerOrdinary(result) and result ~= false
+end
+
+function Context:ReleaseControllerLegend()
+    local token = self.controllerLegendToken
+    if not token then return true end
+    if controllerRead(InCombatLockdown) ~= false then self.controllerLegendReason = "legend-restore-deferred"; return false end
+    if not token.partial then
+        local current = legendAnchor(token.frame)
+        if not current then self.controllerLegendReason = "legend-restore-refused"; return false end
+        if not legendSame(current,token.moved) then
+            -- A later foreign layout wins; do not overwrite it.
+            self.controllerLegendToken = nil
+            self.controllerLegendReason = "legend-external-anchor"
+            return true
+        end
+    end
+    token.partial = true
+    if not legendWrite(token.frame,token.original) then self.controllerLegendReason = "legend-restore-refused"; return false end
+    self.controllerLegendToken = nil
+    self.controllerLegendReason = "legend-restored"
+    return true
+end
+
+function Context:ReconcileControllerLegend(wanted)
+    if controllerRead(InCombatLockdown) ~= false then return end
+    if not wanted then
+        self:ReleaseControllerLegend()
+        self.controllerLegendAttempted = nil
+        return
+    end
+    if not paletteBuildReady() then self.controllerLegendReason = "legend-build-unverified"; return end
+    local frame = _G.GamepadPersistentInputLegend
+    if not controllerOrdinary(frame) or not frame then self.controllerLegendReason = "legend-unavailable"; return end
+    if self.controllerLegendAttempted == frame then return end
+    if not self:ReleaseControllerLegend() then return end
+    self.controllerLegendAttempted = frame
+    local original = legendAnchor(frame)
+    if not original then self.controllerLegendReason = "legend-anchor-unavailable"; return end
+    if not legendSame(original,{"TOPLEFT",UIParent,"TOPLEFT",5,-5}) then
+        self.controllerLegendReason = "legend-custom-anchor"; return
+    end
+    local w,h = controllerRead(paletteField(UIParent,"GetWidth"),UIParent),controllerRead(paletteField(UIParent,"GetHeight"),UIParent)
+    if type(w) ~= "number" or type(h) ~= "number" or w < 1100 or h < 900 then
+        self.controllerLegendReason = "legend-viewport-unverified"; return
+    end
+    -- Default chat is upper-left. The source legend has at most five
+    -- rows plus header (188 units); leave the default ally lane clear.
+    local token = {frame=frame, original=original, moved={"TOPLEFT",UIParent,"TOPLEFT",5,-230},partial=true}
+    self.controllerLegendToken = token
+    if not legendWrite(frame,token.moved) then
+        local restored = self:ReleaseControllerLegend()
+        self.controllerLegendReason = restored and "legend-move-refused-restored" or "legend-restore-refused"
+        return
+    end
+    token.partial = false
+    self.controllerLegendReason = "legend-position-requested"
+end
+
+-- The exact native reserved Inspect slot invokes TargetFrame_OpenMenu.
+-- No click, binding or protected state is inspected or called by Logres.
+-- Use this only as a chart-open controller fallback, never in keyboard mode.
+function Logres:ControllerChartTargetMenuReady()
+    if self.controllerKeyboardYielded ~= true or self.MinimapLiveActive ~= true or not paletteBuildReady() then return false end
+    if not self:NativeControllerActionsReady() then return false end
+    if not controllerOrdinary(TargetFrame_OpenMenu) or type(TargetFrame_OpenMenu) ~= "function"
+        or not controllerOrdinary(_G.TargetFrame) or not _G.TargetFrame then return false end
+    local button = _G.GamepadMainActionBarFrame
+    for _, key in ipairs({"PageUnit","TopCenteredAnchor","Bar","Right","ActionButton2"}) do
+        button = paletteField(button,key)
+    end
+    return type(button) == "table" or type(button) == "userdata"
+end
+
+function Context:ReconcileControllerPresentation(wanted)
+    if controllerRead(InCombatLockdown) ~= false then return end
+    if Logres.Layout and type(Logres.Layout.SetControllerResourceLane) == "function" then
+        Logres.Layout.SetControllerResourceLane(wanted)
+    end
+    self:ReconcileControllerLegend(wanted)
+    if Logres.RefreshControllerChartPlayerMenu then Logres:RefreshControllerChartPlayerMenu() end
 end
 
 -- A normal UNIT_AURA/PLAYER_REGEN callback is tainted Lua, so it must
@@ -921,6 +1045,9 @@ function Context:GetDebugStatus()
         controllerPaletteReason = self.controllerPaletteReason or "not-attempted",
         controllerPaletteCaptured = self.controllerPaletteCaptured or 0,
         controllerPaletteLeased = self.controllerPaletteLeased or 0,
+        controllerResourceReason = Logres.Layout and Logres.Layout.GetControllerResourceStatus and Logres.Layout.GetControllerResourceStatus() or "not-attempted",
+        controllerLegendReason = self.controllerLegendReason or "not-attempted",
+        controllerLegendLeased = self.controllerLegendToken ~= nil,
         policyName = self.policyName,
         primaryAlpha = self.primaryAlpha,
         secondaryAlpha = self.secondaryAlpha,

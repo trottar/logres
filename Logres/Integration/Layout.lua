@@ -434,8 +434,21 @@ local H2_APPROVED_ANCHORS = {
     reportBug = { id = "reportBug", x = 95.0, y = 35.0 },
 }
 local h2Placement = { active = false, reason = "not-attempted", anchors = 0 }
+-- P0619: controller-only alternate resource lane. The secure self-menu
+-- and resource art share this owned anchor; never move either separately.
+local CONTROLLER_RESOURCE_RULE = { id = "resource", x = 50.0, y = 97.3 }
+local controllerResourceWanted = false
+local controllerResourceApplied = false
+local controllerResourceReason = "keyboard-lane"
+
+local function resourceLaneRule(key, rule)
+    if key == "playerReaction" and controllerResourceWanted then return CONTROLLER_RESOURCE_RULE end
+    return rule
+end
 
 local function restoreOriginalLayoutAnchors()
+    controllerResourceApplied = false
+    controllerResourceReason = "layout-fallback"
     for key, anchor in pairs(anchors) do
         local spec = ANCHOR_SPECS[key]
         anchor:ClearAllPoints()
@@ -468,6 +481,7 @@ function Layout.ApplyApprovedV4()
     end
     local ok, failure = pcall(function()
         for key, rule in pairs(H2_APPROVED_ANCHORS) do
+            local rule = resourceLaneRule(key, rule)
             local anchor = anchors[key]
             anchor:ClearAllPoints()
             anchor:SetPoint(
@@ -487,7 +501,49 @@ function Layout.ApplyApprovedV4()
     h2Placement.active = true
     h2Placement.reason = "approved-screen-map-v8"
     h2Placement.anchors = 16
+    controllerResourceApplied = controllerResourceWanted
+    controllerResourceReason = controllerResourceApplied and "controller-bottom-lane" or "keyboard-lane"
     return true, h2Placement.reason
+end
+
+-- Existing viewport reconciliation reapplies the chosen lane; no new timer
+-- or independent geometry read of the native crossbar. Change only this
+-- one anchor on a successful ownership edge, including keyboard return.
+function Layout.SetControllerResourceLane(wanted)
+    if type(InCombatLockdown) ~= "function" or InCombatLockdown() then return false, "combat-deferred" end
+    wanted = wanted == true
+    if wanted == controllerResourceWanted and h2Placement.active then
+        return true, controllerResourceReason
+    end
+    local previous = controllerResourceWanted
+    controllerResourceWanted = wanted
+    local viewport = readAddonRect(UIParent)
+    if not h2Placement.active or not viewport then
+        -- Reuse the existing safe fallback/reflow on a refused viewport.
+        local ok = Layout.ApplyApprovedV4()
+        if not ok then controllerResourceReason = "layout-fallback" end
+        return ok, controllerResourceReason
+    end
+    local anchor = anchors.playerReaction
+    local function place(rule)
+        anchor:ClearAllPoints()
+        anchor:SetPoint("CENTER", UIParent, "TOPLEFT", viewport.width * rule.x / 100,
+            -viewport.height * rule.y / 100)
+    end
+    if not pcall(place, resourceLaneRule("playerReaction", H2_APPROVED_ANCHORS.playerReaction)) then
+        controllerResourceWanted = previous
+        local restored = pcall(place, resourceLaneRule("playerReaction", H2_APPROVED_ANCHORS.playerReaction))
+        if not restored then pcall(restoreOriginalLayoutAnchors); h2Placement.active = false end
+        controllerResourceReason = restored and "resource-move-refused-restored" or "resource-move-restore-refused"
+        return false, controllerResourceReason
+    end
+    controllerResourceApplied = wanted
+    controllerResourceReason = wanted and "controller-bottom-lane" or "keyboard-lane"
+    return true, controllerResourceReason
+end
+
+function Layout.GetControllerResourceStatus()
+    return controllerResourceReason, controllerResourceApplied
 end
 
 function Layout.GetH2PlacementStatus()
@@ -689,6 +745,7 @@ local function intrinsicExpectedRect(entry, viewport)
     local binding = H2_INTRINSIC_ANCHORS[entry[1]]
     if not binding then return nil end
     local approved = H2_APPROVED_ANCHORS[binding.key]
+    if controllerResourceApplied then approved = resourceLaneRule(binding.key, approved) end
     local frame = _G[entry[2]] -- P0192 addon-owned frame allowlist only
     if not approved or not frame then return nil end
     local rect = readAddonRect(frame)

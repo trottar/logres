@@ -1484,8 +1484,15 @@ end)()
         assert(cluster:IsVisible() and s.root:IsVisible() and o.running and Logres.MinimapLiveActive)
         assert(native:GetLiveProjectionIntent())
     end
+    -- P0619: explicit publication edges, after successful visibility writes.
+    local chartEdges={}
+    function Logres:RefreshControllerChartPlayerMenu()
+        assert(self.MinimapLiveActive==s.root:IsVisible(),"chart notification precedes visible state")
+        chartEdges[#chartEdges+1]=self.MinimapLiveActive and "open" or "close"
+    end
     native:OnNativeEvent("PLAYER_ENTERING_WORLD")
     hidden();assert(builds==1 and not native.blipTrial and scale==1.25)
+    assert(table.concat(chartEdges,",")=="close")
     local lease=native.liveMapLease
     local beforeLayout,beforeScale=layoutWrites,scaleWrites
     locked=true;native:OnNativeEvent("PLAYER_REGEN_DISABLED")
@@ -1494,6 +1501,7 @@ end)()
     assert(native:ToggleLiveMinimap("command"));shown()
     assert(native:ToggleLiveMinimap("binding"));hidden()
     native:Reconcile("combat-event");hidden()
+    assert(table.concat(chartEdges,",")=="close,open,close,open,close")
     assert(layoutWrites==beforeLayout and scaleWrites==beforeScale and native.liveMapLease==lease)
     -- Refused protection, unknown lock and native setter rollback leave closed pair.
     cluster.protected=true;assert(not native:ToggleLiveMinimap("binding"));cluster.protected=false;hidden()
@@ -1539,6 +1547,7 @@ end)()
     assert(native:ToggleLiveMinimap("binding"));assert(not native.liveMapCombatStock and not cluster.shown)
     assert(layoutWrites==beforeLayout and scaleWrites==beforeScale)
     locked=false;native:OnNativeEvent("PLAYER_REGEN_ENABLED");assert(not cluster.shown and not native.liveMapLease)
+    Logres.RefreshControllerChartPlayerMenu=nil
     for _,v in ipairs(restore) do v[1][v[2]]=v[3] end
     o.Start,o.Stop=origStart,origStop;GetBuildInfo=originalBuildInfo
     print("P0589 prepared first combat open/close/reopen, no locked layout/scale writes, rollback, protected refusal, location continuity, regen intent, stock and OFF PASS")
