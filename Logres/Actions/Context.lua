@@ -150,6 +150,7 @@ local Context = Logres:RegisterModule("ActionContext", {
 
     OnEnable = function(self)
         self.pendingDisableReconcile = false
+        if Logres.Layout and Logres.Layout.SetControllerScaleSuspended then Logres.Layout.SetControllerScaleSuspended(false) end
         -- Active modules also need an OOC recovery event. A state callback
         -- can run before secure combat lockdown actually lifts.
         self.disableEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -340,6 +341,7 @@ function Context:FinishPendingDisable()
         return false
     end
     self:ReconcileControllerPresentation(false)
+    if Logres.Layout and Logres.Layout.SetControllerScaleSuspended then Logres.Layout.SetControllerScaleSuspended(true) end
     self.pendingDisableReconcile = false
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_DISABLED")
@@ -395,6 +397,7 @@ end
 
 function Context:ReconcileControllerActions(reason)
     if self.controllerActionReconciling then return end
+    if Logres.Layout and Logres.Layout.ReconcileControllerScale then Logres.Layout.ReconcileControllerScale() end
     if not InputUtil and not Logres.controllerKeyboardYielded and not self.controllerActionNative
         and not self.controllerPaletteAttempted and not self.controllerPaletteTokens
         and not self.controllerLegendToken then return end

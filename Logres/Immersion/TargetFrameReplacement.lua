@@ -380,6 +380,7 @@ function TargetFrameReplacement:BuildPlayerMenu()
     end
     self.playerMenuReady = true
     self.playerMenuReason = "ready-hidden"
+    if Logres.Layout and Logres.Layout.ReconcileControllerScale then Logres.Layout.ReconcileControllerScale() end
     return true
 end
 

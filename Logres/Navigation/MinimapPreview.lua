@@ -2062,12 +2062,31 @@ do
         self.focusResult=ok and reason or "focus-call-failed"
         self.markerDirty=true
     end
+    -- The overlay is our own UIParent sibling, anchored to native terrain.
+    -- Scale in the same logical coordinate space as the chart; never mutate
+    -- Minimap or any native pin. Called only by the reversible OOC lease.
+    function Overlay:SetControllerPresentationScale(factor)
+        if not unlocked() or not number(factor,1,1.25) then return false end
+        if self.root and ((self.presentationScale or 1)~=factor or self.presentationScalePending) then
+            self.presentationScalePending=true
+            local ok,value=pcall(self.root.SetScale,self.root,factor)
+            if not ok or not ordinary(value) or value==false then return false end
+            self.presentationScalePending=false
+        end
+        self.presentationScale=factor
+        return true
+    end
     function Overlay:Build()
         if self.built then return end
         assert(not self.root,"prior partial setup")
         local root=CreateFrame("Frame",nil,UIParent)
         self.nativeMap=Minimap
         self.root=root;root:Hide();root:SetAllPoints(Minimap)
+        if (self.presentationScale or 1)~=1 then
+            assert(unlocked())
+            local value=root:SetScale(self.presentationScale)
+            assert(ordinary(value) and value~=false)
+        end
         root:EnableMouse(false);root:EnableMouseWheel(false)
         root:SetFrameStrata(OVERLAY_STRATA)
         if type(root.SetFixedFrameStrata)=="function" then root:SetFixedFrameStrata(true) end

@@ -1493,12 +1493,30 @@ function NativeAccess:BuildLiveMinimap()
     return shell
 end
 
+-- P0620: scale only at an owned chart acquisition. Keep the logical
+-- fit, header offsets, marker sizes and native restoration token distinct.
+function NativeAccess:ControllerChartFactor(shell)
+    local ok,factor=pcall(function()
+        local wanted=Logres.Layout and Logres.Layout.GetControllerScaleFactor and Logres.Layout.GetControllerScaleFactor() or 1
+        if not mapNumber(wanted,1,1.25) or wanted==1 then return 1 end
+        local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+        local sw,sh=shell.root:GetWidth(),shell.root:GetHeight()
+        if not mapNumber(w,1,100000) or not mapNumber(h,1,100000)
+            or not mapNumber(sw,1,100000) or not mapNumber(sh,1,100000) then return 1 end
+        -- Craft Journal is a child with up to 56+6*48+16 logical height.
+        return math.max(1,math.min(wanted,(w-12)/sw,(h-12)/(sh+360)))
+    end)
+    return ok and mapNumber(factor,1,1.25) and factor or 1
+end
+
 function NativeAccess:SaveLiveMinimapPosition()
     local shell = self.liveMapShell
     if not shell or not Logres.db or not Logres.db.meta then return end
     local ok, x, y, w, h = pcall(function()
         local cx, cy = shell.root:GetCenter()
-        return cx, cy, UIParent:GetWidth(), UIParent:GetHeight()
+        local factor=shell.presentationScale or 1
+        if not mapNumber(cx,-100000,100000) or not mapNumber(cy,-100000,100000) then return nil end
+        return cx*factor, cy*factor, UIParent:GetWidth(), UIParent:GetHeight()
     end)
     if ok and mapNumber(w, 1, 100000) and mapNumber(h, 1, 100000)
         and mapNumber(x, 0, w) and mapNumber(y, 0, h) then
@@ -1519,10 +1537,16 @@ function NativeAccess:PlaceLiveMinimapShell(shell)
     if type(pos) == "table" and mapNumber(pos.x, 0, 1) and mapNumber(pos.y, 0, 1) then
         x, y = pos.x * w, pos.y * h
     end
+    local factor=shell.presentationScale or 1
+    if not mapNumber(factor,1,1.25) then return false end
+    sw,sh=sw*factor,sh*factor
+    if w<sw or h<sh then return false end
     x = math.max(sw / 2, math.min(w - sw / 2, x))
-    y = math.max(sh / 2, math.min(h - sh / 2, y))
+    local bottomReserve=factor>1 and 360*factor+6 or 0
+    y = math.max(sh / 2+bottomReserve, math.min(h - sh / 2, y))
+    if y>h-sh/2 then return false end
     shell.root:ClearAllPoints()
-    shell.root:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    shell.root:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x/factor, y/factor)
     return true
 end
 
@@ -2586,6 +2610,20 @@ function NativeAccess:ReleaseLiveMinimap(reason)
             restore(function() finishMapControl(lease.locationPark); self.liveMapShell:RenderLocation(nil) end)
         end
         if not result then self.liveMapReason = "restore-failed"; return false end
+        -- Restore stock first; then remove the owned shell/marker scale.
+        -- The shell is an owned root and never has a permanent native parent.
+        if lease.presentationTouched then
+            restore(function()
+                local v=self.liveMapShell.root:SetScale(1)
+                assert(mapOrdinary(v) and v~=false)
+            end)
+        end
+        local overlay=Logres.LiveMinimapQuests
+        if overlay and overlay.SetControllerPresentationScale then
+            restore(function() assert(overlay:SetControllerPresentationScale(1)) end)
+        end
+        if not result then self.liveMapReason="restore-failed";return false end
+        self.liveMapShell.presentationScale=1
         -- Native zoom is an intentional user action, not an automatic layout
         -- mutation; preserve it as stock normally would. Native tracking settings are untouched.
         self.liveMapLease = nil
@@ -2640,6 +2678,8 @@ function NativeAccess:OpenLiveMinimap()
     if not ok or not mapOrdinary(shown) or shown ~= true then return fallback("stock-map-not-shown") end
     local built, shell = pcall(self.BuildLiveMinimap, self)
     if not built or not shell then return fallback("stock-fallback-shell") end
+    local presentation=self:ControllerChartFactor(shell)
+    shell.presentationScale=presentation
     local prepared, scale, vw, vh = pcall(function()
         if not self:PlaceLiveMinimapShell(shell) then return nil end
         local width, height = shell.viewport:GetWidth(), shell.viewport:GetHeight()
@@ -2650,6 +2690,11 @@ function NativeAccess:OpenLiveMinimap()
     end)
     if not prepared or not mapNumber(scale, 0.5, 2) then return fallback("stock-fallback-size") end
     lease.fitScale, lease.viewWidth, lease.viewHeight = scale, vw, vh
+    lease.presentationScale=presentation
+    -- The independent layout capture and projection remain in logical chart
+    -- units. The actual cluster, shell and owned overlay receive the same
+    -- multiplier, once, only inside this already reversible acquisition.
+    if not mapNumber(scale*presentation,0.5,2.5) then return fallback("stock-fallback-controller-fit") end
     captureMapTerrainFit(lease)
     -- All getters are captured before writes. One owner retains the lease
     -- until exact restoration succeeds, including on partial setup failure.
@@ -2673,9 +2718,21 @@ function NativeAccess:OpenLiveMinimap()
     self.liveMapLease = lease
     Logres.MinimapLiveActive = true
     local applied = pcall(function()
+        if presentation~=1 then
+            local original=shell.root:GetScale()
+            assert(mapNumber(original,1,1))
+            lease.presentationTouched=true
+            local set=shell.root:SetScale(presentation)
+            assert(mapOrdinary(set) and set~=false)
+        end
+        local overlay=Logres.LiveMinimapQuests
+        if overlay and overlay.SetControllerPresentationScale then
+            assert(overlay:SetControllerPresentationScale(presentation))
+        elseif presentation~=1 then error("controller-overlay-unavailable") end
         Logres.MinimapPreview:Hide()
         assert(shell:RenderNative({kind="native", zoom=lease.zoom, levels=lease.levels, terrainFit=lease.independentLayout ~= nil, squareFit=lease.mask ~= nil and not lease.mask.external, footerFit=lease.footer and lease.footer.centerZoom}))
         shell.root:Show()
+        scale=scale*presentation
         frame:SetScale(scale)
         -- P0541: partial native opacity may blank indoor terrain while blips survive.
         -- Keep the parchment shell translucent; restore the captured stock alpha on release.
@@ -2841,6 +2898,14 @@ function NativeAccess:RequestLiveMinimap(wanted, source)
     end
     if explicit then self.worldMapPriorityPending=false end
     if self.worldMapPriorityOpen and not priority and not wanted then self.worldMapResume=false end
+    -- An existing visible lease is never resized mid-interaction. Rebase
+    -- a closed chart on the next explicit open, after restoring stock OOC.
+    if self.liveMapPrepared and wanted==true and explicit and not self.liveMapVisible
+        and not self.liveMapPreparedInvalid and mapUnlocked() and self.liveMapShell and self.liveMapLease
+        and self:ControllerChartFactor(self.liveMapShell)~=(self.liveMapLease.presentationScale or 1) then
+        self.liveMapRequested=false
+        if not self:ReleaseLiveMinimap("controller-scale-rebase") then return false,self.liveMapReason end
+    end
     if self.liveMapPrepared and (explicit or priority) then
         if not self.liveMapPreparedInvalid then return self:RequestPreparedMap(wanted==true,source) end
         if not mapUnlocked() or not self:ReleaseLiveMinimap("prepared-invalid") then
@@ -3339,6 +3404,7 @@ function NativeAccess:GetDebugStatus()
         liveMinimapIndependentLease = self.liveMapLease ~= nil and self.liveMapLease.independentLayout ~= nil,
         -- Requested geometry from the addon-owned lease, not native readback.
         liveMinimapFitScale = self.liveMapLease and self.liveMapLease.fitScale or 0,
+        controllerChartScale = self.liveMapLease and (self.liveMapLease.presentationScale or 1) or 0,
         -- P0539 owned render intent, never native pixel/visibility readback.
         liveMinimapRenderedZoom = self.liveMapLease and self.liveMapShell.liveRenderedZoom or nil,
         liveMinimapRenderedSquare = self.liveMapLease ~= nil and self.liveMapShell.liveRenderedSquare == true,

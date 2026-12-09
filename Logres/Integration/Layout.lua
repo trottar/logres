@@ -554,6 +554,177 @@ function Layout.GetH2PlacementStatus()
     }
 end
 
+-- P0620: one controller presentation multiplier, never global UI scale.
+-- Native actions and mixed native presentation roots are not in this list.
+-- A group shares the same multiplier, including separately parented hit areas.
+local CONTROLLER_UI_SCALE = 1.25
+local scaleTokens = setmetatable({}, {__mode="k"})
+local scaleWanted, scaleApplied, scaleRefused = 1, 0, 0
+local scaleReason = "not-attempted"
+local trainerScaleRoot
+local scaleSuspended=false
+local function scaleOrdinary(value)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok, secret = pcall(issecretvalue,value)
+    return ok and secret == false
+end
+local function scaleRead(fn,...)
+    if not scaleOrdinary(fn) or type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn,...)
+    if ok and scaleOrdinary(value) then return value end
+end
+local function scaleNumber(v)
+    return ordinaryGeometryNumber(v) and v > 0
+end
+function Layout.GetControllerScaleFactor()
+    if scaleSuspended then return 1 end
+    if scaleRead(function() return Logres:GetPreference("immersionEnabled") end) ~= true
+        or scaleRead(function() return InputUtil and InputUtil.IsGamepadUIEnabled() end) ~= true then return 1 end
+    local w,h=scaleRead(UIParent.GetWidth,UIParent),scaleRead(UIParent.GetHeight,UIParent)
+    if not scaleNumber(w) or not scaleNumber(h) then return 1 end
+    -- On a smaller viewport use a bounded increase rather than clipping an
+    -- already usable keyboard layout. Individual groups have tighter envelopes.
+    return math.max(1,math.min(CONTROLLER_UI_SCALE,w/1100,h/720))
+end
+local function scaleWrite(frame,value)
+    local ok,result=pcall(frame.SetScale,frame,value)
+    return ok and scaleOrdinary(result) and result~=false
+end
+local function scaleCapture(frame)
+    if not scaleOrdinary(frame) or not frame then return nil end
+    if scaleRead(frame.IsForbidden,frame)~=false then return nil end
+    local old=scaleTokens[frame]
+    if old then return old end
+    -- Exact owned roots only, including our secure unit-button siblings.
+    -- Never capture protected Blizzard presentation or a native ancestor.
+    local base=scaleRead(frame.GetScale,frame)
+    if not scaleNumber(base) or base>4 or type(frame.SetScale)~="function" then return nil end
+    return {base=base,applied=base}
+end
+local function scaleGroup(frames,requested,maxW,maxH,extraW,extraH)
+    local changes={}
+    local factor=requested
+    for _,frame in ipairs(frames) do
+        if requested>1 or scaleTokens[frame] then
+            local token=scaleCapture(frame)
+            if not token then return false,0 end
+            if requested>1 and maxW and maxH then
+                local w,h=scaleRead(frame.GetWidth,frame),scaleRead(frame.GetHeight,frame)
+                if not scaleNumber(w) or not scaleNumber(h) then return false,0 end
+                factor=math.min(factor,maxW/(w*token.base+(extraW or 0)),maxH/(h*token.base+(extraH or 0)))
+            end
+            changes[#changes+1]={frame=frame,token=token,previous=token.applied}
+        end
+    end
+    factor=math.max(1,factor)
+    local touched={}
+    for _,item in ipairs(changes) do
+        local t=item.token
+        local value=t.base*factor
+        if value~=t.applied or t.pending then
+            scaleTokens[item.frame]=t
+            touched[#touched+1]=item
+            if not scaleWrite(item.frame,value) then
+                -- A setter may change state before refusing. Roll back every
+                -- attempted member, including the failing one, once.
+                for i=#touched,1,-1 do
+                    local prior=touched[i]
+                    local restored=scaleWrite(prior.frame,prior.previous)
+                    prior.token.applied=prior.previous
+                    prior.token.pending=not restored
+                    if restored and prior.previous==prior.token.base then scaleTokens[prior.frame]=nil end
+                end
+                return false,0
+            end
+            t.applied=value;t.pending=false
+        end
+    end
+    local count=0
+    for _,item in ipairs(changes) do
+        if item.token.applied==item.token.base then scaleTokens[item.frame]=nil else count=count+1 end
+    end
+    return true,count
+end
+function Layout.ReconcileControllerScale(forceKeyboard)
+    if scaleRead(InCombatLockdown)~=false then scaleReason="combat-deferred";return false end
+    local requested=forceKeyboard and 1 or Layout.GetControllerScaleFactor()
+    scaleWanted=requested
+    if requested==1 and not next(scaleTokens) then
+        scaleApplied,scaleRefused=0,0;scaleReason="keyboard-scale-restored";return true
+    end
+    local w,h=scaleRead(UIParent.GetWidth,UIParent),scaleRead(UIParent.GetHeight,UIParent)
+    if not scaleNumber(w) or not scaleNumber(h) then requested=1;w,h=1,1 end
+    local seen={};local applied,refused=0,0
+    local function group(frames,wr,hr,ew,eh)
+        if #frames==0 then return end
+        for _,frame in ipairs(frames) do seen[frame]=true end
+        local ok,n=scaleGroup(frames,requested,wr and w*wr,hr and h*hr,ew,eh)
+        if ok then applied=applied+n else refused=refused+1 end
+    end
+    local function single(name,wr,hr,ew,eh)
+        local frame=scaleRead(function() return _G[name] end)
+        if frame then group({frame},wr,hr,ew,eh) end
+    end
+    local function module(name) return scaleRead(function() return Logres:GetModule(name) end) end
+    local hud=module("HUD")
+    local player=module("PlayerFrameReplacement")
+    -- Do not enlarge just the art or just the secure click area.
+    if hud and player and hud.resourceBar and player.interaction and hud.playerPvPBadge and hud.playerCastCue then
+        group({hud.resourceBar,player.interaction,hud.playerPvPBadge,hud.playerCastCue},.68,.052,110,0)
+    end
+    if hud and hud.targetFrame and hud.targetPvPBadge then
+        group({hud.targetFrame,hud.targetPvPBadge},.38,.45,45,30)
+    end
+    single("LogresSelectedPlayerMenu",.38,.45)
+    single("LogresCompassFrame",.80,.19)
+    -- Active quest height is dynamic, reserve the authored worst-case envelope.
+    single("LogresActiveQuest",.42,.65,0,110)
+    single("LogresHUDAllies",.42,.64,0,26)
+    single("LogresStatusAurasplayer",.48,.28)
+    single("LogresStatusAurastarget",.46,.65)
+    single("LogresStatusAurastargetHelpful",.19,.65)
+    single("LogresPlayerHelpfulAuras",.158,.36)
+    single("LogresQuestObjectiveProgress",.88,.28)
+    single("LogresQuestXPPulse",.88,.28)
+    local dialogue=module("QuestDialogue")
+    if dialogue and dialogue.root and dialogue.offerActionRoot then
+        -- The action root is a sibling, not a child of the parchment.
+        group({dialogue.root,dialogue.offerActionRoot},.90,.77,0,110)
+    end
+    single("LogresSettingsPanel",.88,.80,0,88)
+    single("LogresDevPanel",.88,.88)
+    single("LogresBugReportButton",.095,.15)
+    if trainerScaleRoot then group({trainerScaleRoot},.88,.88) end
+    -- These are precreated owned displays, not the Blizzard nameplate or
+    -- unit-frame anchor. Preserve the 0.5 secondary/base scale relationship.
+    if hud then
+        if hud.worldEnemyLiveFrame then group({hud.worldEnemyLiveFrame}) end
+        for _,slot in ipairs(hud.worldEnemySecondaryPool or {}) do
+            if slot.frame then group({slot.frame}) end
+        end
+    end
+    -- Restore retired/temporarily unavailable owners using only our tokens.
+    for frame in pairs(scaleTokens) do
+        if not seen[frame] then
+            if not scaleGroup({frame},1) then refused=refused+1 end
+        end
+    end
+    scaleApplied,scaleRefused=applied,refused
+    scaleReason=refused>0 and "scale-partial-or-refused" or (requested>1 and "controller-scale-requested" or "keyboard-scale-restored")
+    return refused==0
+end
+function Layout.SetControllerScaleSuspended(suspended)
+    scaleSuspended=suspended==true
+    return Layout.ReconcileControllerScale(scaleSuspended)
+end
+function Layout.SetControllerTrainerRoot(frame)
+    trainerScaleRoot=frame
+    return Layout.ReconcileControllerScale()
+end
+function Layout.GetControllerScaleStatus()
+    return {factor=scaleWanted,scaled=scaleApplied,refused=scaleRefused,reason=scaleReason}
+end
+
 -- Native event rebase, not a timer/polling loop or protected-frame hook.
 local h2ViewportEvents = CreateFrame("Frame")
 for _, event in ipairs({
@@ -562,8 +733,10 @@ for _, event in ipairs({
 }) do
     h2ViewportEvents:RegisterEvent(event)
 end
-h2ViewportEvents:SetScript("OnEvent", function()
-    Layout.ApplyApprovedV4()
+pcall(h2ViewportEvents.RegisterEvent,h2ViewportEvents,"INPUT_DEVICE_INTERFACE_TRANSITION")
+h2ViewportEvents:SetScript("OnEvent", function(_,event)
+    if event~="INPUT_DEVICE_INTERFACE_TRANSITION" then Layout.ApplyApprovedV4() end
+    Layout.ReconcileControllerScale()
 end)
 Layout.ApplyApprovedV4()
 

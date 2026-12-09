@@ -183,6 +183,41 @@ assert(cluster.shown and not s.root.shown and not native.liveMapLease);stockLayo
 assert(not native:ToggleLiveMinimap("binding"))
 print("P0525 actual-source native cluster lease, distinct shell, zoom, saved drag, combat, fallback, rollback and OFF PASS")
 
+-- P0620: proportional chart lease with matching owned marker coordinates.
+;(function()
+immersion=true;native:Reconcile("preference")
+UIParent:SetSize(1600,1200)
+local factor=1.25
+Logres.Layout.GetControllerScaleFactor=function() return factor end
+local overlay=Logres.LiveMinimapQuests
+assert(overlay and overlay.SetControllerPresentationScale)
+assert(native:ToggleLiveMinimap("binding"))
+assert(s.root:GetScale()==1.25 and cluster:GetScale()==328/256*1.25)
+assert(native.liveMapLease.fitScale==328/256 and native.liveMapLease.presentationScale==1.25)
+assert(overlay.presentationScale==1.25)
+assert(native:GetDebugStatus().controllerChartScale==1.25)
+assert(s.root.point[5]*1.25>=405*1.25/2+360*1.25)
+s.root.cx,s.root.cy=800/1.25,900/1.25
+assert(native:SaveLiveMinimapPosition())
+assert(Logres.db.meta.minimapPosition.x==.5 and Logres.db.meta.minimapPosition.y==.75)
+factor=1;assert(s.root:GetScale()==1.25) -- no mid-lease resize
+assert(native:ToggleLiveMinimap("binding"));stockLayout()
+assert(s.root:GetScale()==1 and overlay.presentationScale==1)
+assert(native:ToggleLiveMinimap("binding"));assert(native.liveMapLease.presentationScale==1)
+assert(native:ToggleLiveMinimap("binding"));stockLayout()
+-- Setter changes the owned overlay then errors: rollback must clear pending.
+local oldRoot=overlay.root;local fake=widget(UIParent);overlay.root=fake
+local setter=fake.SetScale;local reject=true
+fake.SetScale=function(self,v) setter(self,v);if reject then reject=false;error("scale refused after write") end end
+assert(not overlay:SetControllerPresentationScale(1.25));assert(fake:GetScale()==1.25)
+assert(overlay:SetControllerPresentationScale(1));assert(fake:GetScale()==1 and not overlay.presentationScalePending)
+overlay.root=oldRoot
+Logres.Layout.GetControllerScaleFactor=nil
+UIParent:SetSize(1000,800);Logres.db.meta.minimapPosition={x=.65,y=.6};s.root.cx,s.root.cy=650,480
+immersion=false;native:Reconcile("preference")
+print("P0620 actual-source chart proportional scale, saved position, release and overlay partial write recovery PASS")
+end)()
+
 -- P0526: fixed ring is an independent noninteractive texture lease.
 immersion=true;native:Reconcile("preference")
 MinimapBackdrop=widget(Minimap)

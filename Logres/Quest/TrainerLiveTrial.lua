@@ -251,6 +251,7 @@ function Trial.Disable(why)
     if browse and browse.searchEdit then browse.searchEdit:ClearFocus() end
     browse = nil
     if active then active:Hide(); active = nil end
+    if Logres.Layout and Logres.Layout.SetControllerTrainerRoot then Logres.Layout.SetControllerTrainerRoot(nil) end
     last = why or "trial-hidden"
     return true, last
 end
@@ -943,6 +944,7 @@ function Trial.Toggle(mode, afterTraining)
         deferrals = deferrals + 1
         return false, last
     end
+    if Logres.Layout and Logres.Layout.SetControllerTrainerRoot then Logres.Layout.SetControllerTrainerRoot(owner) end
     owner:Show()
     if not refreshBrowse() then
         Trial.Disable("local-view-update-deferred")

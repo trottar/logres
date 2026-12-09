@@ -1579,6 +1579,7 @@ function HUD:BuildSecondaryAggroTrial()
     if not ordinaryOutOfCombat() then return false, "secondary-build-requires-ooc" end
     self.worldEnemySecondaryPool = self.worldEnemySecondaryPool or {}
     local pool = self.worldEnemySecondaryPool
+    local initialCount=#pool
     for index = #pool + 1, SECONDARY_POOL_CAPACITY do
         local frame = buildEnemyDisplayFixture(UIParent,
             "LogresWorldEnemySecondary" .. index, "Secondary aggro", 100)
@@ -1596,6 +1597,7 @@ function HUD:BuildSecondaryAggroTrial()
                 Logres.NativeDebuffs.PrepareWorldAuraOwner(frame)
         end
     end
+    if #pool~=initialCount and Logres.Layout and Logres.Layout.ReconcileControllerScale then Logres.Layout.ReconcileControllerScale() end
     return true
 end
 
@@ -2003,6 +2005,7 @@ function HUD:BuildLiveWorldEnemy()
     if auras and type(auras.CreateWorldEnemyLiveLanes) == "function" then
         auras:CreateWorldEnemyLiveLanes(frame)
     end
+    if Logres.Layout and Logres.Layout.ReconcileControllerScale then Logres.Layout.ReconcileControllerScale() end
     return true
 end
 

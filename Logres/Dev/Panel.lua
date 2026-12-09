@@ -228,6 +228,8 @@ do
             s.paletteLeased=integer(ownedField(actionContext,"controllerPaletteLeased",0),0,84)
             s.resourceLane=read(function() return Logres.Layout.GetControllerResourceStatus() end)
             s.legendReason=ownedField(actionContext,"controllerLegendReason","not-attempted")
+            local scale=read(function() return Logres.Layout.GetControllerScaleStatus() end)
+            if scale then s.uiScale=scale end
         end
         s.reason="sampled-not-execution-proof"
         self.sample=s
@@ -256,6 +258,7 @@ do
         emit("Keyboard presentation yielded="..fmt(s.keyboardYielded).." handoff="..fmt(s.actionHandoff))
         emit("Controller palette="..fmt(s.paletteReason).." captured="..fmt(s.paletteCaptured).." leased="..fmt(s.paletteLeased))
         emit("Controller resource="..fmt(s.resourceLane).." legend="..fmt(s.legendReason))
+        if s.uiScale then emit("Controller UI factor="..fmt(s.uiScale.factor).." scaled="..fmt(s.uiScale.scaled).." refused="..fmt(s.uiScale.refused).." reason="..fmt(s.uiScale.reason)) end
         emit("Presence/bindings are not proof of native focus ownership or combat execution.")
         return s
     end
@@ -519,6 +522,9 @@ function Logres:CaptureBugIncident()
         "controllerActionPending", "controllerActionReason", "controllerPaletteReason",
         "controllerPaletteCaptured", "controllerPaletteLeased", "controllerResourceReason",
         "controllerLegendReason", "controllerLegendLeased"})
+    incident.snapshot.controllerScale = pickTraceStatus(ownedTraceStatus(function()
+        return self.Layout.GetControllerScaleStatus()
+    end), {"factor","scaled","refused","reason"})
     incident.snapshot.activeQuest = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("ActiveQuest"):GetDebugStatus()
     end), {"presentationShown", "lastQuestID", "previewMode",
@@ -702,7 +708,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapRenderedZoom", "liveMinimapRenderedSquare", "liveMinimapRenderedFit", "liveMinimapTerrainOverlay",
         "liveMinimapUtilityTracking", "liveMinimapUtilityCalendar", "liveMinimapUtilityMail",
         "liveMinimapRequestedAlpha", "liveMinimapCapturedAlpha",
-        "liveMinimapFitScale", "liveMinimapViewWidth", "liveMinimapViewHeight",
+        "liveMinimapFitScale", "controllerChartScale", "liveMinimapViewWidth", "liveMinimapViewHeight",
         "liveMinimapClusterWidth", "liveMinimapClusterHeight", "liveMinimapTerrainWidth", "liveMinimapTerrainHeight",
         "nativeShows", "showRefolds", "combatShowDeferrals", "lastNativeShow",
         "refoldFailures", "lastRefoldEvent"})
