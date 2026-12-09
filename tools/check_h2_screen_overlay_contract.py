@@ -53,7 +53,9 @@ for token in (
 observer = panel.split('function Panel:ObserveControllerTransition(', 1)[1].split('function Panel:ArmControllerObservation(', 1)[0]
 allowed = 'C_Timer.After(0,deferred)'
 need(observer.count(allowed) == 1, 'P0615 bounded controller observer missing')
-if 'C_Timer' in panel.replace(allowed, '', 1) or 'OnUpdate' in panel:
+radial = panel.split('-- P0621: opt-in radial',1)[1].split('-- End P0621 radial trial.',1)[0]
+need(radial.count(allowed) == 1, 'P0621 bounded radial callback missing')
+if 'C_Timer' in panel.replace(allowed, '', 2) or 'OnUpdate' in panel:
     errors.append('developer overlay must remain on-demand only')
 
 print('Logres H.2 approved-screen overlay contract')

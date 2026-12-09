@@ -695,6 +695,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapCloseSource", "liveMinimapCloseRetained",
         "liveMinimapPrepared", "liveMinimapVisible", "liveMinimapCombatStock", "liveMinimapLocationDeferred", "liveMinimapVisibilityReason", "liveMinimapVisibilityChanges", "liveMinimapVisibilityFailures",
         "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
+        "controllerRadialTrialReason", "controllerRadialTrialArmed",
         "liveMinimapWorldMapPriorityRegistered", "liveMinimapWorldMapPriorityOpen", "liveMinimapWorldMapResume", "liveMinimapWorldMapPriorityPending", "liveMinimapWorldMapPriorityReason", "liveMinimapWorldMapPriorityFailures",
         "liveMinimapForegroundCount", "liveMinimapForegroundPending", "liveMinimapForegroundReason", "liveMinimapForegroundFailures", "liveMinimapForegroundRefusals",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
@@ -1093,6 +1094,185 @@ end)
 
 local createH2PanelBox
 
+-- P0621: opt-in radial dispatch observation and post-native-close chart trial.
+-- Native handlers/pages/labels and binding teardown are never replaced.
+-- Only the explicitly armed, exact center-west action may advance the trial.
+local RadialTrial={}
+Logres.ControllerRadialTrial=RadialTrial
+local function mapOrdinary(value)
+    if type(issecretvalue)~="function" then return false end
+    local ok,secret=pcall(issecretvalue,value)
+    return ok and secret==false
+end
+local function mapFrameSafe(frame)
+    local ok,safe=pcall(function()
+        if not mapOrdinary(frame) or frame==nil then return false end
+        local forbidden,protected=frame:IsForbidden(),frame:IsProtected()
+        return mapOrdinary(forbidden) and mapOrdinary(protected) and forbidden==false and protected==false
+    end)
+    return ok and safe==true
+end
+local RADIAL_TRIAL_EVENTS={"Gamepad.ShowMainMenu","WorldMapOnShow","Gamepad.HideMainMenu","WorldMapOnHide"}
+local function radialField(owner,key)
+    if not mapOrdinary(owner) or owner==nil then return nil end
+    local ok,value=pcall(function() return owner[key] end)
+    if ok and mapOrdinary(value) then return value end
+end
+local function radialRead(fn,...)
+    if not mapOrdinary(fn) or type(fn)~="function" then return nil end
+    local ok,value=pcall(fn,...)
+    if ok and mapOrdinary(value) then return value end
+end
+local function radialCall(object,method)
+    return radialRead(radialField(object,method),object)
+end
+local function radialContext(owner)
+    if not owner or not owner:IsEnabled() or Logres:GetPreference("immersionEnabled")~=true
+        or radialRead(InCombatLockdown)~=false
+        or radialRead(radialField(InputUtil,"IsGamepadUIEnabled"))~=true then return false end
+    local ok,v,b,_,i=pcall(GetBuildInfo)
+    return ok and mapOrdinary(v) and v=="1.60.1" and mapOrdinary(b) and b=="71346"
+        and mapOrdinary(i) and i==16001
+end
+local function radialOwners()
+    local root=GamepadRadial
+    if not mapFrameSafe(root) or radialCall(root,"GetParent")~=UIParent then return nil end
+    local segment=radialField(root,"Segment5")
+    if not mapFrameSafe(segment) or radialCall(segment,"GetParent")~=root
+        or radialCall(segment,"GetID")~=5 or type(radialField(segment,"Trigger"))~="function" then return nil end
+    return root,segment
+end
+local function radialMapHandler(root,segment)
+    if radialField(root,"currentMainMenuPageIndex")~=2 then return false end
+    local page=radialField(root,"currentPage")
+    local center=radialField(radialField(root,"mainMenuPages"),2)
+    local handler=radialField(segment,"handler")
+    local button=QuestLogMicroButton
+    return page~=nil and page==center and radialField(radialField(center,"buttons"),5)=="map"
+        and mapOrdinary(button) and button~=nil and radialField(handler,"button")==button
+end
+function RadialTrial:StopControllerRadialTrial(reason)
+    local trial=self.controllerRadialTrial
+    if not trial then return false end
+    self.controllerRadialTrial=nil
+    self.controllerRadialTrialReason=reason
+    if trial.events then pcall(trial.events.UnregisterAllEvents,trial.events) end
+    if trial.unsubscribe then pcall(trial.unsubscribe) end
+    if trial.registry then
+        for _,event in ipairs(RADIAL_TRIAL_EVENTS) do
+            pcall(trial.registry.UnregisterCallback,trial.registry,event,trial)
+        end
+    end
+    if trial.emit then pcall(trial.emit,"Radial trial ended: "..reason) end
+    return true
+end
+function RadialTrial:ObserveControllerRadialTrigger(segment)
+    local trial=self.controllerRadialTrial
+    if not trial or trial.stage~="map-open" then return end
+    if not radialContext(trial.native) then self:StopControllerRadialTrial("context-lost");return end
+    local root,west=radialOwners()
+    if not mapOrdinary(segment) or not root or root~=trial.root or west~=trial.segment or segment~=west
+        or not radialMapHandler(root,west) then self:StopControllerRadialTrial("non-map-segment");return end
+    trial.stage="west-dispatched"
+    self.controllerRadialTrialReason=trial.stage
+    pcall(trial.emit,"Radial trial: center-west native map dispatch observed.")
+end
+function RadialTrial:ObserveControllerRadialEvent(trial,event)
+    if self.controllerRadialTrial~=trial then return end
+    if not radialContext(trial.native) then self:StopControllerRadialTrial("context-lost");return end
+    if event=="Gamepad.ShowMainMenu" and trial.stage=="armed" then
+        trial.stage="radial-open"
+    elseif event=="WorldMapOnShow" and trial.stage=="radial-open" then
+        trial.stage="map-open"
+    elseif event=="Gamepad.HideMainMenu" and trial.stage=="west-dispatched" then
+        trial.stage="awaiting-native-map-close"
+        pcall(trial.emit,"Radial trial: native radial closed. Close the stock map normally with the controller.")
+    elseif event=="WorldMapOnHide" and trial.stage=="awaiting-native-map-close" then
+        trial.stage="native-close-deferred"
+        -- The native WorldMapOnHide callback precedes ClearBindings. Run only
+        -- after the entire synchronous native close/teardown stack returns.
+        local function deferred()
+            local native=trial.native
+            if self.controllerRadialTrial~=trial or trial.stage~="native-close-deferred" then return end
+            if not radialContext(trial.native) or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen
+                or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
+                or not Logres:NativeControllerActionsReady() then
+                self:StopControllerRadialTrial("native-close-context-unverified");return
+            end
+            local ok,result=pcall(native.RequestLiveMinimap,native,true,"command")
+            if ok and mapOrdinary(result) and result==true and native.liveMapVisible==true then
+                self:StopControllerRadialTrial("chart-open-requested")
+            else self:StopControllerRadialTrial("chart-open-refused") end
+        end
+        local ok,result=pcall(function() return C_Timer.After(0,deferred) end)
+        if not ok or not mapOrdinary(result) or result==false then self:StopControllerRadialTrial("deferred-dispatch-unavailable");return end
+    else
+        -- Includes other wedges, cancellation, preexisting/unrelated maps,
+        -- reopened radial, duplicate edges and callbacks out of order.
+        self:StopControllerRadialTrial("sequence-refused")
+        return
+    end
+    self.controllerRadialTrialReason=trial.stage
+end
+function RadialTrial:ArmControllerRadialTrial(native,emit)
+    if type(emit)~="function" then return false,"report-unavailable" end
+    self:StopControllerRadialTrial("superseded")
+    local function refuse(reason)
+        self.controllerRadialTrialReason=reason
+        pcall(emit,"Radial trial refused: "..reason)
+        return false,reason
+    end
+    if not radialContext(native) or not Logres:NativeControllerActionsReady() then return refuse("native-context-unavailable") end
+    if not native.worldMapPriorityRegistered or native.worldMapPriorityOpen or native.worldMapResume
+        or native.liveMapRequested or native.liveMapVisible or not native.liveMapPrepared
+        or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then return refuse("closed-prepared-chart-required") end
+    local root,segment=radialOwners()
+    if not root then return refuse("native-radial-owner-unavailable") end
+    local registry=EventRegistry
+    if type(radialField(registry,"RegisterCallback"))~="function"
+        or type(radialField(registry,"UnregisterCallback"))~="function" then return refuse("native-events-unavailable") end
+    if self.controllerRadialHookOwner and self.controllerRadialHookOwner~=segment then return refuse("native-radial-owner-changed") end
+    if not self.controllerRadialHookOwner then
+        if self.controllerRadialHookAttempted then return refuse("posthook-refused") end
+        if type(hooksecurefunc)~="function" then return refuse("posthook-unavailable") end
+        self.controllerRadialHookAttempted=true
+        local ok,result=pcall(hooksecurefunc,segment,"Trigger",function(current)
+            self:ObserveControllerRadialTrigger(current)
+        end)
+        if not ok or not mapOrdinary(result) or result==false then return refuse("posthook-refused") end
+        -- Secure posthook cannot be removed; inert without a current trial.
+        self.controllerRadialHookOwner=segment
+    end
+    local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry}
+    self.controllerRadialTrial=trial
+    local ok=pcall(function()
+        for _,event in ipairs(RADIAL_TRIAL_EVENTS) do
+            local name=event
+            local result=registry:RegisterCallback(name,function() self:ObserveControllerRadialEvent(trial,name) end,trial)
+            if not mapOrdinary(result) or result==false then error("radial registration refused") end
+        end
+        trial.events=CreateFrame("Frame")
+        trial.events:SetScript("OnEvent",function(_,event)
+            if self.controllerRadialTrial==trial then self:StopControllerRadialTrial(event) end
+        end)
+        for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_LOGOUT","PLAYER_ENTERING_WORLD",
+            "INPUT_DEVICE_INTERFACE_TRANSITION","GAME_PAD_DISCONNECTED"}) do
+            local result=trial.events:RegisterEvent(event)
+            if not mapOrdinary(result) or result==false then error("radial lifecycle registration refused") end
+        end
+        trial.unsubscribe=Logres:SubscribePreferences(function(current)
+            if self.controllerRadialTrial==trial and current.immersionEnabled~=true then self:StopControllerRadialTrial("immersion-off") end
+        end)
+        if type(trial.unsubscribe)~="function" then error("radial preference registration refused") end
+    end)
+    if not ok then self:StopControllerRadialTrial("setup-failed");return false,"setup-failed" end
+    self.controllerRadialTrialReason="armed"
+    pcall(emit,"Radial trial armed. Close the panel, choose Quest & Maps, then close the native map normally.")
+    return true,"armed"
+end
+
+-- End P0621 radial trial.
+
 local Panel = Logres:RegisterModule("DevPanel", {
     OnInitialize = function(self)
         ensureDiagnosticsDB()
@@ -1378,6 +1558,7 @@ local Panel = Logres:RegisterModule("DevPanel", {
 
     OnDisable = function(self)
         self:StopControllerObservation("module-disabled")
+        RadialTrial:StopControllerRadialTrial("panel-module-disabled")
         self.frame:Hide()
     end,
 })
@@ -1423,6 +1604,12 @@ function Panel:RunCommand(command)
     if command=="controllercheck" then
         local sample=Logres.ControllerFoundation:Report(function(line) self:AddResult(line,run) end)
         if sample.lockdown==false then self:ArmControllerObservation(run) end
+        return
+    elseif command=="controllerradialtrial" then
+        local native=Logres:GetModule("NativeAccess")
+        if native then
+            RadialTrial:ArmControllerRadialTrial(native,function(line) self:AddResult(line,run) end)
+        else self:AddResult("Radial trial unavailable.",run) end
         return
     elseif command=="controllerpreview" then
         local ok,reason=self:OpenControllerPreview(run)
@@ -1885,6 +2072,7 @@ function Panel:RefreshActionButtons()
         end
         visible[#visible + 1] = {label="Controller Check",command="controllercheck"}
         visible[#visible + 1] = {label="Controller Preview",command="controllerpreview"}
+        visible[#visible + 1] = {label="Radial Map Trial",command="controllerradialtrial"}
         for i = 1, #remainder do visible[#visible + 1] = remainder[i] end
     end
     if self.activePhase == "P" or self.activePhase == "H" then

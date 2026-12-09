@@ -142,6 +142,7 @@ local NativeAccess = Logres:RegisterModule("NativeAccess", {
     end,
 
     OnDisable = function(self)
+        if Logres.ControllerRadialTrial then Logres.ControllerRadialTrial:StopControllerRadialTrial("module-disabled") end
         self.desired = false
         self.worldMapResume=false;self.worldMapPriorityPending=false
         self.liveMapRequested = false
@@ -3334,6 +3335,8 @@ function NativeAccess:GetDebugStatus()
     for _,t in pairs(self.chartForegroundLeases or {}) do if t.applied then foregroundCount=foregroundCount+1 end end
     return {
         moduleEnabled = self:IsEnabled(),
+        controllerRadialTrialReason=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialTrialReason or "not-attempted",
+        controllerRadialTrialArmed=Logres.ControllerRadialTrial~=nil and Logres.ControllerRadialTrial.controllerRadialTrial~=nil,
         liveMinimapWorldMapPriorityRegistered=self.worldMapPriorityRegistered==true,
         liveMinimapWorldMapPriorityOpen=self.worldMapPriorityOpen==true,
         liveMinimapWorldMapResume=self.worldMapResume==true,

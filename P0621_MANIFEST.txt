@@ -1,0 +1,28 @@
+P0621 Opt-in radial map dispatch trial
+Verified baseline: 16c0a3bc6f35af7ac0a2bfad86c9f28dec5abb86
+Candidate runtime version: 0.0.477-dev
+PREWRITE: 457/457 STATIC PASS
+POSTWRITE: 457/457 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0621_RADIAL_DISPATCH.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_h2_screen_overlay_contract.py
+tools/check_p0621_radial_dispatch_contract.py
+tools/test_p0621_radial_dispatch.lua
+P0621_MANIFEST.txt
