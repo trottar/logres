@@ -1177,44 +1177,112 @@ function RadialTrial:ObserveControllerRadialTrigger(segment)
     self.controllerRadialTrialReason=trial.stage
     pcall(trial.emit,"Radial trial: center-west native map dispatch observed.")
 end
+-- P0622: source-qualified public registered-panel closure only, after native
+-- radial dismissal has returned. Never call a native focus/binding method.
+local function directMapOwner(trial)
+    local frame=trial.map
+    if not mapFrameSafe(frame) or not mapOrdinary(WorldMapFrame) or frame~=WorldMapFrame
+        or radialCall(frame,"IsShown")~=true or radialCall(trial.root,"IsShown")~=false then return nil end
+    local ok,manual=pcall(function() return frame.editModeManuallyShown end)
+    if not ok or not mapOrdinary(manual) or (manual~=nil and manual~=false) then return nil end
+    -- A registered, currently managed panel uses HideUIPanel's native secure
+    -- delegate. Do not inspect layout attributes or the forbidden delegate.
+    for _,area in ipairs({"left","center","right","doublewide","fullscreen"}) do
+        if radialRead(GetUIPanel,area)==frame then return frame end
+    end
+end
+function RadialTrial:CompleteControllerRadialTrial(trial)
+    local native=trial.native
+    if self.controllerRadialTrial~=trial then return end
+    if not radialContext(native) or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen
+        or native.worldMapPriorityPending or native.worldMapResume
+        or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
+        or not Logres:NativeControllerActionsReady() then
+        self:StopControllerRadialTrial("native-close-context-unverified");return
+    end
+    local ok,result=pcall(native.RequestLiveMinimap,native,true,"command")
+    if ok and mapOrdinary(result) and result==true and native.liveMapVisible==true then
+        self:StopControllerRadialTrial(trial.direct and "direct-chart-open-requested" or "chart-open-requested")
+    else self:StopControllerRadialTrial("chart-open-refused") end
+end
+function RadialTrial:RequestControllerRadialDirectClose(trial)
+    if self.controllerRadialTrial~=trial or trial.stage~="direct-close-deferred" then return end
+    local native=trial.native
+    if not radialContext(native) or not Logres:NativeControllerActionsReady()
+        or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen~=true
+        or native.worldMapPriorityPending or native.worldMapResume or native.liveMapVisible or native.liveMapRequested
+        or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then
+        self:StopControllerRadialTrial("direct-close-context-unverified");return
+    end
+    local frame=directMapOwner(trial)
+    if not frame or not mapOrdinary(HideUIPanel) or type(HideUIPanel)~="function" then
+        self:StopControllerRadialTrial("direct-panel-owner-refused");return
+    end
+    trial.stage="direct-close-in-flight"
+    self.controllerRadialTrialReason=trial.stage
+    -- Standard public OOC panel API; the registered native delegate owns
+    -- teardown. No raw Hide, native click simulation or protected methods.
+    local ok,result=pcall(HideUIPanel,frame)
+    if self.controllerRadialTrial~=trial then return end -- blocked/forbidden or context changed
+    if not ok or not mapOrdinary(result) or result==false then
+        self:StopControllerRadialTrial("direct-panel-close-failed");return
+    end
+    -- WorldMapOnHide runs BEFORE native ClearBindings. Require its matching
+    -- callback AND synchronous return of the native close API before dispatch.
+    if trial.stage~="direct-close-observed" or not mapOrdinary(WorldMapFrame) or frame~=WorldMapFrame or not mapFrameSafe(frame)
+        or radialCall(frame,"IsShown")~=false or radialCall(trial.root,"IsShown")~=false then
+        self:StopControllerRadialTrial("direct-panel-close-unconfirmed");return
+    end
+    pcall(trial.emit,"Radial direct trial: registered native panel close returned.")
+    self:CompleteControllerRadialTrial(trial)
+end
+function RadialTrial:QueueControllerRadialTrial(trial)
+    local function deferred()
+        if self.controllerRadialTrial~=trial then return end
+        if trial.stage=="direct-close-deferred" then self:RequestControllerRadialDirectClose(trial)
+        elseif trial.stage=="native-close-deferred" then self:CompleteControllerRadialTrial(trial) end
+    end
+    local ok,result=pcall(function() return C_Timer.After(0,deferred) end)
+    if not ok or not mapOrdinary(result) or result==false then self:StopControllerRadialTrial("deferred-dispatch-unavailable") end
+end
 function RadialTrial:ObserveControllerRadialEvent(trial,event)
     if self.controllerRadialTrial~=trial then return end
     if not radialContext(trial.native) then self:StopControllerRadialTrial("context-lost");return end
     if event=="Gamepad.ShowMainMenu" and trial.stage=="armed" then
         trial.stage="radial-open"
     elseif event=="WorldMapOnShow" and trial.stage=="radial-open" then
+        if trial.direct then
+            local frame=WorldMapFrame
+            if not mapFrameSafe(frame) or radialCall(frame,"IsShown")~=true then
+                self:StopControllerRadialTrial("direct-panel-owner-refused");return
+            end
+            trial.map=frame
+        end
         trial.stage="map-open"
     elseif event=="Gamepad.HideMainMenu" and trial.stage=="west-dispatched" then
-        trial.stage="awaiting-native-map-close"
-        pcall(trial.emit,"Radial trial: native radial closed. Close the stock map normally with the controller.")
+        if trial.direct then
+            trial.stage="direct-close-deferred"
+            pcall(trial.emit,"Radial direct trial: native radial dismissed; checking registered panel closure.")
+            self:QueueControllerRadialTrial(trial)
+        else
+            trial.stage="awaiting-native-map-close"
+            pcall(trial.emit,"Radial trial: native radial closed. Close the stock map normally with the controller.")
+        end
+    elseif event=="WorldMapOnHide" and trial.stage=="direct-close-in-flight" and trial.direct then
+        trial.stage="direct-close-observed"
     elseif event=="WorldMapOnHide" and trial.stage=="awaiting-native-map-close" then
         trial.stage="native-close-deferred"
-        -- The native WorldMapOnHide callback precedes ClearBindings. Run only
-        -- after the entire synchronous native close/teardown stack returns.
-        local function deferred()
-            local native=trial.native
-            if self.controllerRadialTrial~=trial or trial.stage~="native-close-deferred" then return end
-            if not radialContext(trial.native) or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen
-                or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
-                or not Logres:NativeControllerActionsReady() then
-                self:StopControllerRadialTrial("native-close-context-unverified");return
-            end
-            local ok,result=pcall(native.RequestLiveMinimap,native,true,"command")
-            if ok and mapOrdinary(result) and result==true and native.liveMapVisible==true then
-                self:StopControllerRadialTrial("chart-open-requested")
-            else self:StopControllerRadialTrial("chart-open-refused") end
-        end
-        local ok,result=pcall(function() return C_Timer.After(0,deferred) end)
-        if not ok or not mapOrdinary(result) or result==false then self:StopControllerRadialTrial("deferred-dispatch-unavailable");return end
+        -- P0621 user-driven native closure: wait for synchronous teardown.
+        self:QueueControllerRadialTrial(trial)
     else
         -- Includes other wedges, cancellation, preexisting/unrelated maps,
         -- reopened radial, duplicate edges and callbacks out of order.
         self:StopControllerRadialTrial("sequence-refused")
         return
     end
-    self.controllerRadialTrialReason=trial.stage
+    if self.controllerRadialTrial==trial then self.controllerRadialTrialReason=trial.stage end
 end
-function RadialTrial:ArmControllerRadialTrial(native,emit)
+function RadialTrial:ArmControllerRadialTrial(native,emit,direct)
     if type(emit)~="function" then return false,"report-unavailable" end
     self:StopControllerRadialTrial("superseded")
     local function refuse(reason)
@@ -1228,6 +1296,9 @@ function RadialTrial:ArmControllerRadialTrial(native,emit)
         or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then return refuse("closed-prepared-chart-required") end
     local root,segment=radialOwners()
     if not root then return refuse("native-radial-owner-unavailable") end
+    if direct==true and (not mapOrdinary(HideUIPanel) or type(HideUIPanel)~="function"
+        or not mapOrdinary(GetUIPanel) or type(GetUIPanel)~="function"
+        or radialCall(root,"IsShown")~=false) then return refuse("direct-panel-api-unavailable") end
     local registry=EventRegistry
     if type(radialField(registry,"RegisterCallback"))~="function"
         or type(radialField(registry,"UnregisterCallback"))~="function" then return refuse("native-events-unavailable") end
@@ -1243,7 +1314,7 @@ function RadialTrial:ArmControllerRadialTrial(native,emit)
         -- Secure posthook cannot be removed; inert without a current trial.
         self.controllerRadialHookOwner=segment
     end
-    local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry}
+    local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry,direct=direct==true}
     self.controllerRadialTrial=trial
     local ok=pcall(function()
         for _,event in ipairs(RADIAL_TRIAL_EVENTS) do
@@ -1260,6 +1331,14 @@ function RadialTrial:ArmControllerRadialTrial(native,emit)
             local result=trial.events:RegisterEvent(event)
             if not mapOrdinary(result) or result==false then error("radial lifecycle registration refused") end
         end
+        if trial.direct then
+            -- Cancel on any protected-action event during this opt-in trial.
+            -- Never inspect the addon name, function name or event arguments.
+            for _,event in ipairs({"ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"}) do
+                local result=trial.events:RegisterEvent(event)
+                if not mapOrdinary(result) or result==false then error("radial protected-action registration refused") end
+            end
+        end
         trial.unsubscribe=Logres:SubscribePreferences(function(current)
             if self.controllerRadialTrial==trial and current.immersionEnabled~=true then self:StopControllerRadialTrial("immersion-off") end
         end)
@@ -1267,7 +1346,9 @@ function RadialTrial:ArmControllerRadialTrial(native,emit)
     end)
     if not ok then self:StopControllerRadialTrial("setup-failed");return false,"setup-failed" end
     self.controllerRadialTrialReason="armed"
-    pcall(emit,"Radial trial armed. Close the panel, choose Quest & Maps, then close the native map normally.")
+    if trial.direct then
+        pcall(emit,"Radial direct trial armed. Close the panel and choose Quest & Maps once. Do not close the stock map manually.")
+    else pcall(emit,"Radial trial armed. Close the panel, choose Quest & Maps, then close the native map normally.") end
     return true,"armed"
 end
 
@@ -1605,10 +1686,10 @@ function Panel:RunCommand(command)
         local sample=Logres.ControllerFoundation:Report(function(line) self:AddResult(line,run) end)
         if sample.lockdown==false then self:ArmControllerObservation(run) end
         return
-    elseif command=="controllerradialtrial" then
+    elseif command=="controllerradialtrial" or command=="controllerradialdirect" then
         local native=Logres:GetModule("NativeAccess")
         if native then
-            RadialTrial:ArmControllerRadialTrial(native,function(line) self:AddResult(line,run) end)
+            RadialTrial:ArmControllerRadialTrial(native,function(line) self:AddResult(line,run) end,command=="controllerradialdirect")
         else self:AddResult("Radial trial unavailable.",run) end
         return
     elseif command=="controllerpreview" then
@@ -2073,6 +2154,7 @@ function Panel:RefreshActionButtons()
         visible[#visible + 1] = {label="Controller Check",command="controllercheck"}
         visible[#visible + 1] = {label="Controller Preview",command="controllerpreview"}
         visible[#visible + 1] = {label="Radial Map Trial",command="controllerradialtrial"}
+        visible[#visible + 1] = {label="Radial Direct Trial",command="controllerradialdirect"}
         for i = 1, #remainder do visible[#visible + 1] = remainder[i] end
     end
     if self.activePhase == "P" or self.activePhase == "H" then

@@ -1,0 +1,27 @@
+P0622 Opt-in one-selection native radial trial
+Verified baseline: f5f9c0b2017541d1545540ab70bd839fb0c7c09e
+Candidate runtime version: 0.0.478-dev
+PREWRITE: 458/458 STATIC PASS
+POSTWRITE: 458/458 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0622_RADIAL_DIRECT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0621_radial_dispatch_contract.py
+tools/check_p0622_radial_direct_contract.py
+tools/test_p0622_radial_direct.lua
+P0622_MANIFEST.txt

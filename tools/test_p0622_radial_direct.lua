@@ -1,0 +1,118 @@
+-- Exercise actual panel-owned P0621/P0622 implementation with native lifecycle stand-ins.
+local root=arg[1] or "."
+local L={};local N,T
+local combat,mode,immersion,core=true,true,true,true
+local secret={};function issecretvalue(v) return rawequal(v,secret) end
+function GetBuildInfo() return "1.60.1","71346","",16001 end
+function InCombatLockdown() return combat end
+InputUtil={IsGamepadUIEnabled=function() return mode end}
+function L:GetPreference() return immersion end
+function L:NativeControllerActionsReady() return core end
+local pref
+function L:SubscribePreferences(f) pref=f;return function() pref=nil end end
+local events
+function CreateFrame()
+    events={registered={},scripts={}}
+    function events:SetScript(k,v) self.scripts[k]=v end
+    function events:RegisterEvent(k) self.registered[k]=true end
+    function events:UnregisterAllEvents() self.registered={} end
+    return events
+end
+local callbacks={};EventRegistry={}
+function EventRegistry:RegisterCallback(k,f,o) callbacks[k]={f,o} end
+function EventRegistry:UnregisterCallback(k,o) if callbacks[k] and callbacks[k][2]==o then callbacks[k]=nil end end
+local function event(k) local v=callbacks[k];if v then v[1]() end end
+local function frame(parent)
+    local f={shown=false,protected=false,forbidden=false}
+    function f:IsShown() return self.shown end
+    function f:GetParent() return parent end
+    function f:IsProtected() return self.protected end
+    function f:IsForbidden() return self.forbidden end
+    return f
+end
+UIParent={};QuestLogMicroButton={};local page={buttons={[5]="map"}}
+local R=frame(UIParent);GamepadRadial=R;R.currentMainMenuPageIndex=2;R.currentPage=page;R.mainMenuPages={[2]=page}
+local S=frame(R);R.Segment5=S;S.handler={button=QuestLogMicroButton};function S:GetID() return 5 end
+local W=frame(UIParent);WorldMapFrame=W
+local hook,count
+function hooksecurefunc(object,method,f) assert(object==S and method=="Trigger");hook=f;count=(count or 0)+1 end
+function S:Trigger()
+    W.shown=true;N.worldMapPriorityOpen=true;event("WorldMapOnShow")
+    if hook then hook(self) end
+    return true
+end
+local queue={};local timerFail=false
+C_Timer={After=function(delay,f) assert(delay==0);if timerFail then return false end;queue[#queue+1]=f end}
+local source=assert(io.open(root.."/Logres/Dev/Panel.lua")):read("*a")
+local a=assert(source:find("-- P0621: opt-in radial",1,true));local b=assert(source:find("-- End P0621 radial trial.",a,true))
+assert(load("local Logres=...\n"..source:sub(a,b-1),"P0622 actual source"))(L)
+T=L.ControllerRadialTrial;N={}
+local eligible,managed,teardown,closing,closeBehavior,chartFail,closeCount,chartCount
+function N:IsEnabled() return true end
+function N:CanUsePreparedMap() return eligible end
+function N:RequestLiveMinimap(want,source)
+    assert(want and source=="command" and not closing and teardown and W.shown==false and not N.worldMapPriorityOpen)
+    chartCount=chartCount+1
+    if chartFail then return false end
+    self.liveMapVisible=true;return true
+end
+local function getPanel(area) if area=="left" and W.shown==true then return managed end end
+local function hidePanel(f)
+    assert(f==W and R.shown==false and not combat and mode and immersion and core and managed==W)
+    closeCount=closeCount+1;closing=true
+    if closeBehavior=="error" then closing=false;error("native failure") end
+    if closeBehavior=="false" then closing=false;return false end
+    if closeBehavior=="no-close" then closing=false;return end
+    if closeBehavior=="blocked" or closeBehavior=="forbidden" then
+        events.scripts.OnEvent(events,closeBehavior=="blocked" and "ADDON_ACTION_BLOCKED" or "ADDON_ACTION_FORBIDDEN",secret,secret)
+        closing=false;return
+    end
+    W.shown=false;N.worldMapPriorityOpen=false
+    if closeBehavior~="no-event" then event("WorldMapOnHide") end
+    assert(chartCount==0) -- native OnHide is before ClearBindings; no chart request here.
+    if closeBehavior=="post-close-error" then closing=false;error("native teardown failed") end
+    if closeBehavior=="blocked-after-hide" then events.scripts.OnEvent(events,"ADDON_ACTION_BLOCKED",secret) end
+    if closeBehavior=="priority" then N.worldMapPriorityPending=true end
+    teardown=true;closing=false
+end
+local lines={};local function emit(s) lines[#lines+1]=s end
+local function reset()
+    T:StopControllerRadialTrial("reset")
+    combat,mode,immersion,core=false,true,true,true;eligible=true;managed=W;teardown=false;closing=false;closeBehavior="normal";chartFail=false;closeCount=0;chartCount=0
+    HideUIPanel=hidePanel;GetUIPanel=getPanel;WorldMapFrame=W
+    R.shown=false;W.shown=false;W.protected=false;W.forbidden=false;W.editModeManuallyShown=nil;R.currentMainMenuPageIndex=2;R.currentPage=page;S.handler={button=QuestLogMicroButton}
+    N.worldMapPriorityRegistered=true;N.worldMapPriorityOpen=false;N.worldMapPriorityPending=false;N.worldMapResume=false;N.liveMapVisible=false;N.liveMapRequested=false;N.liveMapPrepared=true;N.liveMapPreparedInvalid=false
+    queue={};timerFail=false;lines={}
+end
+local function arm() local ok,why=T:ArmControllerRadialTrial(N,emit,true);assert(ok,why);assert(T.controllerRadialTrial.stage=="armed");assert(events.registered.ADDON_ACTION_BLOCKED and events.registered.ADDON_ACTION_FORBIDDEN) end
+local function finished(reason,closes,charts)
+    assert(not T.controllerRadialTrial and T.controllerRadialTrialReason==reason,T.controllerRadialTrialReason)
+    assert(closeCount==closes and chartCount==charts and next(callbacks)==nil and pref==nil and next(events.registered)==nil)
+end
+local function dispatch()
+    R.shown=true;event("Gamepad.ShowMainMenu");assert(S:Trigger());R.shown=false;event("Gamepad.HideMainMenu")
+end
+local function deferred() assert(#queue==1);assert(closeCount==0 and chartCount==0);queue[1]() end
+reset();dispatch();assert(closeCount==0 and chartCount==0 and #queue==0)
+reset();arm();dispatch();assert(T.controllerRadialTrial.stage=="direct-close-deferred" and W.shown);deferred();finished("direct-chart-open-requested",1,1);assert(N.liveMapVisible);queue[1]();assert(chartCount==1)
+for _,case in ipairs({{"error","direct-panel-close-failed"},{"false","direct-panel-close-failed"},{"no-close","direct-panel-close-unconfirmed"},{"no-event","direct-panel-close-unconfirmed"},{"post-close-error","direct-panel-close-failed"},{"blocked","ADDON_ACTION_BLOCKED"},{"forbidden","ADDON_ACTION_FORBIDDEN"},{"blocked-after-hide","ADDON_ACTION_BLOCKED"},{"priority","native-close-context-unverified"}}) do
+    reset();arm();dispatch();closeBehavior=case[1];deferred();finished(case[2],1,0)
+end
+for _,case in ipairs({function() managed=nil end,function() managed=secret end,function() W.protected=true end,function() W.forbidden=true end,function() W.shown=secret end,function() W.editModeManuallyShown=true end,function() W.editModeManuallyShown=secret end,function() R.shown=true end,function() WorldMapFrame=secret end,function() HideUIPanel=nil end}) do
+    reset();arm();dispatch();case();deferred();finished("direct-panel-owner-refused",0,0)
+end
+for _,case in ipairs({function() combat=true end,function() mode=false end,function() immersion=false end,function() core=false end,function() eligible=false end,function() N.worldMapResume=true end,function() N.worldMapPriorityPending=true end,function() N.liveMapRequested=true end}) do
+    reset();arm();dispatch();case();deferred();finished("direct-close-context-unverified",0,0)
+end
+reset();arm();dispatch();chartFail=true;deferred();finished("chart-open-refused",1,1)
+reset();arm();R.currentMainMenuPageIndex=1;dispatch();finished("non-map-segment",0,0)
+reset();arm();R.shown=true;event("Gamepad.ShowMainMenu");R.shown=false;event("Gamepad.HideMainMenu");finished("sequence-refused",0,0)
+reset();arm();event("WorldMapOnShow");finished("sequence-refused",0,0)
+reset();arm();dispatch();W.shown=false;event("WorldMapOnHide");finished("sequence-refused",0,0);queue[1]();assert(closeCount==0 and chartCount==0)
+reset();arm();dispatch();events.scripts.OnEvent(events,"PLAYER_REGEN_DISABLED");finished("PLAYER_REGEN_DISABLED",0,0);queue[1]();assert(closeCount==0)
+reset();arm();dispatch();local stale=queue[1];reset();arm();stale();assert(T.controllerRadialTrial.stage=="armed" and closeCount==0)
+reset();arm();timerFail=true;dispatch();finished("deferred-dispatch-unavailable",0,0)
+reset();HideUIPanel=nil;assert(not T:ArmControllerRadialTrial(N,emit,true));assert(T.controllerRadialTrialReason=="direct-panel-api-unavailable")
+reset();GetUIPanel=nil;assert(not T:ArmControllerRadialTrial(N,emit,true));assert(T.controllerRadialTrialReason=="direct-panel-api-unavailable")
+assert(count==1)
+print("P0622 actual-source direct radial trial PASS: one native close, synchronous teardown, one chart request, exact provenance, owner/secret/context refusal, blocked/forbidden/error cancellation, stale callback")
