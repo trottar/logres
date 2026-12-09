@@ -106,12 +106,12 @@ do
         local ok, _, complete = pcall(fn, name)
         if ok then return boolean(complete) end
     end
-    local function familyCount(name, prefix, count, out)
+    local function familyCount(name, prefix, count, out, commands)
         local result = {name=name, total=count, known=0, padSlots=0, padKeys=0, mappedKeys=0, textKeys=0, contextKnown=0, contextActive=0}
         out.families[#out.families+1] = result
         if type(GetBindingKey) ~= "function" or not ordinary(GetBindingKey) then return end
         for i=1,count do
-            local command = prefix and prefix..i or (i==1 and "LOGRES_NEXT_FOCUSED_QUEST" or "LOGRES_TOGGLE_MINIMAP")
+            local command = commands and commands[i] or (prefix and prefix..i or (i==1 and "LOGRES_NEXT_FOCUSED_QUEST" or "LOGRES_TOGGLE_MINIMAP"))
             local context=integer(read(field(C_KeyBindings,"GetBindingContextForAction"),command),0,1024)
             if context then
                 local active=boolean(read(field(C_KeyBindings,"IsBindingContextActive"),context))
@@ -201,6 +201,20 @@ do
         familyCount("Bar 5","MULTIACTIONBAR4BUTTON",12,s)
         familyCount("Pet","BONUSACTIONBUTTON",10,s)
         familyCount("Logres navigation",nil,2,s)
+        -- Native gamepad uses separate storage, not ACTIONBUTTON1..12.
+        if s.nativeMode == true and s.coreContext == true then
+            local native={families={},rows={}}
+            familyCount("Native controller actions","GAMEPADACTIONBUTTON",8,native)
+            local commands={"GAMEPADLEFTMOD","GAMEPADRIGHTMOD","OPENRADIAL","TOGGLEUIFOCUS",
+                "GAMEPADLEFTTARGETMODIFIER","GAMEPADRIGHTTARGETMODIFIER","TOGGLEPINGSYSTEM"}
+            familyCount("Native controller context",nil,#commands,native,commands)
+            s.nativeFamilies=native.families;s.nativeRows=native.rows
+        end
+        local actionContext=read(function() return Logres:GetModule("ActionContext") end)
+        if actionContext then
+            s.keyboardYielded=boolean(field(Logres,"controllerKeyboardYielded"))
+            s.actionHandoff=field(actionContext,"controllerActionReason")
+        end
         s.reason="sampled-not-execution-proof"
         self.sample=s
         return s
@@ -221,6 +235,11 @@ do
             emit(string.format("%s: readable %d/%d; pad slots %d; keys %d; mapped %d; labels %d; active context %d/%d",f.name,f.known,f.total,f.padSlots,f.padKeys,f.mappedKeys,f.textKeys,f.contextActive,f.contextKnown))
         end
         for _,row in ipairs(s.rows) do emit(row.command..": "..row.keys) end
+        for _,f in ipairs(s.nativeFamilies or {}) do
+            emit(string.format("%s: readable %d/%d; pad slots %d; keys %d; mapped %d; labels %d; active context %d/%d",f.name,f.known,f.total,f.padSlots,f.padKeys,f.mappedKeys,f.textKeys,f.contextActive,f.contextKnown))
+        end
+        for _,row in ipairs(s.nativeRows or {}) do emit(row.command..": "..row.keys) end
+        emit("Keyboard presentation yielded="..fmt(s.keyboardYielded).." handoff="..fmt(s.actionHandoff))
         emit("Presence/bindings are not proof of native focus ownership or combat execution.")
         return s
     end
@@ -480,7 +499,8 @@ function Logres:CaptureBugIncident()
         "postCombatHoverUnknown", "postCombatLastResult",
         "combatEnteredEvents", "combatLeftEvents", "combatEventLastPolicy",
         "secureRootDriverCount", "secureRootDriverLastResult", "secureRootAckCount",
-        "combatEventLastDriver"})
+        "combatEventLastDriver", "controllerActionNative", "controllerKeyboardYielded",
+        "controllerActionPending", "controllerActionReason"})
     incident.snapshot.activeQuest = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("ActiveQuest"):GetDebugStatus()
     end), {"presentationShown", "lastQuestID", "previewMode",

@@ -1,5 +1,50 @@
 local _, Logres = ...
 
+-- P0616: Forever has a separate, native gamepad action owner. Only
+-- classify ordinary capability values; never inspect native frame state.
+local function controllerOrdinary(value)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok, secret = pcall(issecretvalue, value)
+    return ok and secret == false
+end
+
+local function controllerRead(fn, ...)
+    if not controllerOrdinary(fn) or type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn, ...)
+    if ok and controllerOrdinary(value) then return value end
+end
+
+function Logres:NativeControllerActionsReady()
+    -- Capability read only. Do not inspect raw sticks, modifiers, frame
+    -- visibility, action storage, attributes, or protected presentation.
+    if controllerRead(InCombatLockdown) ~= false then return false, "combat-or-unverified" end
+    local mode = InputUtil and controllerRead(InputUtil.IsGamepadUIEnabled)
+    if mode ~= true then return false, "not-native-interface" end
+    local owner = _G.GamepadMainActionBarFrame
+    if not controllerOrdinary(owner) or (type(owner) ~= "table" and type(owner) ~= "userdata") then
+        return false, "native-owner-unavailable"
+    end
+    local context = Enum and Enum.BindingContext and Enum.BindingContext.GamepadModeInGameCore
+    if not controllerOrdinary(context) or type(context) ~= "number" then return false, "native-context-unverified" end
+    if not C_KeyBindings or controllerRead(C_KeyBindings.IsBindingContextActive, context) ~= true then
+        return false, "native-context-unverified"
+    end
+    return true, "native-controller-capability"
+end
+
+function Logres:ControllerActionYield()
+    -- A released keyboard cluster must be shown before any normal action
+    -- owner can reacquire its stock surface. The hold survives lockdown.
+    return self.controllerKeyboardYielded == true or self:NativeControllerActionsReady()
+end
+
+local CONTROLLER_SIDE_KEYS = {"secondary", "utility", "bar4", "bar5"}
+
+local function keyboardRouteClear(owner)
+    return owner and owner.bindingRoutingEnabled == false
+        and owner.bindingsApplied == false and owner.pendingBindingRefresh == false
+end
+
 local ALPHA_POLICY = {
     world = {
         primary = 0.00,
@@ -58,7 +103,14 @@ local Context = Logres:RegisterModule("ActionContext", {
         self.combatEventLastPolicy = "none"
         self.combatEventLastDriver = "none"
         self.disableEventFrame = CreateFrame("Frame")
-        self.disableEventFrame:SetScript("OnEvent", function(_, event)
+        self.disableEventFrame:SetScript("OnEvent", function(_, event, name)
+            if event == "INPUT_DEVICE_INTERFACE_TRANSITION" or event == "PLAYER_ENTERING_WORLD"
+                or (event == "UPDATE_BINDINGS" and self.controllerActionWaitingForCore)
+                or (event == "ADDON_LOADED" and name == "Blizzard_GamepadActionBars") then
+                if self:IsEnabled() then self:ReconcileControllerActions(event) end
+                return
+            end
+            if event == "ADDON_LOADED" or event == "UPDATE_BINDINGS" then return end
             if event == "PLAYER_REGEN_DISABLED" then
                 if not self:IsEnabled() then return end
                 -- P0499: Player combat entry is authoritative before the
@@ -91,6 +143,7 @@ local Context = Logres:RegisterModule("ActionContext", {
                 self:FinishPendingDisable()
             elseif self.hoverEffectsEnabled == true and self:IsEnabled() then
                 self:ReconcileAfterCombat()
+                self:ReconcileControllerActions(event)
             end
         end)
     end,
@@ -101,6 +154,14 @@ local Context = Logres:RegisterModule("ActionContext", {
         -- can run before secure combat lockdown actually lifts.
         self.disableEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         self.disableEventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+        for _, event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION", "PLAYER_ENTERING_WORLD", "ADDON_LOADED", "UPDATE_BINDINGS"}) do
+            pcall(self.disableEventFrame.RegisterEvent, self.disableEventFrame, event)
+        end
+        if self.SubscribePreferences then
+            self:SubscribePreferences(function()
+                self:ReconcileControllerActions("preferences")
+            end)
+        end
         self.hoverEffectsEnabled = true
         self:InstallHoverHooks()
         self:InstallCombatDriver()
@@ -109,6 +170,7 @@ local Context = Logres:RegisterModule("ActionContext", {
         end)
 
         self:ApplyState(Logres:GetState())
+        self:ReconcileControllerActions("module-enable")
     end,
 
     OnDisable = function(self)
@@ -131,9 +193,17 @@ function Context:FinishPendingDisable()
     if InCombatLockdown and InCombatLockdown() then
         return false
     end
+    if not self:RestoreControllerKeyboardPresentation() then
+        self.pendingDisableReconcile = true
+        self.disableEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return false
+    end
     self.pendingDisableReconcile = false
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_DISABLED")
+    for _, event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION", "PLAYER_ENTERING_WORLD", "ADDON_LOADED", "UPDATE_BINDINGS"}) do
+        pcall(self.disableEventFrame.UnregisterEvent, self.disableEventFrame, event)
+    end
     -- Releasing the per-cluster handlers is OOC-only, before the shared
     -- feedback driver. No protected teardown occurs in lockdown.
     for _, root in ipairs(self.secureRootDriverFrames or {}) do
@@ -148,6 +218,120 @@ function Context:FinishPendingDisable()
     -- Always leave action and pet controls usable when fading is disabled.
     self:ApplyPolicy("combat")
     return true
+end
+
+-- P0616: release existing normal ownership before removing its replacement.
+-- Native gamepad controls, page selection, glyphs and radial menus are untouched.
+function Context:RestoreControllerKeyboardPresentation()
+    if not Logres.controllerKeyboardYielded then return true end
+    if controllerRead(InCombatLockdown) ~= false then return false end
+    local primary = Logres:GetModule("PrimaryActions")
+    local sides = Logres:GetModule("SecondaryUtilityActions")
+    local ok = pcall(function()
+        primary.cluster:Show()
+        for _, key in ipairs(CONTROLLER_SIDE_KEYS) do
+            local cluster = sides.clusters[key]
+            if key == "secondary" or key == "utility" or sides.extraSourceVisibility[key] == true then
+                cluster.frame:Show()
+            else
+                cluster.frame:Hide()
+            end
+        end
+        local function restoreFeedback(buttons)
+            for _, button in ipairs(buttons) do
+                if button.activationFeedbackFrame then button.activationFeedbackFrame:Show() end
+            end
+        end
+        restoreFeedback(primary.buttons)
+        for _, key in ipairs(CONTROLLER_SIDE_KEYS) do restoreFeedback(sides.clusters[key].buttons) end
+    end)
+    if not ok then self.controllerActionReason = "keyboard-restore-failed"; return false end
+    Logres.controllerKeyboardYielded = false
+    sides:RefreshExtraVisibility()
+    return true
+end
+
+function Context:ReconcileControllerActions(reason)
+    if self.controllerActionReconciling then return end
+    if not InputUtil and not Logres.controllerKeyboardYielded and not self.controllerActionNative then return end
+    -- No capability or protected ownership queries while locked.
+    if controllerRead(InCombatLockdown) ~= false then
+        self.controllerActionReason = "combat-deferred"
+        self.controllerActionPending = true
+        return
+    end
+    local native, capability = Logres:NativeControllerActionsReady()
+    self.controllerActionWaitingForCore = capability == "native-context-unverified"
+    local hadNative = self.controllerActionNative == true
+    self.controllerActionNative = native
+    if not native and not hadNative and not Logres.controllerKeyboardYielded
+        and not self.controllerActionPending then
+        if self.controllerActionWaitingForCore then self.controllerActionReason = capability end
+        return
+    end
+    local immersion = Logres:GetPreference("immersionEnabled") == true
+    self.controllerActionReconciling = true
+    local ok, result = pcall(function()
+        local primary = Logres:GetModule("PrimaryActions")
+        local sides = Logres:GetModule("SecondaryUtilityActions")
+        local main = Logres:GetModule("MainActionReplacement")
+        local stock = Logres:GetModule("StockActionReplacement")
+        if native and immersion then
+            if Logres.controllerKeyboardYielded then return "native-controller-owned" end
+            -- Existing release paths restore native surfaces before clearing
+            -- owned routing; keep all replacement controls on a failure.
+            if not main:Release() or not stock:RequestEnabled(false) then
+                return "native-restore-deferred-or-failed"
+            end
+            if main.appliedEnabled or main.pending or stock.appliedEnabled or stock.pending
+                or main.lastError or stock.lastError or not keyboardRouteClear(primary) then
+                return "keyboard-route-retained"
+            end
+            for _, key in ipairs(CONTROLLER_SIDE_KEYS) do
+                if not keyboardRouteClear(sides.clusters[key]) then return "keyboard-route-retained" end
+            end
+            -- Only owned roots; Hide removes the mouse hit region as well.
+            -- The feedback siblings are likewise owned and noninteractive.
+            Logres.controllerKeyboardYielded = true
+            local hidden = pcall(function()
+                primary.cluster:Hide()
+                for _, key in ipairs(CONTROLLER_SIDE_KEYS) do sides.clusters[key].frame:Hide() end
+                local function hideFeedback(buttons)
+                    for _, button in ipairs(buttons) do
+                        if button.activationFeedbackFrame then
+                            if button.activationAnimation then button.activationAnimation:Stop() end
+                            if button.activationPressedOverlay then button.activationPressedOverlay:Hide() end
+                            button.activationFeedbackFrame:Hide()
+                        end
+                    end
+                end
+                hideFeedback(primary.buttons)
+                for _, key in ipairs(CONTROLLER_SIDE_KEYS) do hideFeedback(sides.clusters[key].buttons) end
+            end)
+            if not hidden then
+                self:RestoreControllerKeyboardPresentation()
+                return "keyboard-hide-failed"
+            end
+            return "native-controller-owned"
+        end
+        if not self:RestoreControllerKeyboardPresentation() then return "keyboard-restore-failed" end
+        -- Rebuild normal ownership only after the owned controls are visible.
+        -- Native mode with Immersion OFF still preserves native action routing.
+        if not native then
+            local mainOK = not main:IsEnabled() or main:Reconcile(reason)
+            local controller = Logres:GetModule("ImmersionController")
+            local stockOK = true
+            if stock:IsEnabled() and controller:IsEnabled() then
+                stockOK = stock:RequestEnabled(immersion)
+            end
+            if not mainOK or not stockOK then return "keyboard-reacquire-deferred-or-failed" end
+        end
+        return native and "immersion-off" or "keyboard-presentation-restored"
+    end)
+    self.controllerActionReconciling = false
+    self.controllerActionReason = ok and result or "controller-reconcile-failed"
+    self.controllerActionPending = not ok or (result ~= "native-controller-owned"
+        and result ~= "keyboard-presentation-restored" and result ~= "immersion-off")
 end
 
 function Context:ResolvePolicyName(state)
@@ -586,6 +770,10 @@ function Context:GetDebugStatus()
     end
     return {
         moduleEnabled = self:IsEnabled(),
+        controllerActionNative = self.controllerActionNative,
+        controllerKeyboardYielded = Logres.controllerKeyboardYielded == true,
+        controllerActionPending = self.controllerActionPending == true,
+        controllerActionReason = self.controllerActionReason or "not-attempted",
         policyName = self.policyName,
         primaryAlpha = self.primaryAlpha,
         secondaryAlpha = self.secondaryAlpha,

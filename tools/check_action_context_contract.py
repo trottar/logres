@@ -46,12 +46,18 @@ if CONTEXT.is_file():
         if fragment not in source:
             errors.append(f"Context.lua missing: {fragment}")
 
+    # P0616 controller ownership transfer is distinct from contextual fades.
+    # Permit Show/Hide only in the explicitly named OOC ownership lease;
+    # still forbid literal zero-alpha mutations everywhere.
+    lease_start = source.index("function Context:RestoreControllerKeyboardPresentation()")
+    lease_end = source.index("function Context:ResolvePolicyName(state)", lease_start)
+    ordinary_context = source[:lease_start] + source[lease_end:]
     for fragment in (
         ".frame:Hide(",
         ".frame:Show(",
         "SetAlpha(0)",
     ):
-        if fragment in source:
+        if fragment in (source if fragment == "SetAlpha(0)" else ordinary_context):
             errors.append(
                 f"Context.lua forbidden contextual path present: {fragment}"
             )

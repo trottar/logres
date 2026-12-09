@@ -95,7 +95,7 @@ local Primary = Logres:RegisterModule("PrimaryActions", {
         self:RegisterSecurePaging()
         self:RefreshPresentationPage()
         self:RefreshBindingLabels()
-        self.cluster:Show()
+        if Logres.controllerKeyboardYielded ~= true then self.cluster:Show() end
         self:UpdateAll()
     end,
 
@@ -247,6 +247,7 @@ function Primary:RefreshOverrideBindings()
 end
 
 function Primary:SetBindingRoutingEnabled(enabled)
+    if enabled == true and Logres.controllerKeyboardYielded == true then return false end
     -- Main secure trial requires the Logres key route until stock is restored.
     if enabled ~= true and self.mainReplacementActive then
         return false

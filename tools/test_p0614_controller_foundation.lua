@@ -42,7 +42,7 @@ local env=setmetatable({
  C_KeyBindings={IsBindingContextActive=function(n)assert(n==9);return active end,GetBindingContextForAction=function()return 9 end},
  C_ActionBar={IsPossessBarVisible=function()return false end,HasVehicleActionBar=function()return false end,HasOverrideActionBar=function()return false end,HasTempShapeshiftActionBar=function()return false end,HasExtraActionBar=function()return false end},
  IsShiftKeyDown=function()return true end,IsControlKeyDown=function()return false end,IsAltKeyDown=function()return false end,
- GetBindingKey=function(cmd)calls=calls+1;if failBind then return secret end;if cmd=='ACTIONBUTTON1' then return '1','SHIFT-PAD1' elseif cmd=='LOGRES_TOGGLE_MINIMAP' then return 'PAD2' elseif cmd=='ACTIONBUTTON2' then return 'Q','E','R','T','Y' end end,
+ GetBindingKey=function(cmd)calls=calls+1;if failBind then return secret end;if cmd=='ACTIONBUTTON1' then return '1','SHIFT-PAD1' elseif cmd=='LOGRES_TOGGLE_MINIMAP' then return 'PAD2' elseif cmd=='ACTIONBUTTON2' then return 'Q','E','R','T','Y' elseif cmd=='GAMEPADACTIONBUTTON1' then return 'PAD1' elseif cmd=='GAMEPADLEFTMOD' then return 'PAD2' end end,
  IsBindingForGamePad=function(k)return k:find('PAD',1,true)~=nil end,
  GetBindingText=function(k,abbrev)assert(abbrev==1);return '|A:test:16:16|a' end,
  CreateFrame=function(_,_,parent)return frame(parent)end,
@@ -54,13 +54,17 @@ assert(loadfile(root..'/Logres/Dev/Panel.lua','t',env))(nil,L)
 local C=assert(L.ControllerFoundation)
 local s=C:Sample();assert(s.connectedCount==2 and s.nativeMode and s.coreContext and s.nativeAddon and s.consolePort==false)
 assert(s.usingPad and s.shift and s.normalPage==3 and s.primaryRouted and s.specialMode=='ordinary-flags-clear')
-assert(calls==72 and #s.families==7 and #s.rows==2)
+assert(calls==87 and #s.families==7 and #s.rows==2)
+assert(#s.nativeFamilies==2 and #s.nativeRows==2)
+assert(s.nativeFamilies[1].total==8 and s.nativeFamilies[1].known==8 and s.nativeFamilies[1].padSlots==1 and s.nativeFamilies[1].mappedKeys==1 and s.nativeFamilies[1].textKeys==1)
+assert(s.nativeFamilies[2].total==7 and s.nativeFamilies[2].known==7 and s.nativeFamilies[2].padSlots==1)
+assert(s.nativeRows[1].command=='GAMEPADACTIONBUTTON1' and s.nativeRows[2].command=='GAMEPADLEFTMOD')
 assert(s.families[1].known==11 and s.families[1].padSlots==1 and s.families[1].mappedKeys==1 and s.families[1].textKeys==1)
 assert(s.families[1].contextKnown==12 and s.families[1].contextActive==12)
 assert(s.rows[1].keys=='SHIFT-PAD1' and s.rows[2].command=='LOGRES_TOGGLE_MINIMAP')
 active=false;pad=false;devices=secret;failBind=true;addon=false
 s=C:Sample();assert(s.connectedCount==nil and s.nativeMode==false and s.coreContext==false and s.usingPad==false and s.nativeAddon==false)
-assert(s.families[1].known==0 and #s.rows==0)
+assert(s.families[1].known==0 and #s.rows==0 and s.nativeFamilies==nil)
 local originalBinding=env.GetBindingKey
 rawset(env,'GetBindingKey',function()error('binding refused')end)
 s=C:Sample();assert(s.families[1].known==0 and #s.rows==0)

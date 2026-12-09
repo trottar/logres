@@ -148,7 +148,12 @@ need('primary.cluster:SetAlpha(primaryAlpha)' in context and
      'sides.clusters[source].frame:SetAlpha(alpha)' in context and
      'self:ResolvedAlpha(policyName, role, source)' in context,
      "role-based context alpha not applied to all source clusters")
-need(all(x not in context for x in ('.frame:Hide(', '.frame:Show(', 'SetAlpha(0)',                                      'SetBinding(', 'UseAction(')),
+# P0616 OOC ownership transfer, not a contextual opacity/layout operation.
+lease_start = context.index('function Context:RestoreControllerKeyboardPresentation()')
+lease_end = context.index('function Context:ResolvePolicyName(state)', lease_start)
+ordinary_context = context[:lease_start] + context[lease_end:]
+need(all(x not in ordinary_context for x in ('.frame:Hide(', '.frame:Show(')) and
+     all(x not in context for x in ('SetAlpha(0)', 'SetBinding(', 'UseAction(')),
      "context introduced action/visibility/binding mutation")
 need(len([line for line in toc.splitlines() if line.endswith('.lua')]) == 99,
      "original 96 Lua TOC entries changed")

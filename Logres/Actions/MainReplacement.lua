@@ -144,6 +144,10 @@ local function sourceReady(primary)
 end
 
 function Main:Engage()
+    if Logres.ControllerActionYield and Logres:ControllerActionYield() then
+        self:Release()
+        return false, "native-controller-owned"
+    end
     if self.appliedEnabled then
         self.pending = false
         return true
@@ -320,6 +324,7 @@ end
 function Main:Reconcile(reason)
     local immersion = Logres:GetPreference("immersionEnabled") == true
     local desired = self.sessionArmed and immersion and not self.editActive
+    if Logres.ControllerActionYield and Logres:ControllerActionYield() then desired = false end
     if desired then
         if self.appliedEnabled then
             self.pending = false

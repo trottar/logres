@@ -1,0 +1,34 @@
+P0616 Native controller action handoff
+Verified baseline: 206530f31ffbdaf26527e610a1b2d62b230991d5
+Candidate runtime version: 0.0.472-dev
+PREWRITE: 452/452 STATIC PASS
+POSTWRITE: 452/452 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Actions/MainReplacement.lua
+Logres/Actions/Primary.lua
+Logres/Actions/SecondaryUtility.lua
+Logres/Actions/StockReplacement.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/Controller.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0616_CONTROLLER_ACTION_HANDOFF.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_action_context_contract.py
+tools/check_p0416_five_bar_layout_contract.py
+tools/check_p0616_controller_action_handoff_contract.py
+tools/test_p0614_controller_foundation.lua
+tools/test_p0616_controller_action_handoff.lua
+P0616_MANIFEST.txt

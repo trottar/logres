@@ -173,7 +173,8 @@ function ImmersionController:BuildPolicy()
         combat = state.combat == true,
         pvpFlagged = state.pvpFlagged == true,
 
-        actionReplacementDesired = immersionEnabled,
+        actionReplacementDesired = immersionEnabled
+            and not (Logres.ControllerActionYield and Logres:ControllerActionYield()),
 
         quietModeDesired =
             immersionEnabled

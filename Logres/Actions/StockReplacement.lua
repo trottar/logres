@@ -162,6 +162,10 @@ function StockReplacement:RestoreRouting(routing)
 end
 
 function StockReplacement:EnableReplacement()
+    if Logres.ControllerActionYield and Logres:ControllerActionYield() then
+        self:DisableReplacement()
+        return false
+    end
     if self.appliedEnabled then
         self.pending = false
         self.lastError = nil
@@ -520,6 +524,7 @@ function StockReplacement:RunDevStockReplacementCheck(emit, boolText)
 
     local expectedEnabled =
         Logres:GetPreference("immersionEnabled") == true
+    if Logres.ControllerActionYield and Logres:ControllerActionYield() then expectedEnabled = false end
     local lifecycleConsistent =
         debugStatus.requestedEnabled == expectedEnabled
         and debugStatus.appliedEnabled == expectedEnabled

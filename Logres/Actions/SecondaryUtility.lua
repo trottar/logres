@@ -140,8 +140,10 @@ local SecondaryUtility =
             self:RefreshBindingLabels(self.clusters.secondary)
             self:RefreshBindingLabels(self.clusters.utility)
 
-            self.clusters.secondary.frame:Show()
-            self.clusters.utility.frame:Show()
+            if Logres.controllerKeyboardYielded ~= true then
+                self.clusters.secondary.frame:Show()
+                self.clusters.utility.frame:Show()
+            end
             for _, key in ipairs(EXTRA_KEYS) do
                 local cluster = self.clusters[key]
                 self:RegisterCluster(cluster)
@@ -192,7 +194,11 @@ function SecondaryUtility:RefreshExtraVisibility()
             ready = false
         end
         if self.extraSourceVisibility[key] == true then
-            cluster.frame:Show()
+            if Logres.controllerKeyboardYielded ~= true then
+                cluster.frame:Show()
+            else
+                cluster.frame:Hide()
+            end
         else
             cluster.frame:Hide()
         end
@@ -322,6 +328,7 @@ function SecondaryUtility:RefreshOverrideBindings(cluster)
 end
 
 function SecondaryUtility:SetBindingRoutingEnabled(key, enabled)
+    if enabled == true and Logres.controllerKeyboardYielded == true then return false end
     local cluster = self.clusters[key]
 
     if not cluster then
