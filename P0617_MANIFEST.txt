@@ -1,0 +1,26 @@
+P0617 Native controller decorative palette
+Verified baseline: 2ae84cd317a2e44a0f8bf5dce345cf966c2cb247
+Candidate runtime version: 0.0.473-dev
+PREWRITE: 453/453 STATIC PASS
+POSTWRITE: 453/453 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0617_CONTROLLER_PALETTE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0617_controller_palette_contract.py
+tools/test_p0617_controller_palette.lua
+P0617_MANIFEST.txt

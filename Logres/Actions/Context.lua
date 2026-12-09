@@ -189,10 +189,151 @@ local Context = Logres:RegisterModule("ActionContext", {
     end,
 })
 
+-- P0617: a narrow native decorative palette lease. Never change the
+-- crossbar's layout, masks, control visibility, bindings or gameplay art.
+-- Native shape changes keep owning atlases; do not reassert over them.
+local PALETTE_ANCHORS = {"TopCenteredAnchor", "LeftCenteredAnchor", "RightCenteredAnchor", "BottomCenteredAnchor"}
+local NORMAL_ATLASES = {
+    ["gamepad-actionbar-squareslot-border-normal"] = true,
+    ["gamepad-actionbar-circleslot-border-normal"] = true,
+}
+local CIRCLE_SHADOW_ATLASES = { ["gamepad-actionbar-circleslot-dropshadow"] = true }
+local SQUARE_SHADOW_ATLASES = { ["gamepad-actionbar-squareslot-dropshadow"] = true }
+
+local function paletteField(object, key)
+    if not controllerOrdinary(object) or (type(object) ~= "table" and type(object) ~= "userdata") then return nil end
+    local ok, value = pcall(function() return object[key] end)
+    if ok and controllerOrdinary(value) then return value end
+end
+
+local function paletteBuildReady()
+    if not controllerOrdinary(GetBuildInfo) or type(GetBuildInfo) ~= "function" then return false end
+    local ok, _, build = pcall(GetBuildInfo)
+    return ok and controllerOrdinary(build) and build == "71309"
+end
+
+local function paletteUnitColor(value)
+    -- Secret or unclassified components are refused before inspection.
+    return controllerOrdinary(value) and type(value) == "number" and value >= 0 and value <= 1
+end
+
+local function paletteCapture(parent, key, atlases, kind)
+    local region = paletteField(parent, key)
+    if not region then return nil end
+    local owner = controllerRead(paletteField(region, "GetParent"), region)
+    local objectType = controllerRead(paletteField(region, "GetObjectType"), region)
+    local atlas = controllerRead(paletteField(region, "GetAtlas"), region)
+    if owner ~= parent or objectType ~= "Texture" or type(atlas) ~= "string" or not atlases[atlas:lower()] then return nil end
+    local getter, setter = paletteField(region, "GetVertexColor"), paletteField(region, "SetVertexColor")
+    if type(getter) ~= "function" or type(setter) ~= "function" then return nil end
+    -- Capture original color solely for reversible presentation. Never read
+    -- a post-mutation value to prove that a native texture changed.
+    local ok, r,g,b,a = pcall(getter, region)
+    if not ok or not paletteUnitColor(r) or not paletteUnitColor(g)
+        or not paletteUnitColor(b) or not paletteUnitColor(a) then return nil end
+    return {region=region, parent=parent, setter=setter, r=r,g=g,b=b,a=a, kind=kind}
+end
+
+local function paletteCaptureAll(owner)
+    local page = paletteField(owner, "PageUnit")
+    local tokens, seen = {}, {}
+    for _, anchorKey in ipairs(PALETTE_ANCHORS) do
+        local bar = paletteField(paletteField(page, anchorKey), "Bar")
+        for _, groupKey in ipairs({"Left", "Right"}) do
+            -- Top/right slots 5..8 are the four reserved native controls.
+            -- Never modify their artwork, targeting/interaction or prompts.
+            if anchorKey ~= "TopCenteredAnchor" or groupKey ~= "Right" then
+                local group = paletteField(bar, groupKey)
+                for index=1,4 do
+                    local button = paletteField(group, "ActionButton"..index)
+                    if not button then return nil, "button-unavailable", #tokens end
+                    for _, spec in ipairs({
+                        {"NormalTexture", NORMAL_ATLASES, "border"},
+                        {"CircleShadow", CIRCLE_SHADOW_ATLASES, "shadow"},
+                        {"SquareShadow", SQUARE_SHADOW_ATLASES, "shadow"},
+                    }) do
+                        local token = paletteCapture(button, spec[1], spec[2], spec[3])
+                        if not token or seen[token.region] then return nil, "texture-unavailable", #tokens end
+                        seen[token.region] = true
+                        tokens[#tokens+1] = token
+                    end
+                end
+            end
+        end
+    end
+    return tokens, "captured", #tokens
+end
+
+function Context:ReleaseControllerPalette()
+    local tokens = self.controllerPaletteTokens
+    if not tokens or #tokens == 0 then return true end
+    if controllerRead(InCombatLockdown) ~= false then
+        self.controllerPaletteReason = "restore-combat-deferred"
+        return false
+    end
+    local failed = {}
+    for index=#tokens,1,-1 do
+        local token = tokens[index]
+        -- Identity guard; an unexpected reparent is not permission to write.
+        local owner = controllerRead(paletteField(token.region, "GetParent"), token.region)
+        if owner ~= token.parent or not pcall(token.setter, token.region, token.r, token.g, token.b, token.a) then
+            failed[#failed+1] = token
+        end
+    end
+    self.controllerPaletteTokens = failed
+    self.controllerPaletteLeased = #failed
+    self.controllerPaletteReason = #failed == 0 and "restored" or "restore-refused"
+    return #failed == 0
+end
+
+function Context:ReconcileControllerPalette(eligible)
+    if controllerRead(InCombatLockdown) ~= false then return end
+    if eligible ~= true or Logres.controllerKeyboardYielded ~= true then
+        self:ReleaseControllerPalette()
+        self.controllerPaletteAttempted = false
+        self.controllerPaletteOwner = nil
+        return
+    end
+    if not paletteBuildReady() then
+        if not self.controllerPaletteTokens or #self.controllerPaletteTokens == 0 then
+            self.controllerPaletteReason = "build-unverified"
+        end
+        return
+    end
+    local owner = _G.GamepadMainActionBarFrame
+    if not controllerOrdinary(owner) or not owner then return end
+    if self.controllerPaletteAttempted and self.controllerPaletteOwner == owner then return end
+    if not self:ReleaseControllerPalette() then return end
+    self.controllerPaletteAttempted = true
+    self.controllerPaletteOwner = owner
+    local tokens, reason, count = paletteCaptureAll(owner)
+    self.controllerPaletteCaptured = count
+    if not tokens then self.controllerPaletteReason = reason; return end
+    self.controllerPaletteTokens = {}
+    for _, token in ipairs(tokens) do
+        -- Log before the setter: a setter can mutate and then raise.
+        self.controllerPaletteTokens[#self.controllerPaletteTokens+1] = token
+        local ok
+        if token.kind == "border" then
+            ok = pcall(token.setter, token.region, 1, 0.80, 0.54, token.a)
+        else
+            ok = pcall(token.setter, token.region, token.r, token.g, token.b, token.a * 0.55)
+        end
+        if not ok then
+            local restored = self:ReleaseControllerPalette()
+            self.controllerPaletteReason = restored and "apply-refused-restored" or "apply-refused-restore-pending"
+            return
+        end
+    end
+    self.controllerPaletteLeased = #self.controllerPaletteTokens
+    self.controllerPaletteReason = "palette-requested"
+end
+
 function Context:FinishPendingDisable()
     if InCombatLockdown and InCombatLockdown() then
         return false
     end
+    self:ReconcileControllerPalette(false)
     if not self:RestoreControllerKeyboardPresentation() then
         self.pendingDisableReconcile = true
         self.disableEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -253,7 +394,8 @@ end
 
 function Context:ReconcileControllerActions(reason)
     if self.controllerActionReconciling then return end
-    if not InputUtil and not Logres.controllerKeyboardYielded and not self.controllerActionNative then return end
+    if not InputUtil and not Logres.controllerKeyboardYielded and not self.controllerActionNative
+        and not self.controllerPaletteAttempted and not self.controllerPaletteTokens then return end
     -- No capability or protected ownership queries while locked.
     if controllerRead(InCombatLockdown) ~= false then
         self.controllerActionReason = "combat-deferred"
@@ -266,6 +408,7 @@ function Context:ReconcileControllerActions(reason)
     self.controllerActionNative = native
     if not native and not hadNative and not Logres.controllerKeyboardYielded
         and not self.controllerActionPending then
+        self:ReconcileControllerPalette(false)
         if self.controllerActionWaitingForCore then self.controllerActionReason = capability end
         return
     end
@@ -332,6 +475,7 @@ function Context:ReconcileControllerActions(reason)
     self.controllerActionReason = ok and result or "controller-reconcile-failed"
     self.controllerActionPending = not ok or (result ~= "native-controller-owned"
         and result ~= "keyboard-presentation-restored" and result ~= "immersion-off")
+    self:ReconcileControllerPalette(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)
 end
 
 function Context:ResolvePolicyName(state)
@@ -774,6 +918,9 @@ function Context:GetDebugStatus()
         controllerKeyboardYielded = Logres.controllerKeyboardYielded == true,
         controllerActionPending = self.controllerActionPending == true,
         controllerActionReason = self.controllerActionReason or "not-attempted",
+        controllerPaletteReason = self.controllerPaletteReason or "not-attempted",
+        controllerPaletteCaptured = self.controllerPaletteCaptured or 0,
+        controllerPaletteLeased = self.controllerPaletteLeased or 0,
         policyName = self.policyName,
         primaryAlpha = self.primaryAlpha,
         secondaryAlpha = self.secondaryAlpha,

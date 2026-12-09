@@ -51,7 +51,7 @@ unverified. Preserve restore, click/cast/CC. L-011/L-028 OPEN.
 # P0449: P0448 aura FAIL; P0449 world icons PASS.
 # P0448: Ledger first: docs/memory/investigations/ISSUE_LEDGER.md
 P0447 HP PASS; P0448 aura FAIL;
-L-011/L-028 OPEN; details in P0448 evidence.
+L-011/L-028 OPEN; P0448 evidence.
 **P0428 Chat workflow in CURRENT; P0412/P0411/R0 refusals, P0410,
 P0409/P0408/P0407/P0406/P0405/P0404 PASS, P0403 L-001, P0402;
 P0401 PASS, P0400/P0399 FAIL; P0396–P0392; P0391 trainer;
@@ -61,7 +61,7 @@ P0379 `285be528` 249 STATIC; #2399 no input dispatch;
 L-005 PARTIAL, L-002 native OPEN; L-039 UNKNOWN.
 P0381 R0 REFUSED P0241;
 P0380 R0–R4 history retained; P0379 R0, P0379 R1 PREWRITE REFUSED;
-no writes; see P0379 evidence.
+no writes; P0379 evidence.
 P0385 2/0; P0386 stale accept FAIL; P0387 guard; L-002 OPEN.
 P0379 R2 input provenance; P0378 `4ffbe3b`, 12 screenshots. R0/R1 PREWRITE REFUSED at 129/249 and
 191/249 (CURRENT/HANDOFF budgets), no writes. L-005 input unknown,
@@ -83,5 +83,5 @@ P0356 XP/P0355: evidence. P0321/L-019 BLOCKED, L-022/L-027/L-028 OPEN; refusals 
 ## Safety gates and negative evidence
 P0321 GossipFrame restoration FIRST client gate;L-022 focused-quest artifact, L-027 native popup, L-028 target debuffs OPEN; L-019 distribution BLOCKED; L-031 natural compass validation DEFERRED. UNVERIFIED. P0354 R0 Git SHA guard, P0354 R1 check_checker_version_policy.py, P0354 R2 check_memory_health.py: REFUSED zero tracked writes; P0354 R3 passed. P0355 R0 handoff assertion REFUSED before shadow checks, zero tracked writes. P0355 R1 historical P0354 checker REFUSED at 191/226 because check_memory_health.py marker missing; zero tracked writes. P0353 R0 checker refusal preserved. See `docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md`, `docs/memory/handoffs/P0353_FULL_HANDOFF_ARCHIVE.md`, and P0355 evidence. P0337 `cfdc07af` and D-046 preview-first, D-047 frozen camera, D-048 offline only preserved.
 ## Next action
-P0583/84/86–88 PASS;P0585 FAIL;P0589 R1 PASS;P0590 FAIL;P0591 PASS;P0592 reject;P0593 PARTIAL;P0594/95;P0596;P0597/98/99;P0600–04;P0605 FAIL;P0606/07;P0608 PASS;P0610;P0611;P0612 PASS;P0613 PASS;P0614 PARTIAL;P0615;P0616;L-010/020 OPEN;L-091 BLOCKED.
+P0583/84/86–88 PASS;P0585 FAIL;P0589 R1 PASS;P0590 FAIL;P0591 PASS;P0592 reject;P0593 PARTIAL;P0594/95;P0596;P0597/98/99;P0600–04;P0605 FAIL;P0606/07;P0608 PASS;P0610;P0611;P0612 PASS;P0613 PASS;P0614 PARTIAL;P0615;P0616;P0617;L-010/020 OPEN;L-091 BLOCKED.
 P0317 P0318 P0319 P0320 P0321 P0322 P0323 P0324 P0325 P0326 P0327 P0328 P0329 P0330 P0331 P0332 P0333 P0334 P0335 P0336 P0337 P0338 P0339 P0340 P0341 P0342 P0343 P0344 P0345 P0346 P0347 P0348 P0349 P0350 P0351 P0352 P0353 P0354 P0355
