@@ -492,6 +492,7 @@ local Compass = Logres:RegisterModule("Compass", {
         self.focusedMarkerDistanceYards = nil
         self.questDestinationShown = 0
         self.questDestinationCandidates = 0
+        self.questTurnInFallbackCandidates = 0
         self.trackingShown = 0
         self.trackingCandidates = 0
         self.dbServiceCandidateShown = 0
@@ -848,6 +849,7 @@ function Compass:ClearAvailableQuestPOIs(reason)
     self.poiSizeMax = nil
     self.questDestinationShown = 0
     self.questDestinationCandidates = 0
+    self.questTurnInFallbackCandidates = 0
     self.focusedQuestID = nil
     self.focusedQuestDistanceYards = nil
     self.focusedQuestRenderScale = nil
@@ -1009,7 +1011,7 @@ function Compass:RefreshAvailableQuestPOIs(reason)
                 self.serviceNearMapOnlyCandidates = self.serviceNearMapOnlyCandidates + 1
             end
         end
-        local centered = questLinked and not uncertainNearNPC
+        local centered = questLinked and not uncertainNearNPC and row.historicalTurnIn~=true
             and (distance<=3 or (wasNear and distance<4))
         if serviceNPC and liveProof
             and (distance<=3 or (wasNear and distance<4)) then
@@ -1090,6 +1092,8 @@ function Compass:RefreshAvailableQuestPOIs(reason)
                 or row.providerEligible == true,
             kind=role, serviceKind=role=="service" and row.serviceKind or nil,
             questGiver=role=="poi" and questLinked}
+        -- A cached historical finisher is planar evidence, not native arrival proof.
+        if row.historicalTurnIn==true then candidate.mapOnly=true end
         -- Only real provider spawn coordinates form an arrival identity.
         -- Unknown/secret/missing source positions do not acquire a latch.
         if providerNPC and not isSecret(row.sourceX) and not isSecret(row.sourceY)
@@ -1110,14 +1114,23 @@ function Compass:RefreshAvailableQuestPOIs(reason)
     -- QuestPOIMapInfo.isQuestStart is authoritative only with ordinary
     -- accepted/completed state already validated by NavigationSourceProbe.
     if type(source.questMapRows)=="table" then
-        for index=1,#source.questMapRows do
-            local row=source.questMapRows[index]
+        local mapRows=source.questMapRows
+        local focus=Logres.QuestFocus
+        if focus and type(focus.ReadTurnInRows)=="function" then
+            local turnIns=focus:ReadTurnInRows(mapID,self.context=="instance")
+            mapRows=focus:MergeTurnInRows(mapRows,turnIns)
+        end
+        for index=1,#mapRows do
+            local row=mapRows[index]
             if row.role=="poi" or (
                 row.role=="quest" and row.questID==focusedQuestID
                 and focusedQuestID ~= nil
             ) then
                 if add(row,row.role,"map"..tostring(row.questID)) then
                     seenQuest[row.questID]=true
+                    if row.role=="quest" and row.readyForTurnIn==true and row.source then
+                        self.questTurnInFallbackCandidates=self.questTurnInFallbackCandidates+1
+                    end
                 end
             end
         end
@@ -2217,6 +2230,7 @@ function Compass:GetDebugStatus()
         poiSizeMax = self.poiSizeMax,
         questDestinationShown = self.questDestinationShown,
         questDestinationCandidates = self.questDestinationCandidates,
+        questTurnInFallbackCandidates = self.questTurnInFallbackCandidates,
         focusedQuestID = self.focusedQuestID,
         focusedQuestDistanceYards = self.focusedQuestDistanceYards,
         focusedQuestRenderScale = self.focusedQuestRenderScale,

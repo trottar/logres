@@ -77,3 +77,26 @@ rows={row(17,4,180)};refresh();assert(not C.npcArrivalLockActive)
 rows={row(17,2)};refresh();assert(C.npcArrivalLockActive)
 source.moduleEnabled=false;refresh();assert(not C.npcArrivalLockActive and not C.availableQuestPoiFocus.shown)
 print('P0481/P0482 actual complete refresh PASS: estimate 2/3yd, native 3/4yd, stable focus, facing/token loss, map/spawn/disappearance, negative range and secret data')
+-- P0612: actual compass consumer and actual shared publication/merge.
+-- Geometry is known mock map-space, not a client landmark proof.
+do
+    source.moduleEnabled=true;source.superTrackedQuestID=303;source.questMapRows={};rows={}
+    C.context="world";C.headingDegrees=0
+    env.C_Map.GetPlayerMapPosition=function()return {GetXY=function()return .5,.5 end}end
+    local register=L.RegisterModule;L.RegisterModule=function(_,_,opts)return {options=opts}end
+    assert(loadfile(root..'/Logres/Quest/Progress.lua','t',env))(nil,L)
+    L.RegisterModule=register
+    local F=L.QuestFocus;F.Active=function()return true end;F.eventsReady=true;F.rank={}
+    local candidate={questID=303,role="quest",readyForTurnIn=true,source="historical-turn-in",historicalTurnIn=true,name="Ready",x=.5,y=.4}
+    F.cache={complete=true,context={map=1,instanced=false},revision=0,turnInRows={candidate}}
+    refresh();assert(C.questDestinationShown==1 and C.questTurnInFallbackCandidates==1 and C.questDestinationMarkers[1].shown)
+    assert(C.availableQuestPoiFocus.text=='Ready [quest] - 10 yd')
+    source.questMapRows={{questID=303,role="quest",name="Native",x=.5,y=.3}}
+    refresh();assert(C.questDestinationShown==1 and C.questTurnInFallbackCandidates==0 and C.availableQuestPoiFocus.text=='Native [quest] - 20 yd')
+    source.questMapRows={};source.superTrackedQuestID=404;refresh();assert(C.questDestinationShown==0)
+    source.superTrackedQuestID=303;candidate.y=.48;refresh()
+    assert(C.questDestinationShown==1 and C.availableQuestPoiFocus.text=='Ready [quest]' and not C.focusedMarkerDistanceAvailable)
+    C.headingDegrees=180;refresh();assert(C.questDestinationShown==0,'historical planar point acquired native arrival centering')
+    C.headingDegrees=0;F.cache=nil;refresh();assert(C.questDestinationShown==0 and not C.questDestinationMarkers[1].shown)
+    print('P0612 actual compass focused fallback, native precedence, near-map-only and withdrawal PASS')
+end

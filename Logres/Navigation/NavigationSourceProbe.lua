@@ -827,11 +827,11 @@ function Probe:ReadProximityQuest(map,id,native)
     local groups,why
     if ready then groups={} else groups,why=readObjectiveGroups(log,id) end
     if not groups then return nil,why end
-    if ready and native and native[id] then return native[id],"native-turn-in" end
+    if ready and native and native[id] then return native[id],"native-turn-in",true end
     if provider and type(provider.ReadObjectiveTerritory)=="function" then
         local ok,points,reason=pcall(provider.ReadObjectiveTerritory,provider,map,id,groups,nil,4096,
             ready and "zone-turn-in" or "zone-proximity")
-        if ok and points then return points,reason end
+        if ok and points then return points,reason,ready end
         why=ok and reason or "provider-read-failed"
     end
     -- A documented native next-waypoint is a destination, not a guessed
@@ -839,10 +839,18 @@ function Probe:ReadProximityQuest(map,id,native)
     if type(log.GetNextWaypoint)=="function" then
         local ok,m,x,y=pcall(log.GetNextWaypoint,id)
         if ok and projectionID(m,1) and m==map and finite(x) and finite(y) and x>=0 and x<=1 and y>=0 and y<=1 and (x~=0 or y~=0) then
-            return {{x=x,y=y}},ready and "native-turn-in-waypoint" or "native-next-waypoint"
+            return {{x=x,y=y}},ready and "native-turn-in-waypoint" or "native-next-waypoint",ready,why
         end
     end
-    return nil,why or "destination-unverified"
+    -- The map-scoped API supplies coordinates in the requested exact map.
+    -- It is a documented navigation destination, not a historical spawn.
+    if ready and type(log.GetNextWaypointForMap)=="function" then
+        local ok,x,y=pcall(log.GetNextWaypointForMap,id,map)
+        if ok and finite(x) and finite(y) and x>=0 and x<=1 and y>=0 and y<=1 and (x~=0 or y~=0) then
+            return {{x=x,y=y}},"native-turn-in-map-waypoint",true,why
+        end
+    end
+    return nil,why or "destination-unverified",ready
 end
 
 function Probe:ReadProximityNativeDestinations(map)

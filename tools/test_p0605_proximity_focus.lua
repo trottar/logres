@@ -14,7 +14,7 @@ local mutationAttempts=0
 local nativeRows={{questID=606,mapID=1436,x=.4,y=.5,isQuestStart=false},{questID=404,mapID=1436,x=.501,y=.5,isQuestStart=true}}
 local env={issecretvalue=function(v)return rawequal(v,secret)end,Enum={UIMapType={Zone=3}},
  C_Map={GetBestMapForUnit=function()return map end,GetMapInfo=function()return {mapType=3}end,GetPlayerMapPosition=function()return {GetXY=function()return x,y end}end,GetMapWorldSize=function()return 1000,2000 end},
- UnitFactionGroup=function()return "Alliance" end,IsInInstance=function()return instance end,InCombatLockdown=function()return locked end,GetLocale=function()return "enUS" end,
+ UnitFactionGroup=function(unit)assert(unit=="player","UnitFactionGroup requires player");return "Alliance" end,IsInInstance=function()return instance end,InCombatLockdown=function()return locked end,GetLocale=function()return "enUS" end,
  C_QuestLog={GetNumQuestLogEntries=function()logReads=logReads+1;return #ids end,GetQuestIDForLogIndex=function(i)return ids[i]end,
  IsOnQuest=function(id)for _,v in ipairs(ids)do if v==id then return true end end;return false end,
  ReadyForTurnIn=function(id)return ready[id]==true end,GetQuestObjectives=function(id)return live[id]end,GetQuestsOnMap=function()return nativeRows end,
@@ -84,6 +84,49 @@ assert(not probe:ReadProximityQuest(map,404,{}));assert(probe:ReadProximityNativ
 pulse();assert(not F.rank and #writes==0,"partial generation selected")
 complete();assert(focused==101 and F.mode=="auto" and F.autoID==101 and not F.pending)
 local m=F:ReadModel();assert(#m.rows==6 and m.localCount==5 and m.rows[1].id==101 and m.rows[6].id==404);near(m.rows[1].distance,20)
+-- P0612: no native POI for 303, but ready and same-map friendly finisher.
+-- Native 606 is still authoritative; offered quest rows cannot veto turn-ins.
+do
+    local generation=assert(F:ReadTurnInRows(map,false))
+    assert(#generation==2 and generation[1].questID==303 and generation[1].historicalTurnIn and generation[1].readyForTurnIn
+        and generation[1].source=="historical-turn-in" and generation[2].questID==606 and generation[2].source=="native-turn-in")
+    local native={{questID=606,role="quest",x=.4,y=.5},{questID=303,role="poi",x=.8,y=.8}}
+    local merged,added=F:MergeTurnInRows(native,generation)
+    assert(#merged==3 and added==1 and merged[1]==native[1] and merged[3]==generation[1] and #native==2)
+    assert(F:ReadTurnInRows(map+1,false)==nil and F:ReadTurnInRows(map,true)==nil)
+    local oldRevision=N.questGeographyRevision;N.questGeographyRevision=oldRevision+1
+    assert(F:ReadTurnInRows(map,false)==nil);N.questGeographyRevision=oldRevision
+    local beforeQueries,beforeReads=queries,logReads
+    for i=1,20 do assert(F:ReadTurnInRows(map,false)==generation) end
+    assert(queries==beforeQueries and logReads==beforeReads)
+    local reasons=table.concat(F:TurnInDecisions(),"|")
+    assert(reasons:find("303:ready:historical-turn-in",1,true) and reasons:find("606:ready:native-turn-in",1,true))
+    -- Native accepted row takes precedence over provider even if displaced.
+    local points,reason,done=probe:ReadProximityQuest(map,303,{[303]={{x=.12,y=.15}}})
+    assert(reason=="native-turn-in" and done==true and points[1].x==.12)
+    local oldFaction=env.UnitFactionGroup
+    env.UnitFactionGroup=function(unit)assert(unit=="player");return secret end
+    points,reason,done=probe:ReadProximityQuest(map,303,{})
+    assert(not points and reason=="finisher-faction-unverified" and done==true)
+    env.C_QuestLog.GetNextWaypoint=function(id)assert(id==303);return map+1,.2,.3 end
+    env.C_QuestLog.GetNextWaypointForMap=function(id,m)assert(id==303 and m==map);return .22,.33 end
+    local providerReason
+    points,reason,done,providerReason=probe:ReadProximityQuest(map,303,{})
+    assert(reason=="native-turn-in-map-waypoint" and done and providerReason=="finisher-faction-unverified" and points[1].x==.22)
+    env.C_QuestLog.GetNextWaypointForMap=function()return secret,.33 end
+    assert(not probe:ReadProximityQuest(map,303,{}))
+    env.C_QuestLog.GetNextWaypoint=nil;env.C_QuestLog.GetNextWaypointForMap=nil;env.UnitFactionGroup=oldFaction
+    local oldReady=env.C_QuestLog.ReadyForTurnIn;env.C_QuestLog.ReadyForTurnIn=function(id)if id==303 then return secret end;return oldReady(id) end
+    points,reason,done=probe:ReadProximityQuest(map,303,{})
+    assert(not points and reason=="acceptance-or-progress-unverified" and done==nil)
+    env.C_QuestLog.ReadyForTurnIn=oldReady
+    -- Accepted/ready -> no longer ready, and then ordinary recovery.
+    ready[303]=false;F:Invalidate("QUEST_LOG_UPDATE");assert(F:ReadTurnInRows(map,false)==nil)
+    complete();assert(#F:ReadTurnInRows(map,false)==1)
+    ready[303]=true;F:Invalidate("QUEST_LOG_UPDATE");complete();assert(#F:ReadTurnInRows(map,false)==2)
+    print("P0612 actual-source turn-in publication, native precedence, ordinary-only map fallback, refusal, event withdrawal and recovery PASS")
+end
+
 assert(m.rows[2].id==303 and m.rows[3].id==606,"stable tie by ID")
 -- Real objective-event presentation after activation; no globals standing in
 -- for preferences or changedRows. Verify the matching owned native-pulse rows.

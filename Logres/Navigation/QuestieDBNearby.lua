@@ -1344,7 +1344,7 @@ function Nearby:ReadObjectiveTerritory(map, questID, groups, footprint, pointLim
         local entity,sourceID=source.entity,source.id
         if not entity then return nil,"entity-contract-unavailable" end
         if turnIn and not source.object then
-            local faction=read(_G.UnitFactionGroup)
+            local faction=read(_G.UnitFactionGroup,"player")
             local friendly,friendlyOK=known(entity.friendlyToFaction,sourceID)
             local factionKey=faction=="Alliance" and "A" or faction=="Horde" and "H" or nil
             if not factionKey or not friendlyOK or (friendly~="AH" and friendly~=factionKey) then return nil,"finisher-faction-unverified" end

@@ -2385,7 +2385,19 @@ do
         self.cache=cache
         return cache
     end
+    function Overlay:UpdateTurnInRows(view,cache)
+        local focus=Logres.QuestFocus
+        local turnIns=focus and type(focus.ReadTurnInRows)=="function"
+            and focus:ReadTurnInRows(view.mapID,view.surfaceScope=="instance-local-map") or nil
+        if not cache.nativeAccepted then cache.nativeAccepted=cache.accepted end
+        if cache.turnInRows==turnIns then return end
+        cache.turnInRows=turnIns
+        cache.accepted,cache.turnInAdded=cache.nativeAccepted,0
+        if turnIns then cache.accepted,cache.turnInAdded=focus:MergeTurnInRows(cache.nativeAccepted,turnIns) end
+        self.markerDirty=true
+    end
     function Overlay:Draw(view,cache)
+        self:UpdateTurnInRows(view,cache)
         view.generation=cache.generation
         local previous=self.lastDraw
         local focused=self:FocusedID()
@@ -2564,7 +2576,8 @@ do
             nearestObjectID=d.nearestObjectID,nearestObjectQuestID=d.nearestObjectQuestID,nearestObjectReason=d.nearestObjectReason,
             fieldReady=self.fieldReady==true,playerX=v.playerX,playerY=v.playerY,
             questieState=self.questieState,markerReason=self.markerReady==false and "marker-capability-unavailable"
-                or self.markerClickReady==false and "right-click-pass-through-unavailable" or "native-accepted-source",
+                or self.markerClickReady==false and "right-click-pass-through-unavailable"
+                or (c.turnInAdded or 0)>0 and "shared-turn-in-fallback" or "native-accepted-source",
             markerClickReady=self.markerClickReady==true,
             renderPolicy="merged-gaussian-diamond-perimeter",
             perimeterReady=self.perimeterReady==true,perimeterSegments=self.perimeterSegments or 0,
@@ -2580,7 +2593,7 @@ do
             fieldGrid=FIELD_GRID,fieldMeshGrid=FIELD_MESH,fieldMotionInterval=MOTION_INTERVAL,
             fieldRebuilds=self.fieldRebuilds or 0,fieldTranslations=self.fieldTranslations or 0,fieldTileWrites=self.fieldTileWrites or 0,
             fieldPool=#(self.field or {}),fieldFailures=self.fieldFailures or 0,
-            acceptedRows=#(c.accepted or {}),markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
+            acceptedRows=#(c.accepted or {}),turnInAdded=c.turnInAdded or 0,markers=self.markers or 0,overlapGroups=self.overlapGroups or 0,
             connectorReady=self.connectorReady==true,offsetMarkers=self.offsetMarkers or 0,
             territoryReady=self.territoryReady==true,territorySource=c.territory and c.territory.status,
             territoryChecked=c.territory and c.territory.checked,territoryWithheld=c.territory and c.territory.withheld,

@@ -446,7 +446,18 @@ function Logres:CaptureBugIncident()
     end), {"running","open","reason","learned","unknownSlots","verifiedRoutes","uncertainRoutes","refreshes","eventCount","route1","route2","route3","route4","route5","route6"})
     incident.snapshot.questFocus=pickTraceStatus(ownedTraceStatus(function()
         return Logres.QuestFocus and Logres.QuestFocus:Status()
-    end), {"active","enabled","eventsReady","progressEnabled","immersionEnabled","preferenceEnabled","mode","manualID","automaticID","localCount","acceptedCount","processed","points","pending","reason","mapID"})
+    end), {"active","enabled","eventsReady","progressEnabled","immersionEnabled","preferenceEnabled","mode","manualID","automaticID","localCount","acceptedCount","processed","points","pending","reason","mapID","turnInRows"})
+    do
+        local decisions=ownedTraceStatus(function() return Logres.QuestFocus:TurnInDecisions() end)
+        if decisions then
+            local entries={}
+            for i=1,math.min(#decisions,256) do
+                local value=ordinaryTraceValue(decisions[i])
+                if type(value)=="string" then entries[#entries+1]=value end
+            end
+            incident.snapshot.questTurnInDecisions=entries
+        end
+    end
     incident.snapshot.questJournal=pickTraceStatus(ownedTraceStatus(function()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and Logres.QuestJournal and Logres.QuestJournal:Status(shell)
@@ -600,7 +611,8 @@ function Logres:CaptureBugIncident()
         "dbServiceCandidateShown", "poiCollisionHiddenCount",
         "dbNearbyCount", "dbHistoricalQuestExcluded", "dbNativeOfferCount",
         "dbConfirmedQuestCandidates", "dbEligibilityQuestCandidates", "dbDualRoleServiceSuppressed",
-        "npcArrivalRotationRecovered", "availableQuestPoiShown",
+        "npcArrivalRotationRecovered", "availableQuestPoiShown", "questDestinationCandidates",
+        "questDestinationShown", "questTurnInFallbackCandidates", "focusedQuestID",
         "focusedMarkerKind", "focusedMarkerDistanceYards"})
     -- Corpse direction is an addon-owned derived map sample, never a read of
     -- native map-pin presentation or a replacement for Blizzard corpse access.
@@ -636,7 +648,7 @@ function Logres:CaptureBugIncident()
         "densityNativeRows","densityProviderRows","densityChecks","densityTotalChecks","densityPasses","densityPending","densityBatchReason","densityBudgetSubset","densityLimited","densityVetoed","densityWithheld","densityFailures","densityLineStatus","fieldReady","playerX","playerY",
         "objectIndexStatus","objectIndexedRows","objectIndexWithheld","objectQualifiedRows","objectModelStatus","objectChecked","objectLimited","objectDeferred","objectWithheld","objectFailures","nearestObjectID","nearestObjectQuestID","nearestObjectReason",
         "densityCompletenessReason","densityLocalHistoryIncomplete",
-        "acceptedRows","markers","overlapGroups","connectorReady","offsetMarkers","territoryReady","territorySource","territoryChecked","territoryWithheld","territoryRegions","territoryPoints","territoryLastWithheld","territoryStrokes","territoryHoverReady","territoryHoverCount","territoryHoverShows","territoryRenderReason","territoryLogStatus","territoryProjected","territoryProjectionRejected","territoryOffscreen","territoryVisibleSupports","focusHaloReady","queryCount","renderCount","queryFailures","focusAttempts","focusQuestID","focusResult","detailReady","detailCount","detailLiveCount","detailServiceCount","detailEdgeCount","detailReason","detailServiceReason","detailMailboxCount","detailMailboxOffsetCount","detailArtCount","detailArtFallbackCount","detailCorpseShown","detailCorpseArt","detailCorpseDistance","detailCorpseEdge","detailWaypointShown","detailWaypointArt","detailWaypointEdge","detailWaypointEdgeConflict","detailServiceCollisionOffsetCount","detailServiceCollisionOmittedCount","detailHoverReadyCount","detailHoverShows"})
+        "acceptedRows","turnInAdded","markers","overlapGroups","connectorReady","offsetMarkers","territoryReady","territorySource","territoryChecked","territoryWithheld","territoryRegions","territoryPoints","territoryLastWithheld","territoryStrokes","territoryHoverReady","territoryHoverCount","territoryHoverShows","territoryRenderReason","territoryLogStatus","territoryProjected","territoryProjectionRejected","territoryOffscreen","territoryVisibleSupports","focusHaloReady","queryCount","renderCount","queryFailures","focusAttempts","focusQuestID","focusResult","detailReady","detailCount","detailLiveCount","detailServiceCount","detailEdgeCount","detailReason","detailServiceReason","detailMailboxCount","detailMailboxOffsetCount","detailArtCount","detailArtFallbackCount","detailCorpseShown","detailCorpseArt","detailCorpseDistance","detailCorpseEdge","detailWaypointShown","detailWaypointArt","detailWaypointEdge","detailWaypointEdgeConflict","detailServiceCollisionOffsetCount","detailServiceCollisionOmittedCount","detailHoverReadyCount","detailHoverShows"})
     -- P0560: the existing scalar gate permits at most 72 characters.
     -- Preserve one bounded ordinary decision per quest, not a concatenated string.
     local territoryDecisions=liveMinimapStatus and liveMinimapStatus.territoryDecisions

@@ -1,0 +1,33 @@
+P0612 Shared ready-quest destinations
+Verified baseline: 9c059abc9af52f71d65be71bbb9645129b326838
+Candidate runtime version: 0.0.468-dev
+PREWRITE: 449/449 STATIC PASS
+POSTWRITE: 449/449 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Navigation/Compass.lua
+Logres/Navigation/MinimapPreview.lua
+Logres/Navigation/NavigationSourceProbe.lua
+Logres/Navigation/QuestieDBNearby.lua
+Logres/Quest/Progress.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0612_TURN_IN_DESTINATIONS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0612_turn_in_destinations_contract.py
+tools/test_p0481_npc_arrival.lua
+tools/test_p0544_live_minimap_quests.lua
+tools/test_p0605_proximity_focus.lua
+P0612_MANIFEST.txt

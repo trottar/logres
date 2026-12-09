@@ -1149,3 +1149,25 @@ end)()
     O:Stop();modules.NativeAccess=nil;probe.ReadMinimapProjection=original
     print("P0610 exact instance chart, map/instance transition, restricted fallback and restore-pending PASS")
 end)()
+
+-- P0612: marker-only publication from the existing bounded generation.
+;(function()
+    locked=false;outdoors=true;inInstance=false;basis="ordinary-world-basis-candidate"
+    px,py=.5,.5;radius=100;zoom=2;map=1436;sourceStatus="home-zone-index"
+    local F=L.QuestFocus;local oldRead=F.ReadTurnInRows;local generation=nil
+    function F:ReadTurnInRows(m,instanced)assert(m==map and instanced==false);return generation end
+    local oldRows=rows;rows={};O=fresh();O:Start(shell)
+    assert(O.running and O.markers==0 and O:GetDebugStatus().turnInAdded==0)
+    local queries=queried;local mesh=O.cache.model;local cacheGeneration=O.cache.generation
+    generation={{questID=101,role="quest",readyForTurnIn=true,source="historical-turn-in",historicalTurnIn=true,x=.53,y=.5,name="Ready"}}
+    O:Tick();assert(O.running and O.markers==1 and O:GetDebugStatus().turnInAdded==1 and O.buttons[1].choices[1]==generation[1])
+    assert(queried==queries and O.cache.model==mesh and O.cache.generation==cacheGeneration)
+    local renders=O.renderCount;O:Tick();assert(queried==queries and O.renderCount==renders)
+    generation=nil;O:Tick();assert(O.markers==0 and O:GetDebugStatus().turnInAdded==0 and not O.buttons[1].mouse)
+    assert(queried==queries and O.cache.model==mesh)
+    rows={{questID=101,role="quest",readyForTurnIn=true,x=.51,y=.51,name="Native"}}
+    generation={{questID=101,role="quest",readyForTurnIn=true,source="historical-turn-in",historicalTurnIn=true,x=.53,y=.5,name="Ready"}}
+    O.dirty=true;O:Tick();assert(O.markers==1 and O:GetDebugStatus().turnInAdded==0 and O.buttons[1].choices[1]==rows[1])
+    O:Stop();F.ReadTurnInRows=oldRead;rows=oldRows
+    print("P0612 real chart marker-only fallback publication, native precedence, steady cache and withdrawal PASS")
+end)()

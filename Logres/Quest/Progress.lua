@@ -459,10 +459,12 @@ function Focus:Sample()
     if not cache.complete then
         for i=cache.index,math.min(#ids,cache.index+QUESTS_PER_PULSE-1) do
             local id=ids[i]
-            local got,points,reason=pcall(probe.ReadProximityQuest,probe,context.map,id,cache.native)
-            local row={id=id,reason=got and reason or "source-failed"}
+            local got,points,reason,ready,providerReason=pcall(probe.ReadProximityQuest,probe,context.map,id,cache.native)
+            local row={id=id,reason=got and reason or "source-failed",ready=got and ready==true,
+                providerReason=got and providerReason or nil}
             if got and type(points)=="table" and #points>0 and cache.points+#points<=TOTAL_POINT_CAP then
                 row.points=points;cache.points=cache.points+#points
+                if row.ready then row.name=focusTitle(id) end
             elseif got and points then row.reason="zone-generation-budget" end
             cache.rows[i]=row;cache.index=i+1
         end
@@ -474,15 +476,21 @@ function Focus:Sample()
         local dy=(context.y-self.rank.context.y)*context.h
         if dx*dx+dy*dy<25 then return end
     end
-    local rows,localIDs={},{}
+    local rows,localIDs,turnIns={},{},{}
     for _,entry in ipairs(cache.rows) do
-        local nearest
+        local nearest,nearestPoint
         for _,point in ipairs(entry.points or {}) do
             local dx=(point.x-context.x)*context.w;local dy=(point.y-context.y)*context.h
             local d2=dx*dx+dy*dy
-            if not nearest or d2<nearest then nearest=d2 end
+            if not nearest or d2<nearest or (d2==nearest and (point.x<nearestPoint.x
+                or (point.x==nearestPoint.x and point.y<nearestPoint.y))) then nearest=d2;nearestPoint=point end
         end
         rows[#rows+1]={id=entry.id,distance=nearest and math.sqrt(nearest),reason=entry.reason}
+        if entry.ready and nearestPoint then
+            turnIns[#turnIns+1]={questID=entry.id,role="quest",readyForTurnIn=true,name=entry.name,
+                x=nearestPoint.x,y=nearestPoint.y,source=entry.reason,
+                historicalTurnIn=entry.reason=="historical-turn-in"}
+        end
     end
     table.sort(rows,function(a,b)
         if a.distance and b.distance and a.distance~=b.distance then return a.distance<b.distance end
@@ -490,6 +498,17 @@ function Focus:Sample()
         return a.id<b.id
     end)
     for _,row in ipairs(rows) do if row.distance then localIDs[#localIDs+1]=row.id end end
+    -- Preserve the publication token while only player distance changes.
+    -- The chart can update its marker set without rebuilding density.
+    local previous=cache.turnInRows
+    local same=previous and #previous==#turnIns
+    if same then
+        for i,row in ipairs(turnIns) do
+            local old=previous[i]
+            if old.questID~=row.questID or old.x~=row.x or old.y~=row.y or old.source~=row.source then same=false;break end
+        end
+    end
+    if not same then cache.turnInRows=turnIns end
     local oldCount=self.rank and #self.rank.ids
     self.rank={rows=rows,ids=localIDs,context=context};self.reason="zone-ranking-ready"
     self:Notify()
@@ -497,6 +516,41 @@ function Focus:Sample()
         local active=Logres:GetModule("ActiveQuest")
         if active and type(active.Refresh)=="function" then pcall(active.Refresh,active,"proximity-rank") end
     end
+end
+-- P0612: one published, complete accepted-log generation supplies the
+-- optional turn-in rows to both renderers. No native/DB reads in consumers.
+function Focus:ReadTurnInRows(map,instanced)
+    local cache=self.cache
+    local provider=Logres:GetModule("QuestieDBNearby")
+    if not self:Active() or not self.eventsReady or not cache or not cache.complete
+        or not self.rank or cache.context.map~=map or cache.context.instanced~=instanced
+        or cache.revision~=(provider and provider.questGeographyRevision or 0) then return nil end
+    return cache.turnInRows
+end
+function Focus:MergeTurnInRows(nativeRows,turnIns)
+    if not turnIns or #turnIns==0 then return nativeRows,0 end
+    local rows,seen,added={},{},0
+    for _,row in ipairs(nativeRows) do
+        rows[#rows+1]=row
+        if row.role=="quest" then seen[row.questID]=true end
+    end
+    for _,row in ipairs(turnIns) do
+        if not seen[row.questID] then
+            seen[row.questID]=true;rows[#rows+1]=row;added=added+1
+        end
+    end
+    return rows,added
+end
+function Focus:TurnInDecisions()
+    local result={}
+    for _,row in ipairs(self.cache and self.cache.rows or {}) do
+        local reason=row.reason or "unknown"
+        result[#result+1]=row.id..":"..(row.ready and "ready:" or "")..reason
+        if row.providerReason then
+            result[#result+1]=row.id..":provider:"..row.providerReason
+        end
+    end
+    return result
 end
 function Focus:ReadModel()
     local ids=Progress:ReadCycleQuestIDs()
@@ -583,7 +637,8 @@ function Focus:Status()
         preferenceEnabled=Progress.proximityFocusEnabled==true,mode=self.mode,manualID=self.manualID,automaticID=self.autoID,
         localCount=self.rank and #self.rank.ids or 0,acceptedCount=self.cache and #self.cache.ids or 0,
         processed=self.cache and self.cache.index-1 or 0,points=self.cache and self.cache.points or 0,
-        pending=self.pending~=nil,reason=self.reason,mapID=self.rank and self.rank.context.map}
+        pending=self.pending~=nil,reason=self.reason,mapID=self.rank and self.rank.context.map,
+        turnInRows=self.cache and self.cache.turnInRows and #self.cache.turnInRows or 0}
 end
 
 function Progress:ReadCycleQuestIDs()
