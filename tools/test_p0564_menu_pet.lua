@@ -20,7 +20,7 @@ local present=true;local fail=false;local locked=false
 local pet,resource=frame(),frame();resource:SetSize(268,20)
 local row={frame=pet,nameText={SetText=function(_,v)assert(rawequal(v,secret));if fail then error('name consumer unavailable') end end},healthBar={status={SetValue=function(_,v)assert(rawequal(v,secret))end}},healthText={SetFormattedText=function(_,fmt,v)assert(fmt=='%.0f%%' and rawequal(v,secret))end}}
 local HUD={root=frame(),allyRowsByUnit={pet=row},resourceBar=resource}
-local env={HUD=HUD,issecretvalue=function(v)return rawequal(v,secret)end,UnitExists=function()return present end,UnitName=function()return secret end,UnitHealthPercent=function()return secret end,ALLY_UNITS={'pet'},CreateFrame=frame,UIParent=frame(),InCombatLockdown=function()return locked end}
+local env={Logres={},HUD=HUD,issecretvalue=function(v)return rawequal(v,secret)end,UnitExists=function()return present end,UnitName=function()return secret end,UnitHealthPercent=function()return secret end,ALLY_UNITS={'pet'},CreateFrame=frame,UIParent=frame(),InCombatLockdown=function()return locked end}
 env._G=env;setmetatable(env,{__index=_G})
 assert(load(slice('function HUD:UpdateAllyUnit(unit)','function HUD:UpdateTarget()'),'HUD actual source','t',env))()
 local eventCode=slice('    local allyRosterEventFrame = CreateFrame("Frame")','function HUD:OnEnable()')

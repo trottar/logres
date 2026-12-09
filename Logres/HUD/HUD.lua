@@ -847,11 +847,23 @@ function HUD:GroupLeaveMode()
     if not C_PartyInfo or type(C_PartyInfo.LeaveParty)~="function" then return nil,"native-leave-unavailable" end
     return "home","ready"
 end
+-- P0611: record only changes to the addon-owned leave presentation.
+function HUD:TraceGroupLeave()
+    local shown = self.groupLeaveShown == true
+    local reason = self.groupLeaveReason or "not-read"
+    local mode = self.groupLeaveMode or "none"
+    if self.groupLeaveTraceShown == shown and self.groupLeaveTraceReason == reason
+        and self.groupLeaveTraceMode == mode then return end
+    self.groupLeaveTraceShown, self.groupLeaveTraceReason, self.groupLeaveTraceMode = shown, reason, mode
+    if type(Logres.TraceEvent) == "function" then
+        Logres:TraceEvent("group", "leave-presentation", {shown=shown, reason=reason, mode=mode})
+    end
+end
 function HUD:RefreshGroupLeave()
     local button=self.groupLeaveButton
     if not button then return end
     if not self.root or not self.root:IsShown() or groupRead(IsInGroup)~=true then
-        button:Hide();button:EnableMouse(false);self.groupLeaveMode=nil;self.groupLeaveShown=false;self.groupLeaveReason="not-grouped-or-hidden";return
+        button:Hide();button:EnableMouse(false);self.groupLeaveMode=nil;self.groupLeaveShown=false;self.groupLeaveReason="not-grouped-or-hidden";self:TraceGroupLeave();return
     end
     local mode,reason=self:GroupLeaveMode()
     local unlocked=groupRead(InCombatLockdown)==false
@@ -861,6 +873,7 @@ function HUD:RefreshGroupLeave()
     button:EnableMouse(clickable)
     button.label:SetTextColor(0.88,0.78,0.58,clickable and 1 or 0.45)
     button:Show();self.groupLeaveShown=true;self.groupLeaveReason=unlocked and reason or "combat-deferred"
+    self:TraceGroupLeave()
 end
 function HUD:GroupLeaveClick(button,mouse)
     if button~=self.groupLeaveButton or not self.root or not self.root:IsShown()
@@ -871,6 +884,9 @@ function HUD:GroupLeaveClick(button,mouse)
     end
     local ok,value
     self.groupLeaveAttempts=(self.groupLeaveAttempts or 0)+1
+    if type(Logres.TraceEvent) == "function" then
+        Logres:TraceEvent("group", "leave-request", {mode=mode or "none", kind=mouse})
+    end
     if mouse=="LeftButton" and mode=="home" then
         ok,value=pcall(C_PartyInfo.LeaveParty)
     elseif mouse=="LeftButton" and mode=="instance" then
@@ -882,6 +898,9 @@ function HUD:GroupLeaveClick(button,mouse)
     local checked,secret=pcall(issecretvalue,value)
     self.groupLeaveResult=ok and not (checked and secret==false and value==false)
         and "native-requested-unconfirmed" or "native-call-refused"
+    if type(Logres.TraceEvent) == "function" then
+        Logres:TraceEvent("group", "leave-result", {result=self.groupLeaveResult})
+    end
 end
 function HUD:GetGroupLeaveIncidentStatus()
     return {shown=self.root and self.root:IsShown() and self.groupLeaveShown==true or false,reason=self.groupLeaveReason or "not-read",

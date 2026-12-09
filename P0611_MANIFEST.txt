@@ -1,0 +1,28 @@
+P0611 Group and incident provenance
+Verified baseline: c8b0620442dc3a753e64347d5bb4538b07f3b2cc
+Candidate runtime version: 0.0.467-dev
+PREWRITE: 448/448 STATIC PASS
+POSTWRITE: 448/448 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/HUD.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0611_GROUP_CAPTURE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0611_group_capture_contract.py
+tools/test_p0564_menu_pet.lua
+tools/test_p0611_incident_group_trace.lua
+P0611_MANIFEST.txt

@@ -1,0 +1,16 @@
+# P0611 — Group and incident provenance
+
+2026-12-08; verified main `c8b0620442dc3a753e64347d5bb4538b07f3b2cc`, P0610, Forever 71309, 0.0.466-dev. Reconstructed tracked tree matched supplied baseline metadata; standalone diagnostics match bundle.
+
+## Observations
+User reports native party frame appeared, debug capture did not appear, and death during incident. Preserve report OPEN, not proof of cause. Session415 journal retains 384 events (51504–51887 across sessions); requests 51813 and 51844 completed at 51814 and 51845. #51813 shows stock party frame plus Logres roster; one group member, no accessible group nameplate anchors, leave shown/combat-deferred. #51844 ungrouped, leave hidden, one native-requested-unconfirmed result, no accessible anchors. No retained explicit death, group transition or failed capture marker. Later success is not evidence the missed click was recorded. Screenshot time association is exporter evidence, not exact native filename correlation.
+
+## Source and decision
+P0609/P0610 retain stock Party/CompactPartyFrame, partyFrameSuppressionDesired=false; no native frame hide/restore ownership transition implemented. Duplicate presentation real; exact timing and death cause unknown. Native exit request result is not execution confirmation. L-075/093 OPEN, L-091 BLOCKED on safe anchor and group replacement evidence, L-092 OPEN (no new dungeon test). L-020 reopened OPEN; retain successful capture scopes.
+
+CaptureBugIncident formerly assembled a large snapshot before recording a request. A throw outside individual pcall getters can lose the marker; not proven this incident's cause. P0611 logs input-down and correlated capture-enter before snapshot getters, protects assembly, preserves partial data, and logs snapshot-result (assembled means traversal completed, not all getters succeeded). Screenshot proceeds even on partial-error; pending correlation, unavailable/failure and reload semantics preserved. Group context uses ordinary-only group/raid/instance category and lockdown plus addon-owned policy; group roster, grouped combat/world transitions, explicit death/alive/unghost events. HUD logs deduplicated owned leave presentation and native dispatch result, not native visibility. No polling, protected frame inspection, suppression, CVar or action routing changes. Missing values remain unknown.
+
+## Validation
+Actual-source fixtures exercise capture entry before getters, partial assembly exception, screenshot success/failure/call refusal/unavailable, pending correlation, group/death event and secret refusal. Existing P0610 native routing tests retained; runtime 0.0.467-dev. Static audit in PRE_HANDOFF_AUDIT. WoW runtime UNVERIFIED.
+
+Next: validate Report Bug OOC and during natural safe gameplay; Phase H Nameplate Lifecycle if naturally grouped. Export after safe reload/logout. Inspect input-down, capture-enter, snapshot-result, screenshot result, group context, leave-presentation/request/result and life transition. Do not intentionally die. If native frame appears, retain screenshot/journal; no ownership change until secure replacement capability and transition evidence. SavedVariables are not guaranteed to persist through client crash.

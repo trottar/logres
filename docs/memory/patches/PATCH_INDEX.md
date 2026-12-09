@@ -1997,3 +1997,6 @@ P0608 `ad7daf0c` verified; user approves checkbox. User requests group-only gree
 
 ## P0610 — Instance navigation and group exit (2026-12-08)
 P0609 `6689afa6` verified; #50474/50751 instance chart FAIL, no currentMapID; #50806 outdoor/indoor-zone recovery. Duplicate native/Logres group UI and missing leave reported. P0610 ordinary local map/instance basis gates instead of blanket instance rejection, native blips retained; existing compass/focus cadence in instances, explicit native Leave party/raid and SELF fallback OOC. Report Bug samples bounded group anchors. L-075/092/093 OPEN, L-091 BLOCKED; no stock group suppression or green world plates without proof. Client UNVERIFIED; L-025 deferred. Evidence: docs/memory/evidence/P0610_INSTANCE_GROUP.md.
+
+## P0611 — Group and incident provenance (2026-12-08)
+P0610 `c8b06204` verified. Session415 #51813 shows stock party and Logres roster, combat-deferred exit; #51844 ungrouped, one native leave request unconfirmed. Both screenshot requests succeeded; reported missing capture and death not established by journal. L-020/075/093 OPEN; L-091 BLOCKED; L-092 OPEN. P0611 logs input, early capture entry, snapshot assembly outcome, group/life events and owned leave transitions; no ownership or native action changes. Client UNVERIFIED. Evidence: docs/memory/evidence/P0611_GROUP_CAPTURE.md.

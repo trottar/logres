@@ -89,6 +89,8 @@ local TRACE_FIELDS = {
     source = true, phase = true, status = true, parked = true,
     serviceIndex = true,
     applied = true, pending = true, incident = true, success = true,
+    grouped = true, raid = true, instanceGroup = true, lockdown = true,
+    stockSuppressionDesired = true, shown = true, mode = true,
 }
 
 local function ordinaryTraceValue(value)
@@ -175,6 +177,27 @@ local function ownedTraceStatus(getter)
     return nil
 end
 
+-- P0611: event-time ordinary group facts; never inspect a native party frame.
+local function ordinaryGroupFact(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn, ...)
+    if not ok then return nil end
+    value = ordinaryTraceValue(value)
+    if type(value) == "boolean" then return value end
+end
+
+local function groupIncidentFacts()
+    local category = ordinaryTraceValue(LE_PARTY_CATEGORY_INSTANCE)
+    local instanceGroup
+    if type(category) == "number" then instanceGroup = ordinaryGroupFact(IsInGroup, category) end
+    local policy = ownedTraceStatus(function()
+        return Logres:GetModule("ImmersionController"):GetRecoveryStatus()
+    end)
+    return {grouped = ordinaryGroupFact(IsInGroup), raid = ordinaryGroupFact(IsInRaid),
+        instanceGroup = instanceGroup, lockdown = ordinaryGroupFact(InCombatLockdown),
+        stockSuppressionDesired = policy and ordinaryTraceValue(policy.partyFrameSuppressionDesired)}
+end
+
 function Logres:CaptureBugIncident()
     local journal = ensureIncidentJournal()
     local alreadyPending = journal.pendingScreenshot ~= nil
@@ -191,6 +214,11 @@ function Logres:CaptureBugIncident()
     for index = first, #journal.events do
         incident.context[#incident.context + 1] = journal.events[index]
     end
+    -- Reserve a correlated marker before any snapshot getter runs. The
+    -- journal context above intentionally contains only pre-click events.
+    self:TraceEvent("incident", "capture-enter", {incident = id})
+    local snapshotOK = pcall(function()
+    incident.snapshot.groupContext = groupIncidentFacts()
     incident.snapshot.state = pickTraceStatus(ownedTraceStatus(function()
         return self:GetState()
     end), {"revision", "context", "combat", "pvpFlagged", "inInstance",
@@ -655,8 +683,11 @@ function Logres:CaptureBugIncident()
         "progressActive", "progressOwned", "progressReadOnly", "lastProgressReason", "completionActive",
         "lastIncompleteItemReason", "lastIncompleteRecovery", "incompleteRecoveryPending", "incompleteRecoveryAttempts",
         "completionFallbackActive"})
+    end)
+    incident.snapshotStatus = snapshotOK and "assembled" or "partial-error"
     journal.incidents[#journal.incidents + 1] = incident
     if #journal.incidents > JOURNAL_INCIDENTS then table.remove(journal.incidents, 1) end
+    self:TraceEvent("incident", "snapshot-result", {incident = id, result = incident.snapshotStatus})
     -- Record the marker even if a prior screenshot is still in flight.
     -- A second click must not steal the pending screenshot's correlation ID.
     if alreadyPending then
@@ -670,6 +701,7 @@ function Logres:CaptureBugIncident()
     -- choose its filename. Record BEFORE the possibly blocking API call.
     if type(Screenshot) ~= "function" then
         journal.pendingScreenshot = nil
+        self:TraceEvent("incident", "screenshot-unavailable", {incident = id})
         return false, "screenshot-unavailable"
     end
     local ok = pcall(Screenshot)
@@ -708,6 +740,24 @@ Logres:RegisterEvent("SCREENSHOT_FAILED", function()
     end
     Logres:TraceEvent("incident", "screenshot-failed", {incident = id})
 end)
+-- These are event notifications, not inferred native visibility or death cause.
+for _, event in ipairs({"GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED"}) do
+    Logres:RegisterEvent(event, function(observed)
+        local facts = groupIncidentFacts()
+        if observed == "GROUP_ROSTER_UPDATE" or facts.grouped == true then
+            facts.reason = observed
+            Logres:TraceEvent("group", "context-observed", facts)
+        end
+    end)
+end
+for _, event in ipairs({"PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}) do
+    Logres:RegisterEvent(event, function(observed)
+        local facts = groupIncidentFacts()
+        facts.reason = observed
+        Logres:TraceEvent("life", "transition-observed", facts)
+    end)
+end
 Logres:RegisterEvent("PLAYER_LOGIN", function()
     local journal = ensureIncidentJournal()
     journal.session = journal.session + 1
@@ -989,6 +1039,9 @@ local Panel = Logres:RegisterModule("DevPanel", {
         -- Left-click remains the original one-click incident screenshot.
         -- Right-click is the sole ordinary on-screen entrance to DevPanel.
         bugButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        bugButton:SetScript("OnMouseDown", function(_, button)
+            if button == "LeftButton" then Logres:TraceEvent("incident", "input-down") end
+        end)
         bugButton:SetScript("OnClick", function(_, button)
             if button == "RightButton" then
                 Logres:ToggleDevPanel()
