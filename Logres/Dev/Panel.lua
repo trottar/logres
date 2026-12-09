@@ -205,10 +205,10 @@ do
         self.sample=s
         return s
     end
-    function Foundation:Report(emit,transition)
+    function Foundation:Report(emit,transition,stage)
         local s=self:Sample()
         s.transition=transition
-        if transition then emit("Interface transition (same-event sample): "..transition) end
+        if transition then emit("Interface transition ("..(stage or "same-event sample").."): "..transition) end
         local function fmt(v) return v==nil and "unknown" or tostring(v) end
         emit("Controller capability: "..s.reason)
         emit("Gamepad enabled="..fmt(s.enabled).." using="..fmt(s.usingPad).." connected="..fmt(s.connectedCount))
@@ -1333,6 +1333,7 @@ local Panel = Logres:RegisterModule("DevPanel", {
     end,
 
     OnDisable = function(self)
+        self:StopControllerObservation("module-disabled")
         self.frame:Hide()
     end,
 })
@@ -1380,7 +1381,7 @@ function Panel:RunCommand(command)
         if sample.lockdown==false then self:ArmControllerObservation(run) end
         return
     elseif command=="controllerpreview" then
-        local ok,reason=self:OpenControllerPreview()
+        local ok,reason=self:OpenControllerPreview(run)
         self:AddResult("Controller preview: "..reason,run)
         return
     end
@@ -1389,60 +1390,89 @@ function Panel:RunCommand(command)
     end)
 end
 
--- P0614 one-shot read-only transition sample. Clicking the check with a
--- mouse may itself switch interface mode, so latch the next native event.
+-- P0614 one-shot read-only transition sample. P0615 keeps the explicitly
+-- armed observation independent of panel visibility. At most two native
+-- mode edges, with one deferred sample per edge; no polling or input capture.
 function Panel:StopControllerObservation(reason)
     local watch=self.controllerObservation
     if not watch or not watch.run then return nil end
-    local run=watch.run;watch.run=nil
+    local run=watch.run;watch.run=nil;watch.ticket=nil
     watch:UnregisterAllEvents()
     local unsubscribe=self.controllerObservationUnsubscribe
     self.controllerObservationUnsubscribe=nil
     if unsubscribe then unsubscribe() end
     local controller=Logres.ControllerFoundation
     controller.observationArmed=false;controller.observationReason=reason
-    if reason~="INPUT_DEVICE_INTERFACE_TRANSITION" then
-        self:AddResult("Controller transition sample cancelled: "..reason,run)
-    end
+    self:AddResult("Controller observation ended: "..reason,run)
     return run
+end
+
+function Panel:ObserveControllerTransition(watch,event,newMode,oldMode)
+    if not watch.run then return end
+    if event~="INPUT_DEVICE_INTERFACE_TRANSITION" then self:StopControllerObservation(event);return end
+    local controller=Logres.ControllerFoundation
+    if not controller:CanPreview() then self:StopControllerObservation("context-lost");return end
+    local label=controller:TransitionLabel(newMode,oldMode)
+    local entering=label=="mouse-keyboard -> gamepad"
+    local leaving=label=="gamepad -> mouse-keyboard"
+    if not entering and not leaving then return end
+    if watch.leaving or (entering and watch.entered) or (leaving and not watch.entered) then return end
+    if watch.ticket then
+        self:AddResult("Deferred sample superseded by next interface edge",watch.run)
+    end
+    watch.entered=true;watch.leaving=leaving
+    if entering then watch.sawEntry=true end
+    local ticket={};watch.ticket=ticket
+    local transitionRun=self:BeginDiagnosticRun("controllercheck transition")
+    controller:Report(function(line) self:AddResult(line,transitionRun) end,label,"same-event sample")
+    -- One bounded deferred read after native synchronous transition handlers.
+    -- A stale ticket is inert after cancellation/rearm or another edge.
+    local function deferred()
+        if not watch.run or watch.ticket~=ticket then return end
+        watch.ticket=nil
+        if not controller:CanPreview() then self:StopControllerObservation("context-lost");return end
+        local run=self:BeginDiagnosticRun("controllercheck deferred")
+        local sample=controller:Report(function(line) self:AddResult(line,run) end,label,"deferred sample")
+        local expected=entering
+        local matched=sample.nativeMode==expected and sample.coreContext==expected
+        self:AddResult("Native interface/core context: "..(matched and "agree-with-edge" or "unverified-or-mismatch"),run)
+        if leaving then self:StopControllerObservation(watch.sawEntry and "roundtrip-observed" or "return-observed") end
+    end
+    local ok=pcall(function() C_Timer.After(0,deferred) end)
+    if not ok then self:StopControllerObservation("deferred-sample-unavailable") end
 end
 
 function Panel:ArmControllerObservation(run)
     local controller=Logres.ControllerFoundation
     self:StopControllerObservation("superseded")
-    if not self.frame:IsShown() or self.activePhase~="H" then return false end
+    if not self.frame:IsShown() or self.activePhase~="H" or not controller:CanPreview() then return false end
     local ok=pcall(function()
         if not self.controllerObservation then
-            local watch=CreateFrame("Frame",nil,self.frame)
+            local watch=CreateFrame("Frame")
             watch:Hide()
             watch:SetScript("OnEvent",function(_,event,newMode,oldMode)
-                local activeRun=self:StopControllerObservation(event)
-                if not activeRun then return end
-                if event=="INPUT_DEVICE_INTERFACE_TRANSITION" then
-                    local transitionRun=self:BeginDiagnosticRun("controllercheck transition")
-                    controller:Report(function(line) self:AddResult(line,transitionRun) end,
-                        controller:TransitionLabel(newMode,oldMode))
-                end
+                self:ObserveControllerTransition(watch,event,newMode,oldMode)
             end)
-            self.frame:HookScript("OnHide",function() self:StopControllerObservation("panel-hidden") end)
             self.controllerObservation=watch
         end
         local watch=self.controllerObservation
         watch.run=run
+        watch.entered=controller.sample and controller.sample.nativeMode==true or false
+        watch.ticket=nil;watch.leaving=false;watch.sawEntry=false
         for _,event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION","GAME_PAD_DISCONNECTED",
-            "PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD"}) do watch:RegisterEvent(event) end
+            "PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT"}) do watch:RegisterEvent(event) end
         self.controllerObservationUnsubscribe=Logres:SubscribePreferences(function(current)
             if current.immersionEnabled~=true then self:StopControllerObservation("immersion-off") end
         end)
-        controller.observationArmed=true;controller.observationReason="awaiting-interface-transition"
+        controller.observationArmed=true;controller.observationReason="awaiting-interface-roundtrip"
     end)
     if not ok then
         self:StopControllerObservation("setup-failed")
         controller.observationReason="setup-failed"
-        self:AddResult("One-shot controller transition observation unavailable.",run)
+        self:AddResult("Controller transition observation unavailable.",run)
         return false
     end
-    self:AddResult("Next interface transition armed. Use your controller; no panel click is needed.",run)
+    self:AddResult("Interface observation armed. Close panel, use controller, then return to mouse/keyboard.",run)
     return true
 end
 
@@ -1452,6 +1482,8 @@ function Panel:CloseControllerPreview(reason)
     local controller=Logres.ControllerFoundation
     if not controller.previewOpen then return end
     controller.previewOpen=false;controller.previewReason=reason or "closed"
+    local evidence=self.controllerPreviewEvidence
+    self.controllerPreviewEvidence=nil
     controller.previewFocus:Cancel()
     local unsubscribe=self.controllerPreviewUnsubscribe
     self.controllerPreviewUnsubscribe=nil
@@ -1460,9 +1492,14 @@ function Panel:CloseControllerPreview(reason)
         self.controllerPreview:UnregisterAllEvents()
         self.controllerPreview:Hide()
     end
+    if evidence and evidence.run then
+        self:AddResult(string.format("Preview closed: %s; moves=%d; changed=%d; confirms=%d; last=%s",
+            controller.previewReason,evidence.moves,evidence.changed,evidence.confirms,evidence.last or "none"),evidence.run)
+        self:AddResult("Preview steps (first 16): "..table.concat(evidence.steps,", "),evidence.run)
+    end
 end
 
-function Panel:OpenControllerPreview()
+function Panel:OpenControllerPreview(run)
     local controller=Logres.ControllerFoundation
     if not controller:CanPreview() then return false,"combat-or-immersion-off" end
     if self.activePhase~="H" or self.h2MapMode or not self.frame:IsShown() then return false,"panel-unavailable" end
@@ -1518,11 +1555,23 @@ function Panel:OpenControllerPreview()
                     if not controller:CanPreview() then self:CloseControllerPreview("context-lost");return end
                     if def[2]=="cancel" then self:CloseControllerPreview("cancelled");return end
                     local focus=controller.previewFocus
+                    local evidence=self.controllerPreviewEvidence
                     if def[2]=="confirm" then
                         local id=focus:Confirm(focus.generation,focus.selected)
+                        if evidence and id then
+                            evidence.confirms=evidence.confirms+1;evidence.last=id
+                            if #evidence.steps<16 then evidence.steps[#evidence.steps+1]="confirm:"..id end
+                        end
                         message:SetText(id and ("Mock confirmed: "..id) or "No eligible selection")
                     else
+                        local prior=focus.selected
                         local id=focus:Move(def[2]);message:SetText("Focus: "..(id or "none"))
+                        if evidence then
+                            evidence.moves=evidence.moves+1
+                            if id~=prior then evidence.changed=evidence.changed+1 end
+                            evidence.last=id
+                            if #evidence.steps<16 then evidence.steps[#evidence.steps+1]=def[2]..":"..(id or "none") end
+                        end
                     end
                     refresh()
                 end)
@@ -1537,8 +1586,9 @@ function Panel:OpenControllerPreview()
         controller.previewFocus=controller.previewFocus or controller.NewFocus()
         assert(controller.previewFocus:Replace(self.controllerPreviewNodes))
         controller.previewOpen=true;controller.previewReason="inert-preview"
+        self.controllerPreviewEvidence={run=run,moves=0,changed=0,confirms=0,last=controller.previewFocus.selected,steps={}}
         for _,event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION","GAME_PAD_DISCONNECTED",
-            "PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD"}) do frame:RegisterEvent(event) end
+            "PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT"}) do frame:RegisterEvent(event) end
         self.controllerPreviewUnsubscribe=Logres:SubscribePreferences(function(current)
             if current.immersionEnabled~=true then self:CloseControllerPreview("immersion-off") end
         end)
@@ -1665,7 +1715,6 @@ function Panel:RefreshPhaseTabs()
 end
 
 function Panel:SetActivePhase(phase)
-    if phase~="H" then self:StopControllerObservation("phase-change") end
     if self.controllerPreview and phase~="H" then self:CloseControllerPreview("phase-change") end
     if not PHASE_BY_ID[phase] then
         phase = DEFAULT_PHASE

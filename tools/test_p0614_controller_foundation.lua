@@ -20,13 +20,15 @@ function method:HookScript(event,f)local old=self.scripts[event];self.scripts[ev
 function method:RegisterEvent(event)self.events[event]=true;registered=registered+1 end
 function method:UnregisterAllEvents()for _ in pairs(self.events)do registered=registered-1 end;self.events={} end
 local function frame(parent)
- local f=setmetatable({parent=parent,shown=true,scripts={},events={},children={}}, {__index=function(_,k)if k=="run" then return nil end;return method[k] or function()end end})
+ local f=setmetatable({parent=parent,shown=true,scripts={},events={},children={}}, {__index=function(_,k)if k=="run" or k=="ticket" then return nil end;return method[k] or function()end end})
  if parent then parent.children[#parent.children+1]=f end
  return f
 end
 function method:CreateTexture()return frame(self)end
 function method:CreateFontString()return frame(self)end
 local active,devices,pad,addon,failBind=true,{10,20},true,true,false
+local timers={}
+local function flushTimer() local fn=table.remove(timers,1);assert(fn);fn() end
 local env=setmetatable({
  issecretvalue=function(v)return rawequal(v,secret)end,
  InCombatLockdown=function()return locked end,
@@ -44,6 +46,7 @@ local env=setmetatable({
  IsBindingForGamePad=function(k)return k:find('PAD',1,true)~=nil end,
  GetBindingText=function(k,abbrev)assert(abbrev==1);return '|A:test:16:16|a' end,
  CreateFrame=function(_,_,parent)return frame(parent)end,
+ C_Timer={After=function(delay,fn)assert(delay==0);timers[#timers+1]=fn end},
  SetOverrideBindingClick=function()error('binding mutation')end,
  SetCVar=function()error('CVar mutation')end,
 },{__index=_G})
@@ -74,35 +77,49 @@ assert(not f:Replace({nodes[1],nodes[1]}) and not f.open and f:Confirm(f.generat
 assert(not f:Replace({[1]=nodes[1],[3]=nodes[2]}) and not f:Replace(secret))
 assert(f:Replace(nodes) and not f:Confirm(secret,'a') and not f:Move(secret));f:Cancel();assert(not f.open and f.selected==nil)
 local p=modules.DevPanel;p.frame=frame();p.activePhase='H'
-local function open()assert(p:OpenControllerPreview());assert(C.previewOpen and registered==4 and subscriber)end
+local function open()assert(p:OpenControllerPreview());assert(C.previewOpen and registered==5 and subscriber)end
 local function closed()assert(not C.previewOpen and registered==0 and subscriber==nil and not C.previewFocus.open and not p.controllerPreview:IsShown())end
 open();local preview=p.controllerPreview;local controls={}
 for _,b in ipairs(preview.children)do if b.scripts.OnClick then controls[b.text]=b end end
 controls.Down.scripts.OnClick();assert(C.previewFocus.selected=='map');controls.Confirm.scripts.OnClick();assert(p.controllerPreviewMessage.text=='Mock confirmed: map')
 controls.Back.scripts.OnClick();closed();assert(C.previewReason=='cancelled')
-for _,event in ipairs({'INPUT_DEVICE_INTERFACE_TRANSITION','GAME_PAD_DISCONNECTED','PLAYER_REGEN_DISABLED','PLAYER_ENTERING_WORLD'})do open();preview.scripts.OnEvent(preview,event);closed();assert(C.previewReason==event)end
+for _,event in ipairs({'INPUT_DEVICE_INTERFACE_TRANSITION','GAME_PAD_DISCONNECTED','PLAYER_REGEN_DISABLED','PLAYER_ENTERING_WORLD','PLAYER_LOGOUT'})do open();preview.scripts.OnEvent(preview,event);closed();assert(C.previewReason==event)end
 open();subscriber({immersionEnabled=false});closed();assert(C.previewReason=='immersion-off')
 open();preview:Hide();closed();assert(C.previewReason=='panel-hidden')
 open();locked=true;controls.Right.scripts.OnClick();closed();assert(C.previewReason=='context-lost');assert(not p:OpenControllerPreview());locked=false
 preference=false;assert(not p:OpenControllerPreview());preference=true
-assert(unsubscribed==8)
+assert(unsubscribed==9)
 local originalRegister=method.RegisterEvent
 function method:RegisterEvent(event)if event=='PLAYER_REGEN_DISABLED' then error('event unavailable')end;originalRegister(self,event)end
 assert(not p:OpenControllerPreview() and C.previewReason=='setup-failed' and registered==0 and not C.previewOpen)
 method.RegisterEvent=originalRegister
 open();p:CloseControllerPreview('fixture');closed()
-local lines,transitionLines={},{}
-function p:BeginDiagnosticRun(command)assert(command=='controllercheck transition');return transitionLines end
-function p:AddResult(line,run)assert(run==lines or run==transitionLines);run[#run+1]=line end
-assert(p:ArmControllerObservation(lines) and registered==4 and C.observationArmed)
-local watch=p.controllerObservation
-active=true;pad=true;failBind=false;devices={10}
+local lines,runs={},{}
+function p:BeginDiagnosticRun(command)local run={command=command,lines={}};runs[#runs+1]=run;return run end
+function p:AddResult(line,run)if run then local dest=run.lines or run;dest[#dest+1]=line end end
+local function arm()active=false;pad=false;C:Sample();assert(p:ArmControllerObservation(lines) and registered==5 and C.observationArmed)end
+arm();local watch=p.controllerObservation
+p.frame:Hide();assert(registered==5 and C.observationArmed)
 watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',2,1)
-assert(not C.observationArmed and registered==0 and C.sample.transition=='mouse-keyboard -> gamepad' and C.sample.nativeMode==true)
-assert(transitionLines[1]:find('same%-event sample') and subscriber==nil)
-local old=#transitionLines;watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',2,1);assert(#transitionLines==old)
-assert(p:ArmControllerObservation(lines));watch.scripts.OnEvent(watch,'PLAYER_REGEN_DISABLED');assert(registered==0 and not C.observationArmed)
-assert(p:ArmControllerObservation(lines));p.frame:Hide();assert(registered==0 and not C.observationArmed and C.observationReason=='panel-hidden');p.frame:Show()
-assert(p:ArmControllerObservation(lines));subscriber({immersionEnabled=false});assert(registered==0 and not C.observationArmed and C.observationReason=='immersion-off')
-print('P0614 one-shot interface transition, event refusal and cancellation PASS')
+assert(C.observationArmed and registered==5 and C.sample.nativeMode==false and #timers==1)
+assert(runs[1].lines[1]:find('same%-event sample'))
+active=true;pad=true;failBind=false;devices={10};flushTimer()
+assert(C.sample.nativeMode==true and runs[2].lines[#runs[2].lines]:find('agree%-with%-edge'))
+watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',2,1);assert(#timers==0)
+watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',1,2)
+watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',1,2);assert(#timers==1)
+active=false;pad=false;flushTimer();assert(not C.observationArmed and registered==0 and C.observationReason=='roundtrip-observed' and subscriber==nil)
+assert(#runs==4 and runs[4].lines[#runs[4].lines]:find('agree%-with%-edge'))
+local old=#runs;watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',2,1);assert(#runs==old)
+p.frame:Show()
+for _,event in ipairs({'PLAYER_REGEN_DISABLED','PLAYER_LOGOUT','GAME_PAD_DISCONNECTED','PLAYER_ENTERING_WORLD'}) do
+ arm();watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',2,1);watch.scripts.OnEvent(watch,event);old=#runs;flushTimer();assert(#runs==old and registered==0 and not C.observationArmed and C.observationReason==event)
+end
+arm();subscriber({immersionEnabled=false});assert(registered==0 and not C.observationArmed and C.observationReason=='immersion-off')
+arm();watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',2,1);watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',1,2);old=#runs;flushTimer();assert(#runs==old);flushTimer();assert(not C.observationArmed and #runs==old+1)
+arm();watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',2,1);old=#runs;flushTimer();assert(#runs==old+1 and runs[#runs].lines[#runs[#runs].lines]:find('unverified%-or%-mismatch'));p:StopControllerObservation('fixture')
+active=true;pad=true;C:Sample();assert(p:ArmControllerObservation(lines));watch.scripts.OnEvent(watch,'INPUT_DEVICE_INTERFACE_TRANSITION',1,2);active=false;pad=false;flushTimer();assert(C.observationReason=='return-observed')
+local previewRun={lines={}};assert(p:OpenControllerPreview(previewRun));controls.Down.scripts.OnClick();controls.Confirm.scripts.OnClick();controls.Back.scripts.OnClick();closed()
+assert(previewRun.lines[1]:find('moves=1; changed=1; confirms=1; last=map',1,true) and previewRun.lines[2]:find('down:map, confirm:map',1,true))
+print('P0615 roundtrip/deferred, cancellation, stale callback, mismatch and saved preview evidence PASS')
 print('P0614 actual-source capability, secret/overflow/lockdown refusal, focus generation and preview lifecycle PASS')

@@ -11,8 +11,9 @@ for token in ('IsGamepadUIEnabled','IsUsingGamepad','GamepadModeInGameCore','IsB
     assert token in model, token
 for token in ('INPUT_DEVICE_INTERFACE_TRANSITION','GAME_PAD_DISCONNECTED','PLAYER_REGEN_DISABLED','PLAYER_ENTERING_WORLD','UnregisterAllEvents','SubscribePreferences','unsubscribe()','OnHide','focus:Confirm(focus.generation,focus.selected)','controller:CanPreview()','ArmControllerObservation','StopControllerObservation','controller:TransitionLabel(newMode,oldMode)','BeginDiagnosticRun("controllercheck transition")'):
     assert token in view, token
-for token in ('SetOverrideBinding','SetBinding','SaveBindings','SetCVar','EnableGamePadButton','EnableGamePadStick','EnableKeyboard','SetPropagateKeyboardInput','OnGamePadButtonDown','OnUpdate','C_Timer','ActivateBindingContext','DeactivateBindingContext','SetAttribute(','GetAttribute(','SetSuperTrackedQuestID','SmartNavigation:','FrameControlsManager:','GetDeviceMappedState)'):
+for token in ('SetOverrideBinding','SetBinding','SaveBindings','SetCVar','EnableGamePadButton','EnableGamePadStick','EnableKeyboard','SetPropagateKeyboardInput','OnGamePadButtonDown','OnUpdate','ActivateBindingContext','DeactivateBindingContext','SetAttribute(','GetAttribute(','SetSuperTrackedQuestID','SmartNavigation:','FrameControlsManager:','GetDeviceMappedState)'):
     assert token not in model+view, token
+assert (model+view).count('C_Timer.After(0,deferred)')==1 and (model+view).count('C_Timer')==1
 assert 'label="Controller Check"' in panel and 'label="Controller Preview"' in panel
 assert 'incident.snapshot.controller=pickTraceStatus' in panel
 assert 'P0614' in read('docs/memory/CURRENT.md') and (R/'docs/memory/evidence/P0614_CONTROLLER_FOUNDATION.md').is_file()

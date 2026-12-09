@@ -47,7 +47,13 @@ for token in (
 ):
     need(token in layout, 'runtime overlay token missing: ' + token)
 
-if 'C_Timer' in panel or 'OnUpdate' in panel:
+# P0615 authorizes exactly one bounded diagnostic-only deferred read in the
+# controller observer. Preserve the overlay's on-demand-only contract and
+# prohibit all other timers or OnUpdate in the panel.
+observer = panel.split('function Panel:ObserveControllerTransition(', 1)[1].split('function Panel:ArmControllerObservation(', 1)[0]
+allowed = 'C_Timer.After(0,deferred)'
+need(observer.count(allowed) == 1, 'P0615 bounded controller observer missing')
+if 'C_Timer' in panel.replace(allowed, '', 1) or 'OnUpdate' in panel:
     errors.append('developer overlay must remain on-demand only')
 
 print('Logres H.2 approved-screen overlay contract')

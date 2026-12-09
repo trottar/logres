@@ -1,0 +1,26 @@
+P0615 Controller observation roundtrip
+Verified baseline: 02dabbf3394d83f6880b6bdfa366e3a8c9a0947a
+Candidate runtime version: 0.0.471-dev
+PREWRITE: 451/451 STATIC PASS
+POSTWRITE: 451/451 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0615_CONTROLLER_ROUNDTRIP.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_h2_screen_overlay_contract.py
+tools/check_p0614_controller_foundation_contract.py
+tools/test_p0614_controller_foundation.lua
+P0615_MANIFEST.txt
