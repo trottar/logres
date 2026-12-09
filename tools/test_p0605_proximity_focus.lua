@@ -214,6 +214,25 @@ for _,alpha in ipairs({.75,.45,1}) do
 end
 shell.root.alpha=.75
 assert(j.scroll.shown and j.scroll.max==17 and j.scroll.value==1 and j.rows[5].id==nil)
+-- P0613: actual journal row enters shared hover, scroll reuse hides it.
+do
+    local owner,shown,title,lines=nil,false,nil,{}
+    env.GameTooltip={SetOwner=function(_,f,anchor)owner=f;lines={};assert(anchor=="ANCHOR_TOP")end,IsOwned=function(_,f)return f==owner end,
+        SetText=function(_,t)title=t end,AddLine=function(_,line)lines[#lines+1]=line end,Show=function()shown=true end,Hide=function()shown=false;owner=nil end}
+    env.LibQuestieDB.Quest.objectivesText=function(id)return {"Summary "..id}end
+    env.GetQuestLogRewardXP=function(id)return id end
+    env.GetQuestLogRewardMoney=function(id)return 0 end
+    env.GetNumQuestLogRewards=function(id)return 0 end
+    env.GetNumQuestLogChoices=function(id,inc)assert(inc==false);return 0 end
+    local row=j.rows[1];local id=row.id;local prior=#writes
+    row.frame.scripts.OnEnter();assert(shown and owner==row.frame and title=="Quest title "..id and L.QuestHover:Status().questID==id)
+    assert(table.concat(lines,"|"):find("Summary "..id,1,true) and table.concat(lines,"|"):find(id.." experience",1,true) and #writes==prior)
+    row.frame.scripts.OnLeave();assert(not shown)
+    row.frame.scripts.OnEnter();assert(shown)
+    j.scroll:SetValue(2);assert(not shown and j.rows[1].id~=id);j.scroll:SetValue(1)
+    env.GameTooltip=nil
+    print("P0613 actual journal row shared tooltip, unchanged focus and scroll owner cleanup PASS")
+end
 j.rows[1].frame.scripts.OnMouseWheel(j.rows[1].frame,-1);assert(j.offset==2 and j.scroll.value==2)
 j.scroll:SetValue(8);assert(j.offset==8 and j.rows[1].id)
 local picked=j.rows[1].id;j.rows[1].frame.scripts.OnMouseDown(nil,"LeftButton");j.rows[1].frame.scripts.OnClick();assert(focused==picked and F.manualID==picked)

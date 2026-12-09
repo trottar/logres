@@ -462,6 +462,9 @@ function Logres:CaptureBugIncident()
         local shell=self:GetModule("NativeAccess").liveMapShell
         return shell and Logres.QuestJournal and Logres.QuestJournal:Status(shell)
     end), {"running","open","reason","offset","visibleRows","preferredHeight","panelHeight","placement","scrollReady","rankingReady","localCount","acceptedCount","focused","mode"})
+    incident.snapshot.questHover=pickTraceStatus(ownedTraceStatus(function()
+        return Logres.QuestHover and Logres.QuestHover:Status()
+    end), {"questID","reason","summarySource","summaryLines","progressLines","guaranteed","choices","reputation","rewardPartial","xpKnown","moneyKnown"})
     local chartFields={"shown","reason","generation","zoom","visibleTiles","poolSize","eventCount","dragStarts","dragStops","hearthReason",
         "mapID","artID","layer","layerWidth","layerHeight","tileWidth","tileHeight","mapWidth","mapHeight","playerX","playerY","radius",
         "xpReason","restReason","earned","reserve","level","hearthSampleTime",

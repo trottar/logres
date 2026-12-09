@@ -1352,6 +1352,7 @@ do
     local function unlocked() return ordinaryFalse(InCombatLockdown) end
     local function modifierFree() return ordinaryFalse(IsModifierKeyDown) end
     local function hideTooltip(button)
+        button.hoverQuestID=nil
         if GameTooltip and read(GameTooltip.IsOwned,GameTooltip,button)==true then GameTooltip:Hide() end
     end
     local function nextChoice(choices,focused)
@@ -2118,10 +2119,16 @@ do
                 if not b.choices or not GameTooltip then return end
                 local choice=nextChoice(b.choices,self:FocusedID())
                 if not choice then return end
-                GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-                GameTooltip:SetText(choice.name or ("Quest "..choice.questID))
-                GameTooltip:AddLine(#b.choices>1 and "Click: focus next overlapping quest" or "Click: focus quest",0.94,0.84,0.62)
-                GameTooltip:Show()
+                local hint=#b.choices>1 and "Click: focus next overlapping quest" or "Click: focus quest"
+                b.hoverQuestID=choice.questID
+                if Logres.QuestHover then
+                    Logres.QuestHover:Show(b,"ANCHOR_RIGHT",choice.questID,choice.name or ("Quest "..choice.questID),nil,hint)
+                else
+                    GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+                    GameTooltip:SetText(choice.name or ("Quest "..choice.questID))
+                    GameTooltip:AddLine(hint,0.94,0.84,0.62)
+                    GameTooltip:Show()
+                end
                 end)
             end)
             button:SetScript("OnLeave",function(b) pcall(hideTooltip,b) end)
@@ -2452,6 +2459,10 @@ do
                 local displaced=self.connectorReady and g.direction
                 self.detailReservations[#self.detailReservations+1]={x=displaced and g.displayX or g.x,y=displaced and g.displayY or g.y}
                 if not displaced and b.turnInLine then b.turnInLine:Hide() end
+                if b.hoverQuestID then
+                    local hover=nextChoice(g.choices,focused)
+                    if not hover or hover.questID~=b.hoverQuestID then hideTooltip(b) end
+                end
                 b.choices=g.choices;b:ClearAllPoints();b:SetPoint("CENTER",self.root,"CENTER",
                     displaced and g.displayX or g.x,displaced and g.displayY or g.y)
                 local selected=false

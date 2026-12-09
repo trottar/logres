@@ -456,6 +456,140 @@ function Journal:Status(shell)
     for i,row in ipairs(m.rows or {}) do result["route"..i]=row.title..": "..row.action end
     return result
 end
+-- P0613: one read-only, quest-ID-specific hover model for owned journal
+-- rows and accepted chart markers. No selection, requests, or update driver.
+local QuestHover={last={reason="not-sampled"}}
+Logres.QuestHover=QuestHover
+local HOVER_LIMIT=8
+local function hoverText(v,limit)
+    if ordinary(v) and type(v)=="string" and #v>0 and #v<=limit and not v:find("[%c|]") then return v end
+end
+local function hoverDB()
+    local lib=field(_G,"LibQuestieDB")
+    if read(field(lib,"RequireContract"),1)~=true then return nil end
+    local mode=field(lib,"readMode")
+    local flavor
+    if mode=="source" then flavor=field(field(lib,"flavor"),"name")
+    elseif mode=="baked" then
+        flavor=read(field(C_AddOns,"GetAddOnMetadata") or GetAddOnMetadata,"QuestieDB","X-Flavor")
+    end
+    if flavor=="Forever" then return field(lib,"Quest"),field(lib,"Item") end
+end
+local function rewardRows(model,countFn,itemFn,id,kind,items)
+    local countValue
+    if kind=="choices" then countValue=read(countFn,id,false) else countValue=read(countFn,id) end
+    local count=integer(countValue,0,100)
+    if not count then model.partial=true;return end
+    if count>HOVER_LIMIT then model.partial=true end
+    for i=1,math.min(count,HOVER_LIMIT) do
+        if not ordinary(itemFn) or type(itemFn)~="function" then model.partial=true;return end
+        local ok,name,texture,quantity,quality,_,itemID=pcall(itemFn,i,id)
+        if ok then
+            name=hoverText(name,160)
+            itemID=integer(itemID,1,2147483647)
+            if not name and itemID then name=hoverText(query(items,"name",itemID),160) end
+            quantity=integer(quantity,1,1000000)
+            if name and quantity then
+                local row={name=name,quantity=quantity,texture=integer(texture,1,2147483647),quality=integer(quality,0,8)}
+                model[kind][#model[kind]+1]=row
+            else model.partial=true end
+        else model.partial=true end
+    end
+end
+function QuestHover:Read(id,title)
+    local model={title=hoverText(title,160) or "Quest",summary={},progress={},items={},choices={},reputation={},reason="quest-unverified"}
+    id=integer(id,1,2147483647)
+    if not id or read(InCombatLockdown)~=false or read(field(C_QuestLog,"IsOnQuest"),id)~=true then return model end
+    model.reason="accepted"
+    model.title=hoverText(read(field(C_QuestLog,"GetTitleForQuestID"),id),160) or model.title
+    model.ready=read(field(C_QuestLog,"ReadyForTurnIn"),id)
+    local db,items=hoverDB()
+    local summary=query(db,"objectivesText",id)
+    for i=1,4 do
+        local value,ok=field(summary,i)
+        if not ok or value==nil then break end
+        local line=hoverText(value,600)
+        if line then model.summary[#model.summary+1]=line end
+    end
+    local live=read(field(C_QuestLog,"GetQuestObjectives"),id)
+    for i=1,HOVER_LIMIT do
+        local row,ok=field(live,i)
+        if not ok or row==nil then break end
+        local line=hoverText(field(row,"text"),280)
+        local finished=field(row,"finished")
+        if line and type(finished)=="boolean" then model.progress[#model.progress+1]={text=line,finished=finished} end
+    end
+    if #model.summary==0 and #model.progress>0 then model.summarySource="live-objectives"
+    elseif #model.summary>0 then model.summarySource="questiedb-objectives" end
+    model.xp=integer(read(GetQuestLogRewardXP,id),0,2147483647)
+    model.money=integer(read(GetQuestLogRewardMoney,id),0,2147483647)
+    if model.xp==nil or model.money==nil then model.partial=true end
+    rewardRows(model,GetNumQuestLogRewards,GetQuestLogRewardInfo,id,"items",items)
+    -- Default/false excludes currencies; choices remain separate from fixed items.
+    rewardRows(model,GetNumQuestLogChoices,GetQuestLogChoiceInfo,id,"choices",items)
+    local reps=query(db,"reputationReward",id)
+    for i=1,HOVER_LIMIT do
+        local row,ok=field(reps,i)
+        if not ok or row==nil then break end
+        local factionID=integer(field(row,1),1,2147483647)
+        local amount=integer(field(row,2),-1000000,1000000)
+        if factionID and amount and amount~=0 then
+            local faction=read(field(C_Reputation,"GetFactionDataByID"),factionID)
+            local name=hoverText(field(faction,"name"),100) or hoverText(read(GetFactionInfoByID,factionID),100)
+            if name then model.reputation[#model.reputation+1]={name=name,amount=amount} end
+        end
+    end
+    return model
+end
+local QUALITY_COLORS={ [0]={.62,.62,.62},[1]={1,1,1},[2]={.12,1,.0},[3]={.0,.44,.87},[4]={.64,.21,.93},[5]={1,.5,.0},[6]={.90,.80,.50},[7]={.0,.8,1},[8]={.0,.8,1} }
+local function coinText(copper)
+    local parts={}
+    local gold=math.floor(copper/10000);local silver=math.floor(copper/100)%100;local rest=copper%100
+    if gold>0 then parts[#parts+1]=gold.."g" end
+    if silver>0 then parts[#parts+1]=silver.."s" end
+    if rest>0 then parts[#parts+1]=rest.."c" end
+    return table.concat(parts," ")
+end
+function QuestHover:Show(owner,anchorPoint,id,title,distance,hint)
+    if not GameTooltip then return false end
+    local model=self:Read(id,title)
+    self.last={questID=integer(id,1,2147483647),reason=model.reason,summarySource=model.summarySource,
+        summaryLines=#model.summary,progressLines=#model.progress,guaranteed=#model.items,choices=#model.choices,
+        reputation=#model.reputation,rewardPartial=model.partial==true,xpKnown=model.xp~=nil,moneyKnown=model.money~=nil}
+    GameTooltip:SetOwner(owner,anchorPoint);GameTooltip:SetText(model.title,1,.84,.52)
+    local function line(text,r,g,b) GameTooltip:AddLine(text,r or .94,g or .84,b or .62,true) end
+    if model.reason=="accepted" then
+        if model.ready==true then line("Ready to turn in",.95,.79,.42) end
+        if ordinary(distance) and type(distance)=="number" and distance>=0 and distance<10000000 then line(string.format("%.0f yd",distance)) end
+        for _,text in ipairs(model.summary) do line(text) end
+        if #model.progress>0 then
+            if #model.summary>0 then line("Objectives",.95,.79,.42) end
+            for _,row in ipairs(model.progress) do line(row.text,row.finished and .60 or .94,row.finished and .85 or .84,.62) end
+        end
+        if #model.summary==0 and #model.progress==0 then line("Quest summary unavailable",.65,.62,.56) end
+        if (model.xp or 0)>0 or (model.money or 0)>0 or #model.items>0 or #model.choices>0 or #model.reputation>0 then
+            line(" ");line("Rewards",.95,.79,.42)
+            if (model.xp or 0)>0 then line(model.xp.." experience") end
+            if (model.money or 0)>0 then line(coinText(model.money)) end
+            local function rewards(rows)
+                for _,row in ipairs(rows) do
+                    local color=QUALITY_COLORS[row.quality] or {.94,.84,.62}
+                    local icon=row.texture and ("|T"..row.texture..":16:16|t ") or ""
+                    line(icon..row.name..(row.quantity>1 and (" ×"..row.quantity) or ""),color[1],color[2],color[3])
+                end
+            end
+            if #model.items>0 then line("Guaranteed",.95,.79,.42);rewards(model.items) end
+            if #model.choices>0 then line("Choose one",.95,.79,.42);rewards(model.choices) end
+            if #model.reputation>0 then line("Base reputation",.95,.79,.42) end
+            for _,row in ipairs(model.reputation) do line(string.format("%+d %s",row.amount,row.name)) end
+        end
+        if model.partial then line("Some reward details unavailable",.65,.62,.56) end
+    end
+    if hint then line(hint) end
+    GameTooltip:Show();return true
+end
+function QuestHover:Status() return self.last end
+
 -- P0605/P0606: the same attached parchment as Craft, with a bounded owned
 -- scrolling viewport. Fixed Auto row; no page controls or clamping into chart.
 local QuestJournal={}
@@ -559,7 +693,7 @@ function QuestJournal:Refresh(shell)
         local value=i<=s.visibleRows and model.rows[s.offset+i-1] or nil
         if not value or row.id~=value.id then hideRowTooltip(row);row.downID=nil end
         if value then
-            row.id=value.id;row.titleText=value.title
+            row.id=value.id;row.titleText=value.title;row.hoverDistance=value.distance
             row.title:SetText(value.title)
             local selected=model.focused==value.id
             local distance=value.distance and string.format("%.0f yd",value.distance)
@@ -568,7 +702,7 @@ function QuestJournal:Refresh(shell)
             row.title:SetTextColor(selected and 1 or .94,selected and .92 or .84,selected and .68 or .62,1)
             row.distance:SetTextColor(selected and 1 or .94,selected and .90 or .84,.62,1)
             if selected then row.mark:Show() else row.mark:Hide() end
-            row.frame:EnableMouse(can);row.frame:Show()
+            row.frame:EnableMouse(can);if not can then hideRowTooltip(row) end;row.frame:Show()
         else row.id=nil;row.titleText=nil;row.frame:EnableMouse(false);row.frame:Hide() end
     end
     s.empty:SetText(#model.rows==0 and "No accepted quests available." or "")
@@ -649,7 +783,7 @@ function QuestJournal:Build(shell)
         entry.mark:SetSize(8,8);entry.mark:SetPoint("TOPLEFT",entry.frame,"TOPLEFT",-2,-5);entry.mark:Hide()
         entry.frame:SetScript("OnEnter",function()
             if s.open and entry.titleText and GameTooltip then pcall(function()
-                GameTooltip:SetOwner(entry.frame,"ANCHOR_TOP");GameTooltip:SetText(entry.titleText);GameTooltip:Show()
+                QuestHover:Show(entry.frame,"ANCHOR_TOP",entry.id,entry.titleText,entry.hoverDistance)
             end) end
         end)
         entry.frame:SetScript("OnLeave",function() entry.downID=nil;hideRowTooltip(entry) end)

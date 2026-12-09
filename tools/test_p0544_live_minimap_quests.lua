@@ -1171,3 +1171,29 @@ end)()
     O:Stop();F.ReadTurnInRows=oldRead;rows=oldRows
     print("P0612 real chart marker-only fallback publication, native precedence, steady cache and withdrawal PASS")
 end)()
+
+-- P0613: real accepted pin uses the shared reader with existing overlap choice.
+;(function()
+    assert(loadfile(root..'/Logres/Navigation/CraftJournal.lua','t',env))(nil,L)
+    local oldRows=rows;rows={{questID=101,role="quest",x=.52,y=.52,name="First"},{questID=202,role="quest",x=.522,y=.522,name="Second"}}
+    locked=false;outdoors=true;inInstance=false;modifier=false;chat=nil;focused=101;px,py=.5,.5;radius=100;map=1436
+    env.C_QuestLog.IsOnQuest=function(id)assert(id==101 or id==202);return true end
+    env.C_QuestLog.GetTitleForQuestID=function(id)return "Quest "..id end
+    env.GetQuestLogRewardXP=function(id)return id end
+    env.GetQuestLogRewardMoney=function(id)return 0 end
+    env.GetNumQuestLogRewards=function(id)return 0 end
+    env.GetNumQuestLogChoices=function(id,inc)assert(inc==false);return 0 end
+    local owner,shown,title,lines=nil,false,nil,{}
+    env.GameTooltip={SetOwner=function(_,f,anchor)owner=f;lines={};assert(anchor=="ANCHOR_RIGHT")end,IsOwned=function(_,f)return owner==f end,
+        SetText=function(_,t)title=t end,AddLine=function(_,v)lines[#lines+1]=v end,Show=function()shown=true end,Hide=function()shown=false;owner=nil end}
+    O=fresh();O:Start(shell);local b=O.buttons[1];assert(#b.choices==2 and b.mouse)
+    local before=writes;b.scripts.OnEnter(b)
+    assert(shown and title=="Quest 202" and b.hoverQuestID==202 and L.QuestHover:Status().questID==202 and writes==before)
+    assert(table.concat(lines,"|"):find("202 experience",1,true) and table.concat(lines,"|"):find("Click: focus next overlapping quest",1,true))
+    focused=202;O:Tick();assert(not shown and b.hoverQuestID==nil,"stale hover after focus change")
+    b.scripts.OnEnter(b);assert(shown and title=="Quest 101")
+    b.scripts.OnLeave(b);assert(not shown and b.hoverQuestID==nil)
+    b.scripts.OnEnter(b);assert(shown);O:Stop();assert(not shown and b.hoverQuestID==nil and writes==before)
+    rows=oldRows;env.GameTooltip=nil
+    print("P0613 actual chart accepted pin shared hover, overlap identity, focus change, leave and close PASS")
+end)()
