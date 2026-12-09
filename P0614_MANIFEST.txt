@@ -1,0 +1,25 @@
+P0614 Controller capability and inert focus foundation
+Verified baseline: 6ef4cc9541d8f5179cd98905c2fe141292b7b3fd
+Candidate runtime version: 0.0.470-dev
+PREWRITE: 451/451 STATIC PASS
+POSTWRITE: 451/451 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0614_CONTROLLER_FOUNDATION.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0614_controller_foundation_contract.py
+tools/test_p0614_controller_foundation.lua
+P0614_MANIFEST.txt

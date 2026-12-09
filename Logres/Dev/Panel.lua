@@ -72,6 +72,245 @@ local WORLD_TRIAL_PANEL_ACTIONS = {
     {id = "indoorChartComparison", label = "Indoor Chart Trial", command = "indoorchart"},
 }
 
+-- P0614: read-only controller capability boundary and inert focus model.
+-- No native focus-manager calls or input capture. All nodes are owned recipes.
+do
+    local Foundation = {}
+    Logres.ControllerFoundation = Foundation
+    local function ordinary(v)
+        if type(issecretvalue) ~= "function" then return false end
+        local ok, secret = pcall(issecretvalue, v)
+        return ok and secret == false
+    end
+    local function field(t, k)
+        if ordinary(t) and type(t) == "table" then
+            local ok,v = pcall(function() return t[k] end)
+            if ok and ordinary(v) then return v end
+        end
+    end
+    local function read(fn, ...)
+        if not ordinary(fn) or type(fn) ~= "function" then return nil end
+        local ok, v = pcall(fn, ...)
+        if ok and ordinary(v) then return v end
+    end
+    local function boolean(v)
+        if ordinary(v) and type(v) == "boolean" then return v end
+    end
+    local function integer(v, lo, hi)
+        if ordinary(v) and type(v) == "number" and v >= lo and v <= hi
+            and v == math.floor(v) then return v end
+    end
+    local function loaded(name)
+        local fn = field(C_AddOns, "IsAddOnLoaded")
+        if type(fn) ~= "function" then return nil end
+        local ok, _, complete = pcall(fn, name)
+        if ok then return boolean(complete) end
+    end
+    local function familyCount(name, prefix, count, out)
+        local result = {name=name, total=count, known=0, padSlots=0, padKeys=0, mappedKeys=0, textKeys=0, contextKnown=0, contextActive=0}
+        out.families[#out.families+1] = result
+        if type(GetBindingKey) ~= "function" or not ordinary(GetBindingKey) then return end
+        for i=1,count do
+            local command = prefix and prefix..i or (i==1 and "LOGRES_NEXT_FOCUSED_QUEST" or "LOGRES_TOGGLE_MINIMAP")
+            local context=integer(read(field(C_KeyBindings,"GetBindingContextForAction"),command),0,1024)
+            if context then
+                local active=boolean(read(field(C_KeyBindings,"IsBindingContextActive"),context))
+                if active~=nil then result.contextKnown=result.contextKnown+1 end
+                if active==true then result.contextActive=result.contextActive+1 end
+            end
+            local ok, a, b, c, d, overflow = pcall(GetBindingKey, command)
+            local complete = ok and ordinary(overflow) and overflow == nil
+            local keys = {}
+            if ok then
+                local function inspect(k)
+                    if not ordinary(k) then complete=false;return end
+                    if k == nil then return end
+                    if type(k) ~= "string" or #k > 64 or not k:match("^[%w%-]+$") then
+                        -- Ordinary non-pad bindings may contain punctuation.
+                        -- They are not needed for this controller-only audit.
+                        if type(k) ~= "string" or #k > 64 then complete=false end
+                        return
+                    end
+                    local base = k:match("(PAD[%w]+)$")
+                    local nativePad=boolean(read(IsBindingForGamePad,k))
+                    if nativePad==true or (nativePad==nil and base and (k == base or k:sub(-#base-1,-#base-1) == "-")) then
+                        keys[#keys+1] = k
+                        result.padKeys=result.padKeys+1
+                        if base and integer(read(field(C_GamePad,"ButtonBindingToIndex"),base),0,1024) then
+                            result.mappedKeys=result.mappedKeys+1
+                        end
+                        -- Query text only; never consume native markup as a texture.
+                        local label=read(GetBindingText,k,1)
+                        if type(label)=="string" and #label>0 and #label<=256 then
+                            result.textKeys=result.textKeys+1
+                        end
+                    end
+                end
+                inspect(a);inspect(b);inspect(c);inspect(d)
+            end
+            if complete then result.known=result.known+1 end
+            if #keys>0 then
+                result.padSlots=result.padSlots+1
+                out.rows[#out.rows+1]={command=command,keys=table.concat(keys,", ")}
+            end
+        end
+    end
+    function Foundation:Sample()
+        local s={families={},rows={}}
+        s.lockdown=boolean(read(InCombatLockdown))
+        -- Do not query binding/configuration state in an unverified combat context.
+        if s.lockdown~=false then s.reason="combat-or-unverified";self.sample=s;return s end
+        s.enabled=boolean(read(field(C_GamePad,"IsEnabled")))
+        s.usingPad=boolean(read(IsUsingGamepad))
+        s.shift=boolean(read(IsShiftKeyDown));s.ctrl=boolean(read(IsControlKeyDown));s.alt=boolean(read(IsAltKeyDown))
+        s.nativeMode=boolean(read(field(InputUtil,"IsGamepadUIEnabled")))
+        s.nativeAddon=loaded("Blizzard_Gamepad")
+        s.consolePort=loaded("ConsolePort")
+        s.nativeManagerPresent=type(field(GamepadMode,"FrameControlsManager"))=="table"
+        local context=integer(field(field(Enum,"BindingContext"),"GamepadModeInGameCore"),0,1024)
+        if context then s.coreContext=boolean(read(field(C_KeyBindings,"IsBindingContextActive"),context)) end
+        local devices=read(field(C_GamePad,"GetAllDeviceIDs"))
+        if type(devices)=="table" then
+            local n,valid=0,true
+            for k,v in pairs(devices) do
+                n=n+1
+                if n>16 or not integer(k,1,16) or not integer(v,0,2147483647) then valid=false;break end
+            end
+            if valid and n==#devices then s.connectedCount=n end
+        end
+        s.mappedStateAPI=type(field(C_GamePad,"GetDeviceMappedState"))=="function"
+        s.bindingTextAPI=ordinary(GetBindingText) and type(GetBindingText)=="function"
+        -- Read only owned presentation/routing intent, never secure attributes or frame state.
+        local primary=read(function() return Logres:GetModule("PrimaryActions") end)
+        if primary then
+            s.normalPage=integer(field(primary,"currentPage"),1,6)
+            s.primaryRouted=boolean(field(primary,"bindingsApplied"))
+            s.primaryPending=boolean(field(primary,"pendingBindingRefresh"))
+        end
+        local special,unknown=false,0
+        for _,name in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar",
+            "HasTempShapeshiftActionBar","HasExtraActionBar"}) do
+            local v=boolean(read(field(C_ActionBar,name)))
+            if v==true then special=true elseif v==nil then unknown=unknown+1 end
+        end
+        s.specialMode=special and "active" or (unknown==0 and "ordinary-flags-clear" or "unverified")
+        familyCount("Primary","ACTIONBUTTON",12,s)
+        familyCount("Secondary","MULTIACTIONBAR1BUTTON",12,s)
+        familyCount("Utility","MULTIACTIONBAR2BUTTON",12,s)
+        familyCount("Bar 4","MULTIACTIONBAR3BUTTON",12,s)
+        familyCount("Bar 5","MULTIACTIONBAR4BUTTON",12,s)
+        familyCount("Pet","BONUSACTIONBUTTON",10,s)
+        familyCount("Logres navigation",nil,2,s)
+        s.reason="sampled-not-execution-proof"
+        self.sample=s
+        return s
+    end
+    function Foundation:Report(emit,transition)
+        local s=self:Sample()
+        s.transition=transition
+        if transition then emit("Interface transition (same-event sample): "..transition) end
+        local function fmt(v) return v==nil and "unknown" or tostring(v) end
+        emit("Controller capability: "..s.reason)
+        emit("Gamepad enabled="..fmt(s.enabled).." using="..fmt(s.usingPad).." connected="..fmt(s.connectedCount))
+        emit("Native interface="..fmt(s.nativeMode).." core context="..fmt(s.coreContext).." addon loaded="..fmt(s.nativeAddon))
+        emit("Native manager accessible="..fmt(s.nativeManagerPresent).." ConsolePort loaded="..fmt(s.consolePort))
+        emit("Owned normal page="..fmt(s.normalPage).." route applied="..fmt(s.primaryRouted).." pending="..fmt(s.primaryPending).." special flags="..fmt(s.specialMode))
+        emit("Binding text API="..fmt(s.bindingTextAPI).." mapped-state API="..fmt(s.mappedStateAPI))
+        emit("Current modifiers shift="..fmt(s.shift).." ctrl="..fmt(s.ctrl).." alt="..fmt(s.alt))
+        for _,f in ipairs(s.families) do
+            emit(string.format("%s: readable %d/%d; pad slots %d; keys %d; mapped %d; labels %d; active context %d/%d",f.name,f.known,f.total,f.padSlots,f.padKeys,f.mappedKeys,f.textKeys,f.contextActive,f.contextKnown))
+        end
+        for _,row in ipairs(s.rows) do emit(row.command..": "..row.keys) end
+        emit("Presence/bindings are not proof of native focus ownership or combat execution.")
+        return s
+    end
+    function Foundation:TransitionLabel(newMode,oldMode)
+        local styles=field(Enum,"InputDeviceInterfaceType")
+        local function label(value)
+            value=integer(value,0,1024)
+            if value==nil then return "unknown" end
+            if value==integer(field(styles,"Gamepad"),0,1024) then return "gamepad" end
+            if value==integer(field(styles,"Mkb"),0,1024) then return "mouse-keyboard" end
+            return "other"
+        end
+        return label(oldMode).." -> "..label(newMode)
+    end
+    function Foundation:CanPreview()
+        return read(InCombatLockdown)==false and read(function() return Logres:GetPreference("immersionEnabled") end)==true
+    end
+    function Foundation:Status()
+        local s=self.sample or {}
+        return {reason=s.reason or "not-sampled",enabled=s.enabled,usingPad=s.usingPad,
+            connectedCount=s.connectedCount,nativeMode=s.nativeMode,coreContext=s.coreContext,
+            nativeAddon=s.nativeAddon,consolePort=s.consolePort,normalPage=s.normalPage,
+            primaryRouted=s.primaryRouted,specialMode=s.specialMode,transition=s.transition,
+            observationArmed=self.observationArmed==true,observationReason=self.observationReason,
+            previewOpen=self.previewOpen==true,previewReason=self.previewReason,
+            selected=self.previewFocus and self.previewFocus.selected or nil}
+    end
+    -- Pure model: no frame references, native values or action callbacks.
+    local Focus={}
+    Focus.__index=Focus
+    function Foundation.NewFocus()
+        return setmetatable({generation=0,nodes={},byID={},open=false},Focus)
+    end
+    function Focus:Cancel()
+        self.generation=self.generation+1;self.nodes={};self.byID={};self.selected=nil;self.open=false
+    end
+    function Focus:Replace(nodes)
+        local old=self.selected
+        self:Cancel()
+        if not ordinary(nodes) or type(nodes)~="table" then return false end
+        local count=0
+        for k in pairs(nodes) do
+            count=count+1
+            if count>64 or not integer(k,1,64) then return false end
+        end
+        if count~=#nodes then return false end
+        local clean,byID={},{}
+        for i=1,count do
+            local node=nodes[i]
+            local id,x,y,enabled=field(node,"id"),field(node,"x"),field(node,"y"),field(node,"enabled")
+            if type(id)~="string" or #id==0 or #id>64 or byID[id]
+                or not integer(x,-10000,10000) or not integer(y,-10000,10000)
+                or type(enabled)~="boolean" then return false end
+            local copy={id=id,x=x,y=y,enabled=enabled}
+            clean[i]=copy;byID[copy.id]=copy
+        end
+        self.nodes,self.byID=clean,byID;self.open=true
+        if byID[old] and byID[old].enabled then self.selected=old end
+        if not self.selected then
+            for _,node in ipairs(clean) do if node.enabled then self.selected=node.id;break end end
+        end
+        return true
+    end
+    function Focus:Move(direction)
+        local origin=self.byID[self.selected]
+        if not ordinary(direction) or not self.open or not origin then return nil end
+        local dx,dy=0,0
+        if direction=="left" then dx=-1 elseif direction=="right" then dx=1
+        elseif direction=="up" then dy=-1 elseif direction=="down" then dy=1 else return nil end
+        local best,score
+        for _,node in ipairs(self.nodes) do
+            if node.enabled then
+                local x,y=node.x-origin.x,node.y-origin.y
+                local forward=x*dx+y*dy
+                if forward>0 then
+                    local cost=forward+2*math.abs(x*dy-y*dx)
+                    if not score or cost<score or (cost==score and node.id<best.id) then best,score=node,cost end
+                end
+            end
+        end
+        if best then self.selected=best.id end
+        return self.selected
+    end
+    function Focus:Confirm(generation,id)
+        if not ordinary(generation) or not ordinary(id) then return nil end
+        local node=self.byID[id]
+        if self.open and generation==self.generation and id==self.selected and node and node.enabled then return id end
+    end
+end
+
 local function ensureDiagnosticsDB()
     LogresDiagnosticsDB = LogresDiagnosticsDB or {}
     LogresDiagnosticsDB.schema = 1
@@ -465,6 +704,9 @@ function Logres:CaptureBugIncident()
     incident.snapshot.questHover=pickTraceStatus(ownedTraceStatus(function()
         return Logres.QuestHover and Logres.QuestHover:Status()
     end), {"questID","reason","summarySource","summaryLines","progressLines","guaranteed","choices","reputation","rewardPartial","xpKnown","moneyKnown"})
+    incident.snapshot.controller=pickTraceStatus(ownedTraceStatus(function()
+        return Logres.ControllerFoundation:Status()
+    end), {"reason","enabled","usingPad","connectedCount","nativeMode","coreContext","nativeAddon","consolePort","normalPage","primaryRouted","specialMode","transition","observationArmed","observationReason","previewOpen","previewReason","selected"})
     local chartFields={"shown","reason","generation","zoom","visibleTiles","poolSize","eventCount","dragStarts","dragStops","hearthReason",
         "mapID","artID","layer","layerWidth","layerHeight","tileWidth","tileHeight","mapWidth","mapHeight","playerX","playerY","radius",
         "xpReason","restReason","earned","reserve","level","hearthSampleTime",
@@ -1133,9 +1375,187 @@ function Panel:RunCommand(command)
     local run = self:BeginDiagnosticRun(command)
     self:AddResult("> /logres " .. tostring(command), run)
 
+    if command=="controllercheck" then
+        local sample=Logres.ControllerFoundation:Report(function(line) self:AddResult(line,run) end)
+        if sample.lockdown==false then self:ArmControllerObservation(run) end
+        return
+    elseif command=="controllerpreview" then
+        local ok,reason=self:OpenControllerPreview()
+        self:AddResult("Controller preview: "..reason,run)
+        return
+    end
     Logres:RunDevCommand(command, function(line)
         self:AddResult(line, run)
     end)
+end
+
+-- P0614 one-shot read-only transition sample. Clicking the check with a
+-- mouse may itself switch interface mode, so latch the next native event.
+function Panel:StopControllerObservation(reason)
+    local watch=self.controllerObservation
+    if not watch or not watch.run then return nil end
+    local run=watch.run;watch.run=nil
+    watch:UnregisterAllEvents()
+    local unsubscribe=self.controllerObservationUnsubscribe
+    self.controllerObservationUnsubscribe=nil
+    if unsubscribe then unsubscribe() end
+    local controller=Logres.ControllerFoundation
+    controller.observationArmed=false;controller.observationReason=reason
+    if reason~="INPUT_DEVICE_INTERFACE_TRANSITION" then
+        self:AddResult("Controller transition sample cancelled: "..reason,run)
+    end
+    return run
+end
+
+function Panel:ArmControllerObservation(run)
+    local controller=Logres.ControllerFoundation
+    self:StopControllerObservation("superseded")
+    if not self.frame:IsShown() or self.activePhase~="H" then return false end
+    local ok=pcall(function()
+        if not self.controllerObservation then
+            local watch=CreateFrame("Frame",nil,self.frame)
+            watch:Hide()
+            watch:SetScript("OnEvent",function(_,event,newMode,oldMode)
+                local activeRun=self:StopControllerObservation(event)
+                if not activeRun then return end
+                if event=="INPUT_DEVICE_INTERFACE_TRANSITION" then
+                    local transitionRun=self:BeginDiagnosticRun("controllercheck transition")
+                    controller:Report(function(line) self:AddResult(line,transitionRun) end,
+                        controller:TransitionLabel(newMode,oldMode))
+                end
+            end)
+            self.frame:HookScript("OnHide",function() self:StopControllerObservation("panel-hidden") end)
+            self.controllerObservation=watch
+        end
+        local watch=self.controllerObservation
+        watch.run=run
+        for _,event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION","GAME_PAD_DISCONNECTED",
+            "PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD"}) do watch:RegisterEvent(event) end
+        self.controllerObservationUnsubscribe=Logres:SubscribePreferences(function(current)
+            if current.immersionEnabled~=true then self:StopControllerObservation("immersion-off") end
+        end)
+        controller.observationArmed=true;controller.observationReason="awaiting-interface-transition"
+    end)
+    if not ok then
+        self:StopControllerObservation("setup-failed")
+        controller.observationReason="setup-failed"
+        self:AddResult("One-shot controller transition observation unavailable.",run)
+        return false
+    end
+    self:AddResult("Next interface transition armed. Use your controller; no panel click is needed.",run)
+    return true
+end
+
+-- P0614 developer-only preview. Direction buttons drive the pure model;
+-- they do not bind or consume hardware events, invoke native focus, or act.
+function Panel:CloseControllerPreview(reason)
+    local controller=Logres.ControllerFoundation
+    if not controller.previewOpen then return end
+    controller.previewOpen=false;controller.previewReason=reason or "closed"
+    controller.previewFocus:Cancel()
+    local unsubscribe=self.controllerPreviewUnsubscribe
+    self.controllerPreviewUnsubscribe=nil
+    if unsubscribe then unsubscribe() end
+    if self.controllerPreview then
+        self.controllerPreview:UnregisterAllEvents()
+        self.controllerPreview:Hide()
+    end
+end
+
+function Panel:OpenControllerPreview()
+    local controller=Logres.ControllerFoundation
+    if not controller:CanPreview() then return false,"combat-or-immersion-off" end
+    if self.activePhase~="H" or self.h2MapMode or not self.frame:IsShown() then return false,"panel-unavailable" end
+    if controller.previewOpen then return true,"already-open" end
+    local built,why=pcall(function()
+        if not self.controllerPreview then
+            local frame=CreateFrame("Frame",nil,self.frame)
+            self.controllerPreview=frame
+            frame:Hide();frame:SetSize(560,390)
+            frame:SetPoint("TOP",self.frame,"TOP",0,-124)
+            frame:SetFrameStrata("DIALOG");frame:SetFrameLevel(self.frame:GetFrameLevel()+20)
+            frame:EnableMouse(true)
+            local bg=frame:CreateTexture(nil,"BACKGROUND")
+            bg:SetAllPoints(frame);bg:SetColorTexture(.065,.049,.028,1)
+            local title=frame:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+            title:SetPoint("TOP",frame,"TOP",0,-14);title:SetText("Controller focus — inert preview")
+            local description=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+            description:SetPoint("TOP",title,"BOTTOM",0,-10);description:SetWidth(510)
+            description:SetText("Use the direction controls below. Confirm records a mock selection only. No controller bindings are captured.")
+            local recipes={{id="journal",x=0,y=0,enabled=true,label="Quest Journal"},
+                {id="craft",x=1,y=0,enabled=true,label="Craft Journal"},
+                {id="locked",x=0,y=1,enabled=false,label="Unavailable action"},
+                {id="reward",x=1,y=1,enabled=true,label="Reward details"},
+                {id="map",x=0,y=2,enabled=true,label="Adventurer's Chart"},
+                {id="settings",x=1,y=2,enabled=true,label="Settings"}}
+            self.controllerPreviewNodes=recipes;self.controllerPreviewLabels={}
+            for _,node in ipairs(recipes) do
+                local cell=frame:CreateTexture(nil,"ARTWORK")
+                cell:SetSize(240,33);cell:SetPoint("TOPLEFT",frame,"TOPLEFT",34+node.x*252,-75-node.y*44)
+                local label=frame:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+                label:SetPoint("CENTER",cell,"CENTER");label:SetText(node.label)
+                self.controllerPreviewLabels[node.id]={cell=cell,label=label,enabled=node.enabled}
+            end
+            local message=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+            message:SetPoint("TOP",frame,"TOP",0,-212);message:SetWidth(510)
+            self.controllerPreviewMessage=message
+            local function refresh()
+                local selected=controller.previewFocus.selected
+                for id,item in pairs(self.controllerPreviewLabels) do
+                    if id==selected then item.cell:SetColorTexture(.54,.36,.12,1);item.label:SetTextColor(1,.9,.65)
+                    elseif item.enabled then item.cell:SetColorTexture(.16,.12,.07,1);item.label:SetTextColor(.85,.77,.61)
+                    else item.cell:SetColorTexture(.09,.08,.07,1);item.label:SetTextColor(.45,.43,.40) end
+                end
+            end
+            self.controllerPreviewRefresh=refresh
+            local controls={{"Left","left"},{"Up","up"},{"Down","down"},{"Right","right"},
+                {"Confirm","confirm"},{"Back","cancel"}}
+            for i,def in ipairs(controls) do
+                local b=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate")
+                b:SetSize(80,26);b:SetPoint("TOPLEFT",frame,"TOPLEFT",20+(i-1)*87,-280)
+                b:SetText(def[1]);b:SetScript("OnClick",function()
+                    if not controller.previewOpen then return end
+                    if not controller:CanPreview() then self:CloseControllerPreview("context-lost");return end
+                    if def[2]=="cancel" then self:CloseControllerPreview("cancelled");return end
+                    local focus=controller.previewFocus
+                    if def[2]=="confirm" then
+                        local id=focus:Confirm(focus.generation,focus.selected)
+                        message:SetText(id and ("Mock confirmed: "..id) or "No eligible selection")
+                    else
+                        local id=focus:Move(def[2]);message:SetText("Focus: "..(id or "none"))
+                    end
+                    refresh()
+                end)
+            end
+            local note=frame:CreateFontString(nil,"OVERLAY","GameFontDisableSmall")
+            note:SetPoint("BOTTOM",frame,"BOTTOM",0,18);note:SetWidth(510)
+            note:SetText("Closes on input-mode transition, combat entry, disconnect, immersion OFF, world transition or panel hide.")
+            frame:SetScript("OnHide",function() self:CloseControllerPreview("panel-hidden") end)
+            frame:SetScript("OnEvent",function(_,event) self:CloseControllerPreview(event) end)
+        end
+        local frame=self.controllerPreview
+        controller.previewFocus=controller.previewFocus or controller.NewFocus()
+        assert(controller.previewFocus:Replace(self.controllerPreviewNodes))
+        controller.previewOpen=true;controller.previewReason="inert-preview"
+        for _,event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION","GAME_PAD_DISCONNECTED",
+            "PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD"}) do frame:RegisterEvent(event) end
+        self.controllerPreviewUnsubscribe=Logres:SubscribePreferences(function(current)
+            if current.immersionEnabled~=true then self:CloseControllerPreview("immersion-off") end
+        end)
+        self.controllerPreviewRefresh();self.controllerPreviewMessage:SetText("Focus: "..(controller.previewFocus.selected or "none"))
+        frame:Show()
+    end)
+    if not built then
+        if controller.previewOpen then self:CloseControllerPreview("setup-failed") end
+        if self.controllerPreview then
+            self.controllerPreview:UnregisterAllEvents();self.controllerPreview:Hide()
+            -- A partial construction is never reused.
+            self.controllerPreview=nil
+        end
+        controller.previewReason="setup-failed"
+        return false,"setup-failed"
+    end
+    return true,"inert-preview"
 end
 
 -- Native-control labels report only addon-owned manual intent, never
@@ -1245,6 +1665,8 @@ function Panel:RefreshPhaseTabs()
 end
 
 function Panel:SetActivePhase(phase)
+    if phase~="H" then self:StopControllerObservation("phase-change") end
+    if self.controllerPreview and phase~="H" then self:CloseControllerPreview("phase-change") end
     if not PHASE_BY_ID[phase] then
         phase = DEFAULT_PHASE
     end
@@ -1299,6 +1721,7 @@ function Panel:RefreshMappingButtons()
 end
 
 function Panel:RefreshActionButtons()
+    if self.controllerPreview then self:CloseControllerPreview("panel-refresh") end
     local actions = Logres:GetDevPanelActions()
     local visible = {}
     for index = 1, #actions do
@@ -1367,6 +1790,8 @@ function Panel:RefreshActionButtons()
         for i = 1, #WORLD_TRIAL_PANEL_ACTIONS do
             visible[#visible + 1] = WORLD_TRIAL_PANEL_ACTIONS[i]
         end
+        visible[#visible + 1] = {label="Controller Check",command="controllercheck"}
+        visible[#visible + 1] = {label="Controller Preview",command="controllerpreview"}
         for i = 1, #remainder do visible[#visible + 1] = remainder[i] end
     end
     if self.activePhase == "P" or self.activePhase == "H" then
@@ -1492,6 +1917,7 @@ function Panel:RefreshH2Map()
 end
 
 function Panel:SetH2MapMode(visible)
+    if visible and self.controllerPreview then self:CloseControllerPreview("mapping-opened") end
     self.h2MapMode = visible == true and self.activePhase == "H"
     local view = self.h2MapMode
     self.buttonHost:SetShown(not view)
