@@ -88,6 +88,15 @@ do
             if ok and ordinary(v) then return v end
         end
     end
+    local function ownedField(t, k, initial)
+        if ordinary(t) and type(t) == "table" then
+            local ok, v = pcall(function() return t[k] end)
+            if ok and ordinary(v) then
+                if v == nil then return initial end
+                return v
+            end
+        end
+    end
     local function read(fn, ...)
         if not ordinary(fn) or type(fn) ~= "function" then return nil end
         local ok, v = pcall(fn, ...)
@@ -212,11 +221,11 @@ do
         end
         local actionContext=read(function() return Logres:GetModule("ActionContext") end)
         if actionContext then
-            s.keyboardYielded=boolean(field(Logres,"controllerKeyboardYielded"))
-            s.actionHandoff=field(actionContext,"controllerActionReason")
-            s.paletteReason=field(actionContext,"controllerPaletteReason")
-            s.paletteCaptured=integer(field(actionContext,"controllerPaletteCaptured"),0,84)
-            s.paletteLeased=integer(field(actionContext,"controllerPaletteLeased"),0,84)
+            s.keyboardYielded=boolean(ownedField(Logres,"controllerKeyboardYielded",false))
+            s.actionHandoff=ownedField(actionContext,"controllerActionReason","not-attempted")
+            s.paletteReason=ownedField(actionContext,"controllerPaletteReason","not-attempted")
+            s.paletteCaptured=integer(ownedField(actionContext,"controllerPaletteCaptured",0),0,84)
+            s.paletteLeased=integer(ownedField(actionContext,"controllerPaletteLeased",0),0,84)
         end
         s.reason="sampled-not-execution-proof"
         self.sample=s

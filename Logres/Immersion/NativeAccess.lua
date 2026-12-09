@@ -492,7 +492,7 @@ end
 -- Keep this list narrow; never compare a restricted build token.
 function NativeAccess:IsChartBuildSupported(build)
     return mapOrdinary(build) and type(build)=="string"
-        and (build=="71139" or build=="71309")
+        and (build=="71139" or build=="71309" or build=="71346")
 end
 local function mapNumber(v, lo, hi, integer)
     return mapOrdinary(v) and type(v) == "number" and v == v and v >= lo

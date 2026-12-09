@@ -1,5 +1,5 @@
 -- Exercise the real P0617 palette functions, with no simulated protected action execution.
-local root=assert(arg[1]);local mods={};local locked=false;local build="71309"
+local root=assert(arg[1]);local mods={};local locked=false;local admittedBuild=arg[2] or "71309";local build=admittedBuild
 local L={controllerKeyboardYielded=true}
 function L:RegisterModule(name,module) mods[name]=module;return module end
 local secret=setmetatable({}, {__index=function() error('secret inspected')end,__tostring=function()error('secret formatted')end})
@@ -57,7 +57,7 @@ local owner,records=fresh()
 local function apply()ctx:ReconcileControllerPalette(true)end
 local function release()ctx:ReconcileControllerPalette(false)end
 locked=true;apply();assert(writes==0 and reads==0);locked=false
-build='other';apply();assert(ctx.controllerPaletteReason=='build-unverified' and reads==0);build=secret;apply();assert(reads==0);build='71309'
+build='other';apply();assert(ctx.controllerPaletteReason=='build-unverified' and reads==0);build='71347';apply();assert(reads==0);build=71346;apply();assert(reads==0);build=secret;apply();assert(reads==0);build=admittedBuild
 L.controllerKeyboardYielded=false;apply();assert(reads==0 and writes==0);L.controllerKeyboardYielded=true
 fault=records[20];apply();assert(ctx.controllerPaletteReason=='texture-unavailable' and writes==0);restored(records)
 local n=reads;apply();assert(reads==n,'unexpected periodic reassertion');release();fault=nil

@@ -62,6 +62,17 @@ assert(s.nativeRows[1].command=='GAMEPADACTIONBUTTON1' and s.nativeRows[2].comma
 assert(s.families[1].known==11 and s.families[1].padSlots==1 and s.families[1].mappedKeys==1 and s.families[1].textKeys==1)
 assert(s.families[1].contextKnown==12 and s.families[1].contextActive==12)
 assert(s.rows[1].keys=='SHIFT-PAD1' and s.rows[2].command=='LOGRES_TOGGLE_MINIMAP')
+-- P0618: absent module is unknown; ordinary unset owned state is initial,
+-- while restricted values never become false/zero or formatted text.
+assert(s.keyboardYielded==nil and s.paletteReason==nil)
+modules.ActionContext={};local initial=C:Sample()
+assert(initial.keyboardYielded==false and initial.actionHandoff=='not-attempted' and initial.paletteReason=='not-attempted' and initial.paletteCaptured==0 and initial.paletteLeased==0)
+modules.ActionContext.controllerPaletteCaptured=secret;modules.ActionContext.controllerPaletteReason=secret
+L.controllerKeyboardYielded=secret;local unavailable=C:Sample()
+assert(unavailable.keyboardYielded==nil and unavailable.paletteCaptured==nil and unavailable.paletteReason==nil and unavailable.paletteLeased==0)
+L.controllerKeyboardYielded=true;modules.ActionContext={controllerActionReason='native-controller-owned',controllerPaletteReason='build-unverified',controllerPaletteCaptured=0,controllerPaletteLeased=0}
+local observed=C:Sample();assert(observed.keyboardYielded and observed.paletteReason=='build-unverified' and observed.paletteCaptured==0 and observed.paletteLeased==0)
+L.controllerKeyboardYielded=nil;modules.ActionContext=nil
 active=false;pad=false;devices=secret;failBind=true;addon=false
 s=C:Sample();assert(s.connectedCount==nil and s.nativeMode==false and s.coreContext==false and s.usingPad==false and s.nativeAddon==false)
 assert(s.families[1].known==0 and #s.rows==0 and s.nativeFamilies==nil)

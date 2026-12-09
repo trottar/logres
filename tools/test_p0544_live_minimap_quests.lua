@@ -1060,6 +1060,8 @@ do
     trialBuild="other";O:Tick();assert(not O.presented and O.ordinaryIndoor)
     trialBuild=secret;O:Tick();assert(not O.presented and O.ordinaryIndoor)
     trialBuild="71309";O:Tick();assert(O.presented and O.ordinaryIndoor and O.detailServiceCount>1)
+    trialBuild="71346";O:Tick();assert(O.presented and O.ordinaryIndoor and O.detailServiceCount>1)
+    trialBuild="71347";O:Tick();assert(not O.presented and O.ordinaryIndoor)
     trialBuild="71139"
     basis="player-world-mismatch";O:Tick();assert(not O.presented);basis="ordinary-world-basis-candidate"
     O:Tick();assert(O.presented)

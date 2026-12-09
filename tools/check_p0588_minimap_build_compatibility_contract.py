@@ -6,7 +6,7 @@ R=Path(__file__).resolve().parents[1]
 n=(R/'Logres/Immersion/NativeAccess.lua').read_text();v=(R/'Logres/Navigation/MinimapPreview.lua').read_text()
 policy=n.split('function NativeAccess:IsChartBuildSupported(build)',1)[1].split('local function mapNumber',1)[0]
 assert 'mapOrdinary(build) and type(build)=="string"' in policy
-assert '(build=="71139" or build=="71309")' in policy
+assert '(build=="71139" or build=="71309" or build=="71346")' in policy
 assert n.count('"71309"')==1 and '"71309"' not in v
 assert 'not NativeAccess:IsChartBuildSupported(build)' in n
 assert 'not self:IsChartBuildSupported(o.view.build)' in n

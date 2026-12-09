@@ -510,12 +510,15 @@ assert(s.zoomSlider.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==4)
 s.plus.scripts.OnClick();assert(s.zoomSlider.shown and coords.point[2]==s.root)
 assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask and native.liveMapMaskReason=="stock-mask-restored")
 -- P0588: both audited builds accept the same first-open stock policy.
-build="71309";resetUnseen();open529()
+for _,admittedBuild in ipairs({"71309","71346"}) do
+build=admittedBuild;resetUnseen();open529()
 assert(Minimap.mask==square and native.liveMapLease.mask.stockPolicy)
-assert(native:IsChartBuildSupported("71309") and native:IsChartBuildSupported("71139"))
+assert(native:IsChartBuildSupported("71309") and native:IsChartBuildSupported("71139") and native:IsChartBuildSupported("71346"))
 assert(not native:IsChartBuildSupported("71310") and not native:IsChartBuildSupported(secret)
-    and not native:IsChartBuildSupported(nil) and not native:IsChartBuildSupported(71309))
+    and not native:IsChartBuildSupported(nil) and not native:IsChartBuildSupported(71309)
+    and not native:IsChartBuildSupported("71347") and not native:IsChartBuildSupported(71346))
 assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask)
+end
 build="71139";resetUnseen()
 -- Automatic reopen requires no new observation; foreign writes remain stronger.
 open529();assert(Minimap.mask==square);Minimap:SetMaskTexture("foreign-mask-530")
@@ -1420,19 +1423,21 @@ end)()
 -- refuses unknown/restricted view builds before any blip mutation.
 ;(function()
     local function status() return native:GetBlipTrialStatus() end
+    for _,admittedBuild in ipairs({"71309","71346"}) do
     for _,scope in ipairs({"outdoor","indoor-ready"}) do
-        build="71309";initialContext=scope;o.indoorTrialWanted=true;native.cleanBlipsWanted=true;scale=1.25
+        build=admittedBuild;initialContext=scope;o.indoorTrialWanted=true;native.cleanBlipsWanted=true;scale=1.25
         local before=scaleWrites
         open532();assert(status().clean and status().trackingReplacement and scale==0 and scaleWrites==before+1)
         assert(cue:IsVisible() and not tracking:IsShown())
         o.cleanBlipOwner:UpdateCleanBlipView(o.view);assert(scaleWrites==before+1)
         assert(native:ToggleCleanBlips());assert(scale==1.25 and tracking:IsShown() and not cue:IsVisible())
         assert(native:ToggleLiveMinimap("binding"));restored532()
-        for _,unsupported in ipairs({"71310",secret,71309}) do
+        for _,unsupported in ipairs({"71310","71347",secret,71309,71346}) do
             build=unsupported;native.cleanBlipsWanted=true;before=scaleWrites
             open532();assert(not status().clean and scaleWrites==before and tracking:IsShown())
             assert(native:ToggleLiveMinimap("binding"));restored532()
         end
+    end
     end
     build="71139";initialContext="outdoor"
     print("P0588 audited new build native clean acquisition, restore, unknown/restricted build refusal PASS")
@@ -1442,8 +1447,8 @@ end)()
 -- earlier fixtures deliberately exercise the historical unprepared path.
 ;(function()
     local originalBuildInfo=GetBuildInfo
-    GetBuildInfo=function() return "1.60.1","71309","Dec 5 2026",16001 end
-    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    GetBuildInfo=function() return "1.60.1",(arg[2] or "71309"),"Dec 5 2026",16001 end
+    build=arg[2] or "71309";initialContext="outdoor";native.cleanBlipsWanted=true
     local origStart,origStop=o.Start,o.Stop
     local builds=0
     function o:Build() assert(not locked);self.built=true;builds=builds+1 end
@@ -1543,8 +1548,8 @@ end)()
 -- two restoration tokens (including a parent setter that cascades to count).
 ;(function()
     local originalBuildInfo=GetBuildInfo
-    GetBuildInfo=function() return "1.60.1","71309","Dec 5 2026",16001 end
-    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    GetBuildInfo=function() return "1.60.1",(arg[2] or "71309"),"Dec 5 2026",16001 end
+    build=arg[2] or "71309";initialContext="outdoor";native.cleanBlipsWanted=true
     local origStart,origStop=o.Start,o.Stop
     function o:Start(root) origStart(self,root);self.view.combat=locked==true end
     function o:Stop()
@@ -1632,8 +1637,8 @@ end)()
 -- Separate function keeps this growing fixture below Lua 5.4's local limit.
 ;(function()
     local originalBuildInfo=GetBuildInfo
-    GetBuildInfo=function() return "1.60.1","71309","Dec 6 2026",16001 end
-    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    GetBuildInfo=function() return "1.60.1",(arg[2] or "71309"),"Dec 6 2026",16001 end
+    build=arg[2] or "71309";initialContext="outdoor";native.cleanBlipsWanted=true
     local origStart,origStop=o.Start,o.Stop
     function o:Start(root) origStart(self,root);self.view.combat=locked==true end
     function o:Stop()
@@ -1794,8 +1799,8 @@ end)()
 -- the user selection independently from the actual visible pair.
 ;(function()
     local originalBuildInfo=GetBuildInfo
-    GetBuildInfo=function() return "1.60.1","71309","Dec 6 2026",16001 end
-    build="71309";initialContext="outdoor";native.cleanBlipsWanted=true
+    GetBuildInfo=function() return "1.60.1",(arg[2] or "71309"),"Dec 6 2026",16001 end
+    build=arg[2] or "71309";initialContext="outdoor";native.cleanBlipsWanted=true
     local origStart,origStop=o.Start,o.Stop
     function o:Start(root) origStart(self,root);self.view.combat=locked==true end
     function o:Stop()

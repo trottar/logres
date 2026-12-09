@@ -2903,7 +2903,7 @@ do
         if not raidOK or type(raid)~="boolean" or not groupOK or type(group)~="boolean" then
             return nil,"detail-group-state-unreadable"
         end
-        -- Audited 71139/71309 map API documents player and PARTY members only.
+        -- Audited 71139/71309/71346 map API documents player and PARTY members only.
         if raid then return nil,"detail-raid-stock-required" end
         if group then
             local countOK,count=checked(GetNumSubgroupMembers)

@@ -1,0 +1,34 @@
+P0618 Forever 71346 build compatibility
+Verified baseline: 8c92684d339c6ae231db835b26882cfa1757118a
+Candidate runtime version: 0.0.474-dev
+PREWRITE: 454/454 STATIC PASS
+POSTWRITE: 454/454 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0618_BUILD_COMPATIBILITY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0588_minimap_build_compatibility_contract.py
+tools/check_p0617_controller_palette_contract.py
+tools/check_p0618_build_compatibility_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0544_live_minimap_quests.lua
+tools/test_p0614_controller_foundation.lua
+tools/test_p0617_controller_palette.lua
+P0618_MANIFEST.txt
