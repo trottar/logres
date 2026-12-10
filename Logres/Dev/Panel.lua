@@ -696,6 +696,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapPrepared", "liveMinimapVisible", "liveMinimapCombatStock", "liveMinimapLocationDeferred", "liveMinimapVisibilityReason", "liveMinimapVisibilityChanges", "liveMinimapVisibilityFailures",
         "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
         "controllerRadialTrialReason", "controllerRadialTrialArmed",
+        "controllerRadialAutoEnabled", "controllerRadialAutoBlocked", "controllerRadialAutoSuccesses",
         "controllerRadialRepeatActive", "controllerRadialRepeatSuccesses",
         "controllerChartBackActive", "controllerChartBackPending", "controllerChartBackReason", "controllerChartBackRequests", "controllerChartBackCloses", "controllerChartBackFailures",
         "liveMinimapWorldMapPriorityRegistered", "liveMinimapWorldMapPriorityOpen", "liveMinimapWorldMapResume", "liveMinimapWorldMapPriorityPending", "liveMinimapWorldMapPriorityReason", "liveMinimapWorldMapPriorityFailures",
@@ -1169,6 +1170,17 @@ function RadialTrial:StopControllerRadialTrial(reason)
     self.controllerRadialTrial=nil
     if Logres.ControllerChartBack then pcall(Logres.ControllerChartBack.ReleaseFor,Logres.ControllerChartBack,trial.native,"radial-stopped") end
     self.controllerRadialTrialReason=reason
+    -- P0625: an actual dispatch/setup/protected-action failure disables the
+    -- automatic path for this session. Normal cancellation stays recoverable.
+    if self.autoObserver and (reason=="ADDON_ACTION_BLOCKED" or reason=="ADDON_ACTION_FORBIDDEN"
+        or (trial.automatic and not ({["sequence-refused"]=true,["non-map-segment"]=true,
+            ["context-lost"]=true,["repeat-closed-prepared-chart-required"]=true,
+            ["PLAYER_REGEN_DISABLED"]=true,["PLAYER_LOGOUT"]=true,["PLAYER_ENTERING_WORLD"]=true,
+            ["INPUT_DEVICE_INTERFACE_TRANSITION"]=true,["GAME_PAD_DISCONNECTED"]=true,
+            ["immersion-off"]=true,["superseded"]=true,["repeat-user-stopped"]=true,
+            ["panel-module-disabled"]=true,["auto-user-stopped"]=true})[reason])) then
+        self.autoBlocked=reason
+    end
     if trial.events then pcall(trial.events.UnregisterAllEvents,trial.events) end
     if trial.unsubscribe then pcall(trial.unsubscribe) end
     if trial.registry then
@@ -1220,6 +1232,7 @@ function RadialTrial:CompleteControllerRadialTrial(trial)
         if trial.repeatDirect then
             trial.completed=trial.completed+1
             self.controllerRadialRepeatSuccesses=trial.completed
+            if trial.automatic then self.controllerRadialAutoSuccesses=trial.completed end
             trial.map=nil
             trial.stage="armed"
             self.controllerRadialTrialReason="direct-chart-open-requested"
@@ -1321,11 +1334,12 @@ function RadialTrial:ObserveControllerRadialEvent(trial,event)
     end
     if self.controllerRadialTrial==trial then self.controllerRadialTrialReason=trial.stage end
 end
-function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect)
+function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect,automatic)
     if type(emit)~="function" then return false,"report-unavailable" end
     self:StopControllerRadialTrial("superseded")
+    automatic=automatic==true
     repeatDirect=direct==true and repeatDirect==true
-    if repeatDirect then self.controllerRadialRepeatSuccesses=0 end
+    if repeatDirect and not automatic then self.controllerRadialRepeatSuccesses=0 end
     local function refuse(reason)
         self.controllerRadialTrialReason=reason
         pcall(emit,"Radial trial refused: "..reason)
@@ -1339,7 +1353,10 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect)
     if not root then return refuse("native-radial-owner-unavailable") end
     if direct==true and (not mapOrdinary(HideUIPanel) or type(HideUIPanel)~="function"
         or not mapOrdinary(GetUIPanel) or type(GetUIPanel)~="function"
-        or radialCall(root,"IsShown")~=false) then return refuse("direct-panel-api-unavailable") end
+        or radialCall(root,"IsShown")~=automatic) then return refuse("direct-panel-api-unavailable") end
+    if automatic and (not self.autoObserver or self.autoSuspended or self.autoBlocked
+        or not repeatDirect or native.worldMapPriorityPending
+        or (Logres.ControllerChartBack and Logres.ControllerChartBack.pending)) then return refuse("auto-context-unavailable") end
     local registry=EventRegistry
     if type(radialField(registry,"RegisterCallback"))~="function"
         or type(radialField(registry,"UnregisterCallback"))~="function" then return refuse("native-events-unavailable") end
@@ -1355,15 +1372,20 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect)
         -- Secure posthook cannot be removed; inert without a current trial.
         self.controllerRadialHookOwner=segment
     end
-    local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry,direct=direct==true,repeatDirect=repeatDirect,completed=0}
+    local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry,direct=direct==true,repeatDirect=repeatDirect,automatic=automatic,completed=automatic and (self.controllerRadialAutoSuccesses or 0) or 0}
     self.controllerRadialTrial=trial
     local ok=pcall(function()
         for _,event in ipairs(RADIAL_TRIAL_EVENTS) do
             local name=event
-            local result=registry:RegisterCallback(name,function() self:ObserveControllerRadialEvent(trial,name) end,trial)
-            if not mapOrdinary(result) or result==false then error("radial registration refused") end
+            -- The persistent observer owns ShowMainMenu for automatic trials.
+            -- Never register a duplicate callback during that event's dispatch.
+            if not automatic or name~="Gamepad.ShowMainMenu" then
+                local result=registry:RegisterCallback(name,function() self:ObserveControllerRadialEvent(trial,name) end,trial)
+                if not mapOrdinary(result) or result==false then error("radial registration refused") end
+            end
         end
-        trial.events=CreateFrame("Frame")
+        trial.events=automatic and self.autoEvents or CreateFrame("Frame")
+        if automatic then self.autoEvents=trial.events end
         trial.events:SetScript("OnEvent",function(_,event)
             if self.controllerRadialTrial==trial then self:StopControllerRadialTrial(event) end
         end)
@@ -1388,7 +1410,7 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect)
     if not ok then self:StopControllerRadialTrial("setup-failed");return false,"setup-failed" end
     self.controllerRadialTrialReason="armed"
     if trial.repeatDirect then
-        repeatTrace(trial,"armed","explicit-repeat")
+        repeatTrace(trial,"armed",automatic and "automatic-radial" or "explicit-repeat")
         pcall(emit,"Radial repeat trial armed. Close the panel; choose Quest & Maps, close Logres, and repeat. Toggle Radial Repeat Trial to stop.")
     elseif trial.direct then
         pcall(emit,"Radial direct trial armed. Close the panel and choose Quest & Maps once. Do not close the stock map manually.")
@@ -1396,6 +1418,67 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect)
     return true,"armed"
 end
 
+-- P0625: automatic eligibility is sampled only on the native radial's real
+-- show event. No timer, preference persistence, or native handler replacement.
+function RadialTrial:ObserveAutomaticRadial(observer)
+    if self.autoObserver~=observer or self.autoSuspended or self.autoBlocked then return end
+    local trial=self.controllerRadialTrial
+    if trial then
+        if trial.automatic then self:ObserveControllerRadialEvent(trial,"Gamepad.ShowMainMenu") end
+        return -- explicit trial owns its own ShowMainMenu callback
+    end
+    local native=Logres:GetModule("NativeAccess")
+    if not radialContext(native) or not Logres:NativeControllerActionsReady()
+        or native.worldMapPriorityPending or native.worldMapPriorityOpen or native.worldMapResume
+        or native.liveMapRequested or native.liveMapVisible or not native.liveMapPrepared
+        or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
+        or (Logres.ControllerChartBack and Logres.ControllerChartBack.pending) then return end
+    local root=radialOwners()
+    if not root or radialCall(root,"IsShown")~=true then return end
+    local ok,reason=self:ArmControllerRadialTrial(native,function() end,true,true,true)
+    if not ok then
+        -- Once qualified, a failed setup must not be retried each menu open.
+        self.autoBlocked=reason
+        return
+    end
+    self:ObserveControllerRadialEvent(self.controllerRadialTrial,"Gamepad.ShowMainMenu")
+end
+function RadialTrial:StartAutomaticRadial()
+    if self.autoObserver then return true end
+    local registry=EventRegistry
+    if type(radialField(registry,"RegisterCallback"))~="function"
+        or type(radialField(registry,"UnregisterCallback"))~="function" then return false end
+    local observer={registry=registry}
+    local ok,result=pcall(registry.RegisterCallback,registry,"Gamepad.ShowMainMenu",function()
+        local observed=pcall(self.ObserveAutomaticRadial,self,observer)
+        if not observed and self.autoObserver==observer then
+            self.autoBlocked="auto-observer-error"
+            self:StopControllerRadialTrial("auto-observer-error")
+        end
+    end,observer)
+    if not ok or not mapOrdinary(result) or result==false then
+        pcall(registry.UnregisterCallback,registry,"Gamepad.ShowMainMenu",observer)
+        return false
+    end
+    self.autoObserver=observer
+    return true
+end
+function RadialTrial:StopAutomaticRadial()
+    local observer=self.autoObserver
+    self.autoObserver=nil
+    if observer then pcall(observer.registry.UnregisterCallback,observer.registry,"Gamepad.ShowMainMenu",observer) end
+end
+function RadialTrial:ToggleAutomaticRadial()
+    if self.autoBlocked then return false,"blocked-until-reload:"..self.autoBlocked end
+    if self.autoSuspended or not self.autoObserver then
+        self:StopControllerRadialTrial("superseded")
+        self.autoSuspended=false
+        return self:StartAutomaticRadial(),"automatic-enabled"
+    end
+    self.autoSuspended=true
+    self:StopControllerRadialTrial("auto-user-stopped")
+    return true,"automatic-suspended"
+end
 -- End P0621 radial trial.
 
 local Panel = Logres:RegisterModule("DevPanel", {
@@ -1678,11 +1761,13 @@ local Panel = Logres:RegisterModule("DevPanel", {
     OnEnable = function(self)
         self.frame:Hide() -- Do not open the panel automatically on login.
         self:SetActivePhase(self.activePhase or DEFAULT_PHASE)
+        RadialTrial:StartAutomaticRadial()
         self:RunCommand("status")
     end,
 
     OnDisable = function(self)
         self:StopControllerObservation("module-disabled")
+        RadialTrial:StopAutomaticRadial()
         RadialTrial:StopControllerRadialTrial("panel-module-disabled")
         self.frame:Hide()
     end,
@@ -1730,7 +1815,15 @@ function Panel:RunCommand(command)
         local sample=Logres.ControllerFoundation:Report(function(line) self:AddResult(line,run) end)
         if sample.lockdown==false then self:ArmControllerObservation(run) end
         return
+    elseif command=="controllerradialauto" then
+        local ok,reason=RadialTrial:ToggleAutomaticRadial()
+        self:AddResult("Radial auto route: "..reason,run)
+        return
     elseif command=="controllerradialtrial" or command=="controllerradialdirect" or command=="controllerradialrepeat" then
+        RadialTrial.autoSuspended=true -- explicit diagnostic controls take precedence
+        if RadialTrial.controllerRadialTrial and RadialTrial.controllerRadialTrial.automatic then
+            RadialTrial:StopControllerRadialTrial("superseded")
+        end
         local repeatDirect=command=="controllerradialrepeat"
         if repeatDirect and RadialTrial.controllerRadialTrial and RadialTrial.controllerRadialTrial.repeatDirect then
             RadialTrial:StopControllerRadialTrial("repeat-user-stopped")
@@ -2206,6 +2299,7 @@ function Panel:RefreshActionButtons()
         visible[#visible + 1] = {label="Radial Map Trial",command="controllerradialtrial"}
         visible[#visible + 1] = {label="Radial Direct Trial",command="controllerradialdirect"}
         visible[#visible + 1] = {label="Radial Repeat Trial",command="controllerradialrepeat"}
+        visible[#visible + 1] = {label="Radial Auto Route",command="controllerradialauto"}
         for i = 1, #remainder do visible[#visible + 1] = remainder[i] end
     end
     if self.activePhase == "P" or self.activePhase == "H" then

@@ -151,3 +151,40 @@ end;deferred();finished("ADDON_ACTION_FORBIDDEN",1,1);assert(T.controllerRadialR
 reset();arm();dispatch();deferred();finished("direct-chart-open-requested",1,1)
 assert(count==1)
 print("P0623 actual-source repeat radial trial PASS: three handoffs, stale callback, explicit stop, native fallback, unrelated sequence, combat/blocked cancellation, one-shot regression")
+
+-- P0625: one persistent ShowMainMenu observer, no manual arm, same handoff.
+function L:GetModule(name) assert(name=="NativeAccess");return N end
+local function autoReset()
+    T:StopAutomaticRadial();reset();T.autoBlocked=nil;T.autoSuspended=nil
+    T.controllerRadialAutoSuccesses=0
+    assert(T:StartAutomaticRadial())
+end
+local function autoOpen()
+    dispatch();assert(T.controllerRadialTrial and T.controllerRadialTrial.automatic)
+    deferred();assert(N.liveMapVisible and T.controllerRadialTrial.stage=="armed")
+end
+autoReset();local observer=T.autoObserver;assert(T:StartAutomaticRadial() and observer==T.autoObserver)
+autoOpen();assert(T.controllerRadialAutoSuccesses==1);local frameOwner=T.autoEvents
+closeChart();autoOpen();assert(T.controllerRadialAutoSuccesses==2)
+closeChart();events.scripts.OnEvent(events,"PLAYER_REGEN_DISABLED");combat=true
+assert(not T.controllerRadialTrial and not T.autoBlocked)
+dispatch();assert(W.shown and #queue==0);W.shown=false;N.worldMapPriorityOpen=false;combat=false
+autoOpen();assert(T.controllerRadialAutoSuccesses==3 and T.autoEvents==frameOwner)
+closeChart();R.shown=true;event("Gamepad.ShowMainMenu");R.shown=false;event("Gamepad.HideMainMenu")
+assert(not T.controllerRadialTrial and not T.autoBlocked and #queue==0)
+autoOpen();assert(T.controllerRadialAutoSuccesses==4)
+closeChart();assert(T:ToggleAutomaticRadial());assert(T.autoSuspended and not T.controllerRadialTrial)
+dispatch();assert(W.shown and #queue==0);W.shown=false;N.worldMapPriorityOpen=false
+assert(T:ToggleAutomaticRadial());autoOpen();assert(T.controllerRadialAutoSuccesses==5)
+closeChart();dispatch();closeBehavior="blocked";deferred();assert(T.autoBlocked=="ADDON_ACTION_BLOCKED" and not T.controllerRadialTrial)
+assert(not T:ToggleAutomaticRadial());W.shown=false;N.worldMapPriorityOpen=false;closeChart();dispatch();assert(#queue==0 and not T.controllerRadialTrial)
+for _,deny in ipairs({function() combat=true end,function() mode=false end,function() immersion=false end,function() core=false end,function() eligible=false end,function() N.worldMapPriorityPending=true end,function() N.liveMapRequested=true end,function() N.liveMapVisible=true end}) do
+    autoReset();deny();R.shown=true;event("Gamepad.ShowMainMenu");assert(not T.controllerRadialTrial and #queue==0 and not T.autoBlocked);R.shown=false
+end
+autoReset();R.shown=true;event("Gamepad.ShowMainMenu");assert(T.controllerRadialTrial and T.controllerRadialTrial.automatic)
+R.currentMainMenuPageIndex=1;S:Trigger();assert(not T.controllerRadialTrial and not T.autoBlocked and #queue==0);R.shown=false;W.shown=false;N.worldMapPriorityOpen=false
+R.currentMainMenuPageIndex=2;autoOpen();assert(T.controllerRadialAutoSuccesses==1)
+closeChart();T:StopControllerRadialTrial("superseded");T.autoSuspended=true
+armRepeat();dispatch();deferred();assert(T.controllerRadialRepeatSuccesses==1 and T.controllerRadialAutoSuccesses==1)
+T:StopControllerRadialTrial("repeat-user-stopped");T:StopAutomaticRadial();assert(next(callbacks)==nil and count==1)
+print("P0625 actual-source automatic radial PASS: first opening, repeat, combat recovery, unrelated wedge/cancel, explicit stock fallback, failure circuit breaker, manual trial")
