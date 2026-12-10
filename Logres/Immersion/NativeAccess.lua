@@ -2448,6 +2448,7 @@ function NativeAccess:PrepareLiveMinimap()
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
+    if Logres.ControllerChartBack then Logres.ControllerChartBack:ReleaseFor(self,"chart-lease-release") end
     -- A visibility close is not a release. Actual invalidation/stock/OFF
     -- restores the captured layout OOC, including its originally shown root.
     if self.liveMapPrepared then
@@ -2884,6 +2885,7 @@ function NativeAccess:RequestCombatStockMap(wanted)
 end
 
 function NativeAccess:RequestLiveMinimap(wanted, source)
+    if not wanted and Logres.ControllerChartBack then Logres.ControllerChartBack:ReleaseFor(self,"chart-close-requested") end
     if not self:IsEnabled() or Logres:GetPreference("immersionEnabled") ~= true then
         return false, "immersion-off-or-disabled"
     end
@@ -3339,6 +3341,12 @@ function NativeAccess:GetDebugStatus()
         controllerRadialTrialArmed=Logres.ControllerRadialTrial~=nil and Logres.ControllerRadialTrial.controllerRadialTrial~=nil,
         controllerRadialRepeatActive=Logres.ControllerRadialTrial~=nil and Logres.ControllerRadialTrial.controllerRadialTrial~=nil and Logres.ControllerRadialTrial.controllerRadialTrial.repeatDirect==true,
         controllerRadialRepeatSuccesses=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialRepeatSuccesses or 0,
+        controllerChartBackActive=Logres.ControllerChartBack~=nil and Logres.ControllerChartBack.lease~=nil,
+        controllerChartBackPending=Logres.ControllerChartBack~=nil and Logres.ControllerChartBack.pending==true,
+        controllerChartBackReason=Logres.ControllerChartBack and Logres.ControllerChartBack.reason or "not-attempted",
+        controllerChartBackRequests=Logres.ControllerChartBack and Logres.ControllerChartBack.requests or 0,
+        controllerChartBackCloses=Logres.ControllerChartBack and Logres.ControllerChartBack.closes or 0,
+        controllerChartBackFailures=Logres.ControllerChartBack and Logres.ControllerChartBack.failures or 0,
         liveMinimapWorldMapPriorityRegistered=self.worldMapPriorityRegistered==true,
         liveMinimapWorldMapPriorityOpen=self.worldMapPriorityOpen==true,
         liveMinimapWorldMapResume=self.worldMapResume==true,

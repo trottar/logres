@@ -697,6 +697,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
         "controllerRadialTrialReason", "controllerRadialTrialArmed",
         "controllerRadialRepeatActive", "controllerRadialRepeatSuccesses",
+        "controllerChartBackActive", "controllerChartBackPending", "controllerChartBackReason", "controllerChartBackRequests", "controllerChartBackCloses", "controllerChartBackFailures",
         "liveMinimapWorldMapPriorityRegistered", "liveMinimapWorldMapPriorityOpen", "liveMinimapWorldMapResume", "liveMinimapWorldMapPriorityPending", "liveMinimapWorldMapPriorityReason", "liveMinimapWorldMapPriorityFailures",
         "liveMinimapForegroundCount", "liveMinimapForegroundPending", "liveMinimapForegroundReason", "liveMinimapForegroundFailures", "liveMinimapForegroundRefusals",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
@@ -1135,6 +1136,9 @@ local function radialContext(owner)
     return ok and mapOrdinary(v) and v=="1.60.1" and mapOrdinary(b) and b=="71346"
         and mapOrdinary(i) and i==16001
 end
+function RadialTrial:IsChartBackContext(trial)
+    return self.controllerRadialTrial==trial and radialContext(trial.native)
+end
 local function radialOwners()
     local root=GamepadRadial
     if not mapFrameSafe(root) or radialCall(root,"GetParent")~=UIParent then return nil end
@@ -1163,6 +1167,7 @@ function RadialTrial:StopControllerRadialTrial(reason)
     local trial=self.controllerRadialTrial
     if not trial then return false end
     self.controllerRadialTrial=nil
+    if Logres.ControllerChartBack then pcall(Logres.ControllerChartBack.ReleaseFor,Logres.ControllerChartBack,trial.native,"radial-stopped") end
     self.controllerRadialTrialReason=reason
     if trial.events then pcall(trial.events.UnregisterAllEvents,trial.events) end
     if trial.unsubscribe then pcall(trial.unsubscribe) end
@@ -1219,6 +1224,7 @@ function RadialTrial:CompleteControllerRadialTrial(trial)
             trial.stage="armed"
             self.controllerRadialTrialReason="direct-chart-open-requested"
             repeatTrace(trial,"handoff","direct-chart-open-requested")
+            if Logres.ControllerChartBack then pcall(Logres.ControllerChartBack.Arm,Logres.ControllerChartBack,native,trial) end
             pcall(trial.emit,"Radial repeat trial: direct-chart-open-requested; close Logres before selecting again.")
         else
             self:StopControllerRadialTrial(trial.direct and "direct-chart-open-requested" or "chart-open-requested")

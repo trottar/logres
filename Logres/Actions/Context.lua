@@ -1100,3 +1100,171 @@ function Context:GetDebugStatus()
             or self.petAlpha == 0,
     }
 end
+
+-- Begin P0624 chart Back owner.
+do
+-- P0624: one independently owned Back binding per successful repeat handoff.
+-- Never join Blizzard's UIParent binding stack or modify its radial handlers.
+local Back={reason="not-attempted",requests=0,closes=0,failures=0}
+Logres.ControllerChartBack=Back
+local BUTTON="LogresControllerChartBackButton"
+local NATIVE_EVENTS={"Gamepad.ShowMainMenu","WorldMapOnShow",
+    "UIParentPanelManager.ShowUIPanel","ContainerFrame.OpenBag","MenuProxy.OnShow"}
+local CANCEL_EVENTS={"PLAYER_REGEN_DISABLED","PLAYER_LOGOUT","PLAYER_ENTERING_WORLD",
+    "INPUT_DEVICE_INTERFACE_TRANSITION","GAME_PAD_DISCONNECTED","PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+    "ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"}
+local function ordinary(v)
+    if type(issecretvalue)~="function" then return false end
+    local ok,secret=pcall(issecretvalue,v)
+    return ok and secret==false
+end
+local function read(fn,...)
+    if not ordinary(fn) or type(fn)~="function" then return nil end
+    local ok,v=pcall(fn,...)
+    if ok and ordinary(v) then return v end
+end
+local function write(fn,...)
+    if not ordinary(fn) or type(fn)~="function" then return false end
+    local ok,v=pcall(fn,...)
+    return ok and ordinary(v) and v~=false
+end
+local function unlocked() return read(InCombatLockdown)==false end
+local function coreOnly()
+    -- Exact-build ordinary read, not a native binding-group mutation.
+    local ok,manager=pcall(function() return GamepadSharedUtility.InputBindingManager end)
+    if not ok or not ordinary(manager) or manager==nil then return false end
+    local methodOK,method=pcall(function() return manager.IsOnlyCoreBindingSetActive end)
+    return methodOK and read(method,manager)==true
+end
+local function eligible(native,trial)
+    if not unlocked() or not native or not trial or trial.repeatDirect~=true
+        or not Logres.ControllerRadialTrial or Logres.ControllerRadialTrial.controllerRadialTrial~=trial
+        or not Logres.ControllerRadialTrial:IsChartBackContext(trial)
+        or trial.native~=native or trial.stage~="armed" or not native:IsEnabled()
+        or Logres:GetPreference("immersionEnabled")~=true or not Logres:NativeControllerActionsReady()
+        or not coreOnly() or native.worldMapPriorityOpen or native.worldMapPriorityPending
+        or native.worldMapResume or native.liveMapPrepared~=true or native.liveMapPreparedInvalid
+        or native.liveMapVisible~=true or native.liveMapRequested~=true or native.liveMapClosePending
+        or not native.liveMapShell or not native:CanUsePreparedMap() then return false end
+    return true -- exact build already checked by the authoritative radial context
+end
+function Back:Trace(reason)
+    self.reason=reason
+    if type(Logres.TraceEvent)=="function" then
+        pcall(Logres.TraceEvent,Logres,"controller-chart-back","state",{reason=reason,result=self.closes})
+    end
+end
+function Back:EnsureOwner()
+    if self.ownerReady then return true end
+    if self.setupAttempted or not unlocked() or not ordinary(GAMEPAD_FACE_RIGHT)
+        or type(GAMEPAD_FACE_RIGHT)~="string" or GAMEPAD_FACE_RIGHT==""
+        or not ordinary(_G[BUTTON]) or _G[BUTTON]~=nil then return false end
+    self.setupAttempted=true
+    local ok=pcall(function()
+        -- Independent UIParent children, no protection propagated to chart.
+        local owner=CreateFrame("Frame",nil,UIParent,"SecureHandlerStateTemplate")
+        self.owner=owner
+        owner:SetAttribute("_onstate-logreschartback",[[
+            if newstate=="combat" then self:ClearBindings() end
+        ]])
+        if not write(RegisterStateDriver,owner,"logreschartback","[combat] combat; rest") then error("driver-refused") end
+        local button=CreateFrame("Button",BUTTON,UIParent)
+        self.button=button
+        button:EnableMouse(false) -- no geometry or invisible pointer hit region
+        button:RegisterForClicks("LeftButtonDown")
+        button:SetScript("OnClick",function() self:Close() end)
+        local events=CreateFrame("Frame")
+        self.events=events
+        events:SetScript("OnEvent",function(_,event)
+            if event=="PLAYER_REGEN_ENABLED" then
+                if self.pending then self:Release("combat-cleanup") end
+            elseif self.lease then self:Release(event) end
+        end)
+        -- Retain this owned event frame for a deferred cleanup after combat.
+        for _,event in ipairs(CANCEL_EVENTS) do
+            if not write(events.RegisterEvent,events,event) then error("event-refused") end
+        end
+        if not write(events.RegisterEvent,events,"PLAYER_REGEN_ENABLED") then error("regen-refused") end
+    end)
+    if not ok then
+        if self.events then pcall(self.events.UnregisterAllEvents,self.events) end
+        self.failures=self.failures+1;self:Trace("owner-setup-refused");return false
+    end
+    self.ownerReady=true
+    return true
+end
+function Back:Release(reason)
+    local lease=self.lease
+    if not lease and not self.pending then return true end
+    if lease and lease.inFlight then lease.cancelled=true;return false end
+    self.lease=nil
+    if lease and lease.registry then
+        for _,event in ipairs(NATIVE_EVENTS) do pcall(lease.registry.UnregisterCallback,lease.registry,event,lease) end
+    end
+    if not unlocked() then
+        -- Secure combat state clears only our owner's overrides; the normal
+        -- regen path completes the explicit cleanup without rearming.
+        self.pending=true;self:Trace("release-deferred");return false
+    end
+    if not write(ClearOverrideBindings,self.owner) then
+        self.pending=true;self.failures=self.failures+1;self:Trace("release-refused");return false
+    end
+    self.pending=false
+    self:Trace(reason)
+    return true
+end
+function Back:ReleaseFor(native,reason)
+    if self.lease and self.lease.native==native then return self:Release(reason) end
+    return true
+end
+function Back:ReleaseShell(root)
+    if self.lease and self.lease.root==root then return self:Release("shell-hidden") end
+    return true
+end
+function Back:Arm(native,trial)
+    if self.pending or self.lease or not eligible(native,trial) then self:Trace("context-refused");return false end
+    if not self:EnsureOwner() then return false end
+    -- The exact addon-owned shell has already passed CanUsePreparedMap.
+    -- Install only once; the hook is inert without the matching live lease.
+    local root=native.liveMapShell.root
+    if self.hookedRoot~=root then
+        if self.hookedRoot or not write(root.HookScript,root,"OnHide",function() self:ReleaseShell(root) end) then
+            self:Trace("shell-hook-refused");return false
+        end
+        self.hookedRoot=root
+    end
+    local registry=EventRegistry
+    if not ordinary(registry) or not registry or not ordinary(GAMEPAD_FACE_RIGHT)
+        or type(GAMEPAD_FACE_RIGHT)~="string" or GAMEPAD_FACE_RIGHT=="" then self:Trace("capability-refused");return false end
+    local lease={native=native,trial=trial,root=native.liveMapShell.root,registry=registry,inFlight=true}
+    self.lease=lease
+    local ok=pcall(function()
+        for _,event in ipairs(NATIVE_EVENTS) do
+            local name=event
+            if not write(registry.RegisterCallback,registry,name,function()
+                if self.lease==lease then self:Release(name) end
+            end,lease) then error("native-event-refused") end
+        end
+        if lease.cancelled or not eligible(native,trial) then error("context-changed") end
+        if not write(SetOverrideBindingClick,self.owner,true,GAMEPAD_FACE_RIGHT,BUTTON,"LeftButton") then error("override-refused") end
+    end)
+    lease.inFlight=false
+    if not ok or lease.cancelled then
+        self.failures=self.failures+1;self:Release("arm-refused");return false
+    end
+    self.requests=self.requests+1;self:Trace("back-binding-requested")
+    return true
+end
+function Back:Close()
+    local lease=self.lease
+    if not lease or lease.inFlight then return end
+    local native=lease.native
+    if not eligible(native,lease.trial) or native.liveMapShell.root~=lease.root then self:Release("back-context-refused");return end
+    if not self:Release("back-pressed") then return end
+    local ok,result=pcall(native.RequestLiveMinimap,native,false,"close-button")
+    if ok and ordinary(result) and result==true and native.liveMapVisible==false then
+        self.closes=self.closes+1;self:Trace("back-chart-closed")
+    else self.failures=self.failures+1;self:Trace("back-close-refused") end
+end
+end
+-- End P0624 chart Back owner.
