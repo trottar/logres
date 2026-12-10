@@ -188,3 +188,108 @@ closeChart();T:StopControllerRadialTrial("superseded");T.autoSuspended=true
 armRepeat();dispatch();deferred();assert(T.controllerRadialRepeatSuccesses==1 and T.controllerRadialAutoSuccesses==1)
 T:StopControllerRadialTrial("repeat-user-stopped");T:StopAutomaticRadial();assert(next(callbacks)==nil and count==1)
 print("P0625 actual-source automatic radial PASS: first opening, repeat, combat recovery, unrelated wedge/cancel, explicit stock fallback, failure circuit breaker, manual trial")
+
+-- P0626: exercise the actual native priority/request functions with ordinary
+-- prepared visibility stand-ins. Keep all historical one-shot and manual
+-- repeat expectations above; only qualified automatic intent may toggle.
+local nativeSource=assert(io.open(root.."/Logres/Immersion/NativeAccess.lua")):read("*a")
+local function sourceBetween(first,last)
+    local i=assert(nativeSource:find(first,1,true));local j=assert(nativeSource:find(last,i+1,true))
+    return nativeSource:sub(i,j-1)
+end
+assert(load("local NativeAccess,Logres,mapUnlocked=...\n"..
+    sourceBetween("function NativeAccess:RequestLiveMinimap(wanted, source)","function NativeAccess:ToggleLiveMinimap(source)")..
+    sourceBetween("function NativeAccess:SuspendChartForWorldMap()","function NativeAccess:InstallWorldMapPriority()"),"P0626 actual native request/priority"))(N,L,function() return not combat end)
+local back={requests=0,closes=0};L.ControllerChartBack=back
+local modal=false;local opened=0;local suspended=0;local explicitCloses=0;local hideCalls=0;local reverseOrder=false
+function back:ReleaseFor(native,reason) assert(native==N);self.lease=nil;return true end
+function back:Arm(native,trial)
+    assert(native==N and trial==T.controllerRadialTrial and trial.stage=="armed")
+    if modal or not core or combat or self.pending or self.lease or not N.liveMapVisible or not N.liveMapRequested or N.worldMapPriorityOpen then return false end
+    self.lease={native=native,trial=trial};self.requests=self.requests+1;return true
+end
+function N:ControllerChartFactor() return 1 end
+function N:RequestPreparedMap(want,source)
+    assert(self.liveMapPrepared and not self.liveMapPreparedInvalid)
+    if want then
+        if source=="command" then assert(not closing and teardown and not W.shown);opened=opened+1 end
+    elseif source=="world-map-priority" then suspended=suspended+1 end
+    self.liveMapRequested=want;self.liveMapVisible=want;self.liveMapClosePending=false
+    return true,want and "prepared-visible" or "prepared-hidden"
+end
+local actualRequest=N.RequestLiveMinimap
+function N:RequestLiveMinimap(want,source)
+    if not want and source=="command" then
+        assert(W.shown and not R.shown and self.worldMapPriorityOpen and self.worldMapResume and not self.liveMapVisible)
+        explicitCloses=explicitCloses+1
+    end
+    return actualRequest(self,want,source)
+end
+function L:TraceEvent(domain,action,fields)
+    trace[#trace+1]={domain=domain,action=action,count=fields.result,reason=fields.reason}
+end
+function S:Trigger()
+    W.shown=true
+    if reverseOrder then event("WorldMapOnShow");N:OnWorldMapPriority(true)
+    else N:OnWorldMapPriority(true);event("WorldMapOnShow") end
+    if hook then hook(self) end
+    return true
+end
+local function actualHide(f)
+    assert(f==W and not R.shown and not combat and mode and immersion and core and managed==W)
+    hideCalls=hideCalls+1;closing=true
+    if closeBehavior=="blocked" then T.autoEvents.scripts.OnEvent(T.autoEvents,"ADDON_ACTION_BLOCKED");closing=false;return end
+    if closeBehavior=="no-close" then closing=false;return end
+    W.shown=false
+    if reverseOrder then event("WorldMapOnHide");N:OnWorldMapPriority(false)
+    else N:OnWorldMapPriority(false);event("WorldMapOnHide") end
+    teardown=true;closing=false
+end
+local function toggleReset()
+    autoReset();back.lease=nil;back.pending=false;back.requests=0;modal=false;reverseOrder=false
+    opened,suspended,explicitCloses,hideCalls=0,0,0,0;T.controllerRadialAutoCloses=0
+    N.liveMapClosePending=false;N.liveMapCombatStock=false
+    HideUIPanel=actualHide
+end
+local function showRadial(backFirst)
+    R.shown=true
+    if backFirst then back:ReleaseFor(N,"Gamepad.ShowMainMenu") end
+    event("Gamepad.ShowMainMenu")
+    if not backFirst then back:ReleaseFor(N,"Gamepad.ShowMainMenu") end
+end
+local function chooseMap(backFirst)
+    showRadial(backFirst);assert(S:Trigger());R.shown=false;event("Gamepad.HideMainMenu")
+end
+local function runQueued()
+    assert(#queue==1);local f=queue[1];queue={};f();f()
+end
+for _,reverse in ipairs({false,true}) do
+    toggleReset();reverseOrder=reverse
+    chooseMap(reverse);runQueued();assert(N.liveMapRequested and N.liveMapVisible and back.lease and opened==1)
+    chooseMap(not reverse);assert(T.controllerRadialTrial.closeIntent and N.worldMapResume and not N.liveMapVisible and not back.lease)
+    runQueued();assert(not N.liveMapVisible and not N.liveMapRequested and not N.worldMapResume and not W.shown and not back.lease)
+    assert(opened==1 and suspended==1 and explicitCloses==1 and hideCalls==2 and T.controllerRadialAutoCloses==1 and T.controllerRadialAutoSuccesses==1)
+    assert(T.controllerRadialTrialReason=="direct-chart-toggle-closed" and not T.autoBlocked)
+    chooseMap(reverse);runQueued();assert(opened==2 and back.lease and N.liveMapVisible and T.controllerRadialAutoSuccesses==2)
+    showRadial(reverse);assert(N.liveMapVisible and not back.lease);R.shown=false;event("Gamepad.HideMainMenu");runQueued()
+    assert(N.liveMapVisible and back.lease and back.requests==3 and T.controllerRadialTrialReason=="radial-cancel-chart-retained" and hideCalls==3)
+    -- unrelated native modal: no Back reacquisition; keep chart visible.
+    showRadial(not reverse);modal=true;R.shown=false;event("Gamepad.HideMainMenu");runQueued()
+    assert(N.liveMapVisible and not back.lease and not T.controllerRadialTrial and not T.autoBlocked)
+    modal=false;chooseMap(reverse);runQueued();assert(not N.liveMapVisible and T.controllerRadialAutoCloses==2 and opened==2)
+end
+-- Invalid owner cannot consume the queued resume; stock remains usable.
+toggleReset();chooseMap(true);runQueued();chooseMap(false);managed=nil;runQueued()
+assert(W.shown and N.worldMapResume and explicitCloses==0 and T.autoBlocked=="direct-panel-owner-refused")
+-- Combat or blocked action before the deferred close cancels without mutation.
+toggleReset();chooseMap(true);runQueued();chooseMap(false);combat=true;T.autoEvents.scripts.OnEvent(T.autoEvents,"PLAYER_REGEN_DISABLED");runQueued()
+assert(W.shown and N.worldMapResume and explicitCloses==0 and not T.autoBlocked)
+toggleReset();chooseMap(true);runQueued();chooseMap(false);closeBehavior="blocked";runQueued()
+assert(W.shown and not N.worldMapResume and not N.liveMapVisible and T.autoBlocked=="ADDON_ACTION_BLOCKED" and T.controllerRadialAutoCloses==0)
+-- Explicit stock access never consumes a previously visible chart's resume.
+toggleReset();chooseMap(true);runQueued();assert(T:ToggleAutomaticRadial());chooseMap(false)
+assert(W.shown and N.worldMapResume and #queue==0 and explicitCloses==0);W.shown=false;N:OnWorldMapPriority(false);assert(N.liveMapVisible)
+-- Incoherent requested/visible state still refuses eligibility without latching.
+toggleReset();N.liveMapRequested=true;showRadial(true);assert(not T.controllerRadialTrial and not T.autoBlocked and #queue==0)
+T:StopAutomaticRadial()
+print("P0626 actual-source automatic toggle PASS: native priority resume consumed only after provenance, callback orders, close/reopen, cancel Back, modal refusal, owner/combat/blocked fallback, explicit stock access")

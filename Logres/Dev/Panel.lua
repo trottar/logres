@@ -696,7 +696,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapPrepared", "liveMinimapVisible", "liveMinimapCombatStock", "liveMinimapLocationDeferred", "liveMinimapVisibilityReason", "liveMinimapVisibilityChanges", "liveMinimapVisibilityFailures",
         "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
         "controllerRadialTrialReason", "controllerRadialTrialArmed",
-        "controllerRadialAutoEnabled", "controllerRadialAutoBlocked", "controllerRadialAutoSuccesses",
+        "controllerRadialAutoEnabled", "controllerRadialAutoBlocked", "controllerRadialAutoSuccesses", "controllerRadialAutoCloses",
         "controllerRadialRepeatActive", "controllerRadialRepeatSuccesses",
         "controllerChartBackActive", "controllerChartBackPending", "controllerChartBackReason", "controllerChartBackRequests", "controllerChartBackCloses", "controllerChartBackFailures",
         "liveMinimapWorldMapPriorityRegistered", "liveMinimapWorldMapPriorityOpen", "liveMinimapWorldMapResume", "liveMinimapWorldMapPriorityPending", "liveMinimapWorldMapPriorityReason", "liveMinimapWorldMapPriorityFailures",
@@ -1217,6 +1217,12 @@ local function directMapOwner(trial)
         if radialRead(GetUIPanel,area)==frame then return frame end
     end
 end
+-- P0626: only a coherent, visible prepared chart is eligible for the
+-- automatic close intent. Manual trials retain their closed-chart contract.
+local function automaticOpenChart(native)
+    return native.liveMapRequested==true and native.liveMapVisible==true
+        and not native.liveMapClosePending and not native.liveMapCombatStock
+end
 function RadialTrial:CompleteControllerRadialTrial(trial)
     local native=trial.native
     if self.controllerRadialTrial~=trial then return end
@@ -1225,6 +1231,19 @@ function RadialTrial:CompleteControllerRadialTrial(trial)
         or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
         or not Logres:NativeControllerActionsReady() then
         self:StopControllerRadialTrial("native-close-context-unverified");return
+    end
+    if trial.automatic and trial.closeIntent then
+        -- The explicit close request was accepted while native priority owned
+        -- the map. Never reopen, or infer closure from the native hide alone.
+        if not trial.closeQueued or native.liveMapVisible~=false or native.liveMapRequested~=false
+            or (Logres.ControllerChartBack and Logres.ControllerChartBack.pending) then
+            self:StopControllerRadialTrial("chart-toggle-close-unconfirmed");return
+        end
+        self.controllerRadialAutoCloses=(self.controllerRadialAutoCloses or 0)+1
+        trial.map=nil;trial.stage="armed";trial.closeIntent=nil;trial.closeQueued=nil
+        self.controllerRadialTrialReason="direct-chart-toggle-closed"
+        repeatTrace(trial,"handoff","direct-chart-toggle-closed")
+        return
     end
     local ok,result=pcall(native.RequestLiveMinimap,native,true,"command")
     if self.controllerRadialTrial~=trial then return end
@@ -1249,13 +1268,33 @@ function RadialTrial:RequestControllerRadialDirectClose(trial)
     local native=trial.native
     if not radialContext(native) or not Logres:NativeControllerActionsReady()
         or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen~=true
-        or native.worldMapPriorityPending or native.worldMapResume or native.liveMapVisible or native.liveMapRequested
+        or native.worldMapPriorityPending or native.liveMapVisible or native.liveMapRequested
+        or (trial.automatic and Logres.ControllerChartBack and Logres.ControllerChartBack.pending)
+        or (trial.closeIntent and native.worldMapResume~=true)
+        or (not trial.closeIntent and native.worldMapResume)
         or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then
         self:StopControllerRadialTrial("direct-close-context-unverified");return
     end
     local frame=directMapOwner(trial)
     if not frame or not mapOrdinary(HideUIPanel) or type(HideUIPanel)~="function" then
         self:StopControllerRadialTrial("direct-panel-owner-refused");return
+    end
+    if trial.automatic and trial.closeIntent then
+        -- Only after exact west dispatch AND registered-panel verification.
+        -- Native priority has already suspended the chart; clear its queued
+        -- resume using the existing explicit request, not a raw state write.
+        local ok,result=pcall(native.RequestLiveMinimap,native,false,"command")
+        if self.controllerRadialTrial~=trial then return end
+        if not ok or not mapOrdinary(result) or result~=true or native.worldMapResume~=false
+            or not native.worldMapPriorityRegistered or native.worldMapPriorityPending or native.worldMapPriorityOpen~=true
+            or (Logres.ControllerChartBack and Logres.ControllerChartBack.pending)
+            or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
+            or native.liveMapVisible~=false or native.liveMapRequested~=false
+            or not radialContext(native) or not Logres:NativeControllerActionsReady()
+            or directMapOwner(trial)~=frame then
+            self:StopControllerRadialTrial("chart-toggle-close-refused");return
+        end
+        trial.closeQueued=true
     end
     trial.stage="direct-close-in-flight"
     self.controllerRadialTrialReason=trial.stage
@@ -1275,13 +1314,37 @@ function RadialTrial:RequestControllerRadialDirectClose(trial)
     pcall(trial.emit,"Radial direct trial: registered native panel close returned.")
     self:CompleteControllerRadialTrial(trial)
 end
+function RadialTrial:CompleteAutomaticRadialCancel(trial)
+    local native=trial.native
+    if self.controllerRadialTrial~=trial or trial.stage~="radial-cancel-deferred" then return end
+    local root,segment=radialOwners()
+    if not trial.automatic or not trial.closeIntent or self.autoSuspended or self.autoBlocked
+        or root~=trial.root or segment~=trial.segment or radialCall(root,"IsShown")~=false
+        or not radialContext(native) or not Logres:NativeControllerActionsReady()
+        or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen or native.worldMapPriorityPending
+        or native.worldMapResume or not native.liveMapPrepared or native.liveMapPreparedInvalid
+        or not automaticOpenChart(native) or not native:CanUsePreparedMap() then
+        self:StopControllerRadialTrial("sequence-refused");return
+    end
+    -- The native radial has finished its own focus/binding teardown. Reuse
+    -- Back's independent core-only/modal and combat checks; no forced lease.
+    trial.stage="armed";trial.closeIntent=nil;trial.closeQueued=nil
+    local back=Logres.ControllerChartBack
+    if not back or back.pending or back.lease then self:StopControllerRadialTrial("sequence-refused");return end
+    local ok,result=pcall(Logres.ControllerChartBack.Arm,Logres.ControllerChartBack,native,trial)
+    if self.controllerRadialTrial~=trial then return end
+    if not ok or result~=true then self:StopControllerRadialTrial("sequence-refused");return end
+    self.controllerRadialTrialReason="radial-cancel-chart-retained"
+    repeatTrace(trial,"cancel","radial-cancel-chart-retained")
+end
 function RadialTrial:QueueControllerRadialTrial(trial)
     local consumed=false
     local function deferred()
         if consumed or self.controllerRadialTrial~=trial then return end
         consumed=true -- a retained callback cannot dispatch a later selection
         if trial.stage=="direct-close-deferred" then self:RequestControllerRadialDirectClose(trial)
-        elseif trial.stage=="native-close-deferred" then self:CompleteControllerRadialTrial(trial) end
+        elseif trial.stage=="native-close-deferred" then self:CompleteControllerRadialTrial(trial)
+        elseif trial.stage=="radial-cancel-deferred" then self:CompleteAutomaticRadialCancel(trial) end
     end
     local ok,result=pcall(function() return C_Timer.After(0,deferred) end)
     if not ok or not mapOrdinary(result) or result==false then self:StopControllerRadialTrial("deferred-dispatch-unavailable") end
@@ -1295,11 +1358,15 @@ function RadialTrial:ObserveControllerRadialEvent(trial,event)
             local root,segment=radialOwners()
             if root~=trial.root or segment~=trial.segment or not Logres:NativeControllerActionsReady()
                 or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen or native.worldMapPriorityPending
-                or native.worldMapResume or native.liveMapRequested or native.liveMapVisible or not native.liveMapPrepared
+                or (trial.automatic and Logres.ControllerChartBack and Logres.ControllerChartBack.pending)
+                or native.worldMapResume or ((native.liveMapRequested or native.liveMapVisible)
+                    and not (trial.automatic and automaticOpenChart(native))) or not native.liveMapPrepared
                 or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then
                 self:StopControllerRadialTrial("repeat-closed-prepared-chart-required");return
             end
-            repeatTrace(trial,"selection","radial-open")
+            trial.closeIntent=trial.automatic and automaticOpenChart(native) or false
+            trial.closeQueued=nil
+            repeatTrace(trial,"selection",trial.closeIntent and "radial-close-intent" or "radial-open")
         end
         trial.stage="radial-open"
     elseif event=="WorldMapOnShow" and trial.stage=="radial-open" then
@@ -1320,6 +1387,9 @@ function RadialTrial:ObserveControllerRadialEvent(trial,event)
             trial.stage="awaiting-native-map-close"
             pcall(trial.emit,"Radial trial: native radial closed. Close the stock map normally with the controller.")
         end
+    elseif event=="Gamepad.HideMainMenu" and trial.stage=="radial-open" and trial.automatic and trial.closeIntent then
+        trial.stage="radial-cancel-deferred"
+        self:QueueControllerRadialTrial(trial)
     elseif event=="WorldMapOnHide" and trial.stage=="direct-close-in-flight" and trial.direct then
         trial.stage="direct-close-observed"
     elseif event=="WorldMapOnHide" and trial.stage=="awaiting-native-map-close" then
@@ -1347,8 +1417,8 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect,au
     end
     if not radialContext(native) or not Logres:NativeControllerActionsReady() then return refuse("native-context-unavailable") end
     if not native.worldMapPriorityRegistered or native.worldMapPriorityOpen or native.worldMapResume
-        or native.liveMapRequested or native.liveMapVisible or not native.liveMapPrepared
-        or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then return refuse("closed-prepared-chart-required") end
+        or ((native.liveMapRequested or native.liveMapVisible) and not (automatic and automaticOpenChart(native)))
+        or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then return refuse("closed-prepared-chart-required") end
     local root,segment=radialOwners()
     if not root then return refuse("native-radial-owner-unavailable") end
     if direct==true and (not mapOrdinary(HideUIPanel) or type(HideUIPanel)~="function"
@@ -1430,7 +1500,7 @@ function RadialTrial:ObserveAutomaticRadial(observer)
     local native=Logres:GetModule("NativeAccess")
     if not radialContext(native) or not Logres:NativeControllerActionsReady()
         or native.worldMapPriorityPending or native.worldMapPriorityOpen or native.worldMapResume
-        or native.liveMapRequested or native.liveMapVisible or not native.liveMapPrepared
+        or ((native.liveMapRequested or native.liveMapVisible) and not automaticOpenChart(native)) or not native.liveMapPrepared
         or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
         or (Logres.ControllerChartBack and Logres.ControllerChartBack.pending) then return end
     local root=radialOwners()

@@ -3344,6 +3344,7 @@ function NativeAccess:GetDebugStatus()
         controllerRadialAutoEnabled=Logres.ControllerRadialTrial~=nil and Logres.ControllerRadialTrial.autoObserver~=nil and not Logres.ControllerRadialTrial.autoSuspended and not Logres.ControllerRadialTrial.autoBlocked,
         controllerRadialAutoBlocked=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.autoBlocked or "none",
         controllerRadialAutoSuccesses=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialAutoSuccesses or 0,
+        controllerRadialAutoCloses=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialAutoCloses or 0,
         controllerChartBackActive=Logres.ControllerChartBack~=nil and Logres.ControllerChartBack.lease~=nil,
         controllerChartBackPending=Logres.ControllerChartBack~=nil and Logres.ControllerChartBack.pending==true,
         controllerChartBackReason=Logres.ControllerChartBack and Logres.ControllerChartBack.reason or "not-attempted",

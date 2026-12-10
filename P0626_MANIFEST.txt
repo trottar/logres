@@ -1,0 +1,27 @@
+P0626 Qualified automatic chart toggle
+Verified baseline: effe26b412f52f731e263348e4d7f092ec3e9044
+Candidate runtime version: 0.0.482-dev
+PREWRITE: 462/462 STATIC PASS
+POSTWRITE: 462/462 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0626_RADIAL_TOGGLE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0626_radial_toggle_contract.py
+tools/test_p0622_radial_direct.lua
+P0626_MANIFEST.txt
