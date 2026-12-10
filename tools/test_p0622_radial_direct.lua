@@ -116,3 +116,38 @@ reset();HideUIPanel=nil;assert(not T:ArmControllerRadialTrial(N,emit,true));asse
 reset();GetUIPanel=nil;assert(not T:ArmControllerRadialTrial(N,emit,true));assert(T.controllerRadialTrialReason=="direct-panel-api-unavailable")
 assert(count==1)
 print("P0622 actual-source direct radial trial PASS: one native close, synchronous teardown, one chart request, exact provenance, owner/secret/context refusal, blocked/forbidden/error cancellation, stale callback")
+
+-- P0623: retain the explicit session trial, not the previous selection.
+local trace={}
+function L:TraceEvent(domain,action,fields)
+    assert(domain=="controller-radial")
+    trace[#trace+1]={action=action,count=fields.result,reason=fields.reason}
+end
+local function armRepeat()
+    local ok,why=T:ArmControllerRadialTrial(N,emit,true,true);assert(ok,why)
+    assert(T.controllerRadialTrial.repeatDirect and T.controllerRadialRepeatSuccesses==0)
+end
+local function closeChart()
+    N.liveMapVisible=false;N.liveMapRequested=false
+    closeCount=0;chartCount=0;teardown=false;queue={}
+end
+reset();armRepeat();local owned=T.controllerRadialTrial;dispatch();local old=queue[1];deferred()
+assert(T.controllerRadialTrial==owned and owned.stage=="armed" and owned.map==nil and T.controllerRadialRepeatSuccesses==1 and N.liveMapVisible)
+assert(trace[#trace].action=="handoff" and trace[#trace].count==1)
+closeChart();dispatch();old();assert(closeCount==0 and chartCount==0);deferred()
+assert(T.controllerRadialTrial==owned and T.controllerRadialRepeatSuccesses==2 and N.liveMapVisible)
+closeChart();dispatch();deferred();assert(T.controllerRadialRepeatSuccesses==3 and N.liveMapVisible)
+closeChart();T:StopControllerRadialTrial("repeat-user-stopped");assert(trace[#trace].action=="disarmed" and trace[#trace].count==3)
+assert(T.controllerRadialRepeatSuccesses==3);finished("repeat-user-stopped",0,0);dispatch();assert(W.shown and #queue==0 and chartCount==0)
+reset();armRepeat();dispatch();deferred();R.shown=true;event("Gamepad.ShowMainMenu");finished("repeat-closed-prepared-chart-required",1,1)
+reset();armRepeat();dispatch();deferred();closeChart();dispatch();closeBehavior="blocked";deferred();finished("ADDON_ACTION_BLOCKED",1,0);assert(T.controllerRadialRepeatSuccesses==1)
+reset();armRepeat();dispatch();deferred();closeChart();R.shown=true;event("Gamepad.ShowMainMenu");R.shown=false;event("Gamepad.HideMainMenu");finished("sequence-refused",0,0)
+reset();armRepeat();dispatch();deferred();closeChart();events.scripts.OnEvent(events,"PLAYER_REGEN_DISABLED");finished("PLAYER_REGEN_DISABLED",0,0)
+reset();armRepeat();dispatch();deferred();closeChart();event("WorldMapOnShow");finished("sequence-refused",0,0)
+reset();armRepeat();dispatch();local pending=queue[1];T:StopControllerRadialTrial("repeat-user-stopped");pending();finished("repeat-user-stopped",0,0)
+reset();armRepeat();dispatch();local nativeRequest=N.RequestLiveMinimap;N.RequestLiveMinimap=function(self,...)
+    local result=nativeRequest(self,...);events.scripts.OnEvent(events,"ADDON_ACTION_FORBIDDEN",secret);return result
+end;deferred();finished("ADDON_ACTION_FORBIDDEN",1,1);assert(T.controllerRadialRepeatSuccesses==0);N.RequestLiveMinimap=nativeRequest
+reset();arm();dispatch();deferred();finished("direct-chart-open-requested",1,1)
+assert(count==1)
+print("P0623 actual-source repeat radial trial PASS: three handoffs, stale callback, explicit stop, native fallback, unrelated sequence, combat/blocked cancellation, one-shot regression")

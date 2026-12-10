@@ -3337,6 +3337,8 @@ function NativeAccess:GetDebugStatus()
         moduleEnabled = self:IsEnabled(),
         controllerRadialTrialReason=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialTrialReason or "not-attempted",
         controllerRadialTrialArmed=Logres.ControllerRadialTrial~=nil and Logres.ControllerRadialTrial.controllerRadialTrial~=nil,
+        controllerRadialRepeatActive=Logres.ControllerRadialTrial~=nil and Logres.ControllerRadialTrial.controllerRadialTrial~=nil and Logres.ControllerRadialTrial.controllerRadialTrial.repeatDirect==true,
+        controllerRadialRepeatSuccesses=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialRepeatSuccesses or 0,
         liveMinimapWorldMapPriorityRegistered=self.worldMapPriorityRegistered==true,
         liveMinimapWorldMapPriorityOpen=self.worldMapPriorityOpen==true,
         liveMinimapWorldMapResume=self.worldMapResume==true,

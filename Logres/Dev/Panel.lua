@@ -696,6 +696,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapPrepared", "liveMinimapVisible", "liveMinimapCombatStock", "liveMinimapLocationDeferred", "liveMinimapVisibilityReason", "liveMinimapVisibilityChanges", "liveMinimapVisibilityFailures",
         "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
         "controllerRadialTrialReason", "controllerRadialTrialArmed",
+        "controllerRadialRepeatActive", "controllerRadialRepeatSuccesses",
         "liveMinimapWorldMapPriorityRegistered", "liveMinimapWorldMapPriorityOpen", "liveMinimapWorldMapResume", "liveMinimapWorldMapPriorityPending", "liveMinimapWorldMapPriorityReason", "liveMinimapWorldMapPriorityFailures",
         "liveMinimapForegroundCount", "liveMinimapForegroundPending", "liveMinimapForegroundReason", "liveMinimapForegroundFailures", "liveMinimapForegroundRefusals",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
@@ -1151,6 +1152,13 @@ local function radialMapHandler(root,segment)
     return page~=nil and page==center and radialField(radialField(center,"buttons"),5)=="map"
         and mapOrdinary(button) and button~=nil and radialField(handler,"button")==button
 end
+-- P0623: log only owned repeat-trial transitions; diagnostic failure must
+-- never affect native access or the route's safety gates.
+local function repeatTrace(trial,action,reason)
+    if trial.repeatDirect and type(Logres.TraceEvent)=="function" then
+        pcall(Logres.TraceEvent,Logres,"controller-radial",action,{reason=reason,result=trial.completed})
+    end
+end
 function RadialTrial:StopControllerRadialTrial(reason)
     local trial=self.controllerRadialTrial
     if not trial then return false end
@@ -1163,6 +1171,7 @@ function RadialTrial:StopControllerRadialTrial(reason)
             pcall(trial.registry.UnregisterCallback,trial.registry,event,trial)
         end
     end
+    repeatTrace(trial,"disarmed",reason)
     if trial.emit then pcall(trial.emit,"Radial trial ended: "..reason) end
     return true
 end
@@ -1201,8 +1210,19 @@ function RadialTrial:CompleteControllerRadialTrial(trial)
         self:StopControllerRadialTrial("native-close-context-unverified");return
     end
     local ok,result=pcall(native.RequestLiveMinimap,native,true,"command")
+    if self.controllerRadialTrial~=trial then return end
     if ok and mapOrdinary(result) and result==true and native.liveMapVisible==true then
-        self:StopControllerRadialTrial(trial.direct and "direct-chart-open-requested" or "chart-open-requested")
+        if trial.repeatDirect then
+            trial.completed=trial.completed+1
+            self.controllerRadialRepeatSuccesses=trial.completed
+            trial.map=nil
+            trial.stage="armed"
+            self.controllerRadialTrialReason="direct-chart-open-requested"
+            repeatTrace(trial,"handoff","direct-chart-open-requested")
+            pcall(trial.emit,"Radial repeat trial: direct-chart-open-requested; close Logres before selecting again.")
+        else
+            self:StopControllerRadialTrial(trial.direct and "direct-chart-open-requested" or "chart-open-requested")
+        end
     else self:StopControllerRadialTrial("chart-open-refused") end
 end
 function RadialTrial:RequestControllerRadialDirectClose(trial)
@@ -1237,8 +1257,10 @@ function RadialTrial:RequestControllerRadialDirectClose(trial)
     self:CompleteControllerRadialTrial(trial)
 end
 function RadialTrial:QueueControllerRadialTrial(trial)
+    local consumed=false
     local function deferred()
-        if self.controllerRadialTrial~=trial then return end
+        if consumed or self.controllerRadialTrial~=trial then return end
+        consumed=true -- a retained callback cannot dispatch a later selection
         if trial.stage=="direct-close-deferred" then self:RequestControllerRadialDirectClose(trial)
         elseif trial.stage=="native-close-deferred" then self:CompleteControllerRadialTrial(trial) end
     end
@@ -1249,6 +1271,17 @@ function RadialTrial:ObserveControllerRadialEvent(trial,event)
     if self.controllerRadialTrial~=trial then return end
     if not radialContext(trial.native) then self:StopControllerRadialTrial("context-lost");return end
     if event=="Gamepad.ShowMainMenu" and trial.stage=="armed" then
+        if trial.repeatDirect then
+            local native=trial.native
+            local root,segment=radialOwners()
+            if root~=trial.root or segment~=trial.segment or not Logres:NativeControllerActionsReady()
+                or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen or native.worldMapPriorityPending
+                or native.worldMapResume or native.liveMapRequested or native.liveMapVisible or not native.liveMapPrepared
+                or native.liveMapPreparedInvalid or not native:CanUsePreparedMap() then
+                self:StopControllerRadialTrial("repeat-closed-prepared-chart-required");return
+            end
+            repeatTrace(trial,"selection","radial-open")
+        end
         trial.stage="radial-open"
     elseif event=="WorldMapOnShow" and trial.stage=="radial-open" then
         if trial.direct then
@@ -1282,9 +1315,11 @@ function RadialTrial:ObserveControllerRadialEvent(trial,event)
     end
     if self.controllerRadialTrial==trial then self.controllerRadialTrialReason=trial.stage end
 end
-function RadialTrial:ArmControllerRadialTrial(native,emit,direct)
+function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect)
     if type(emit)~="function" then return false,"report-unavailable" end
     self:StopControllerRadialTrial("superseded")
+    repeatDirect=direct==true and repeatDirect==true
+    if repeatDirect then self.controllerRadialRepeatSuccesses=0 end
     local function refuse(reason)
         self.controllerRadialTrialReason=reason
         pcall(emit,"Radial trial refused: "..reason)
@@ -1314,7 +1349,7 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct)
         -- Secure posthook cannot be removed; inert without a current trial.
         self.controllerRadialHookOwner=segment
     end
-    local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry,direct=direct==true}
+    local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry,direct=direct==true,repeatDirect=repeatDirect,completed=0}
     self.controllerRadialTrial=trial
     local ok=pcall(function()
         for _,event in ipairs(RADIAL_TRIAL_EVENTS) do
@@ -1346,7 +1381,10 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct)
     end)
     if not ok then self:StopControllerRadialTrial("setup-failed");return false,"setup-failed" end
     self.controllerRadialTrialReason="armed"
-    if trial.direct then
+    if trial.repeatDirect then
+        repeatTrace(trial,"armed","explicit-repeat")
+        pcall(emit,"Radial repeat trial armed. Close the panel; choose Quest & Maps, close Logres, and repeat. Toggle Radial Repeat Trial to stop.")
+    elseif trial.direct then
         pcall(emit,"Radial direct trial armed. Close the panel and choose Quest & Maps once. Do not close the stock map manually.")
     else pcall(emit,"Radial trial armed. Close the panel, choose Quest & Maps, then close the native map normally.") end
     return true,"armed"
@@ -1686,10 +1724,16 @@ function Panel:RunCommand(command)
         local sample=Logres.ControllerFoundation:Report(function(line) self:AddResult(line,run) end)
         if sample.lockdown==false then self:ArmControllerObservation(run) end
         return
-    elseif command=="controllerradialtrial" or command=="controllerradialdirect" then
+    elseif command=="controllerradialtrial" or command=="controllerradialdirect" or command=="controllerradialrepeat" then
+        local repeatDirect=command=="controllerradialrepeat"
+        if repeatDirect and RadialTrial.controllerRadialTrial and RadialTrial.controllerRadialTrial.repeatDirect then
+            RadialTrial:StopControllerRadialTrial("repeat-user-stopped")
+            self:AddResult("Radial repeat trial stopped; native Quest & Maps retained.",run)
+            return
+        end
         local native=Logres:GetModule("NativeAccess")
         if native then
-            RadialTrial:ArmControllerRadialTrial(native,function(line) self:AddResult(line,run) end,command=="controllerradialdirect")
+            RadialTrial:ArmControllerRadialTrial(native,function(line) self:AddResult(line,run) end,command~="controllerradialtrial",repeatDirect)
         else self:AddResult("Radial trial unavailable.",run) end
         return
     elseif command=="controllerpreview" then
@@ -2155,6 +2199,7 @@ function Panel:RefreshActionButtons()
         visible[#visible + 1] = {label="Controller Preview",command="controllerpreview"}
         visible[#visible + 1] = {label="Radial Map Trial",command="controllerradialtrial"}
         visible[#visible + 1] = {label="Radial Direct Trial",command="controllerradialdirect"}
+        visible[#visible + 1] = {label="Radial Repeat Trial",command="controllerradialrepeat"}
         for i = 1, #remainder do visible[#visible + 1] = remainder[i] end
     end
     if self.activePhase == "P" or self.activePhase == "H" then

@@ -1,0 +1,27 @@
+P0623 Session-scoped repeatable native radial dispatch
+Verified baseline: 7eb6dcc5b4961f414602de2d4d22802e9e4ea97e
+Candidate runtime version: 0.0.479-dev
+PREWRITE: 459/459 STATIC PASS
+POSTWRITE: 459/459 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0623_RADIAL_REPEAT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0623_radial_repeat_contract.py
+tools/test_p0622_radial_direct.lua
+P0623_MANIFEST.txt
