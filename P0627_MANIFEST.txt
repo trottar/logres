@@ -1,0 +1,28 @@
+P0627 Scoped automatic bag Back recovery
+Verified baseline: 3cce17608f2c29d091ac79ee8ec08427229f01fb
+Candidate runtime version: 0.0.483-dev
+PREWRITE: 463/463 STATIC PASS
+POSTWRITE: 463/463 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0627_BAG_BACK_RECOVERY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0627_bag_back_contract.py
+tools/test_p0627_bag_back.lua
+P0627_MANIFEST.txt

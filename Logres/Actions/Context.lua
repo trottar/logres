@@ -1136,13 +1136,21 @@ local function coreOnly()
     local methodOK,method=pcall(function() return manager.IsOnlyCoreBindingSetActive end)
     return methodOK and read(method,manager)==true
 end
+local function automaticNativeClear()
+    if read(IsAnyBagOpen)~=false then return false end
+    local ok,manager=pcall(function() return GamepadMode.FrameControlsManager end)
+    if not ok or not ordinary(manager) or manager==nil then return false end
+    local methodOK,method=pcall(function() return manager.GetShownFrameCount end)
+    return methodOK and read(method,manager)==0
+end
 local function eligible(native,trial)
     if not unlocked() or not native or not trial or trial.repeatDirect~=true
         or not Logres.ControllerRadialTrial or Logres.ControllerRadialTrial.controllerRadialTrial~=trial
         or not Logres.ControllerRadialTrial:IsChartBackContext(trial)
         or trial.native~=native or trial.stage~="armed" or not native:IsEnabled()
         or Logres:GetPreference("immersionEnabled")~=true or not Logres:NativeControllerActionsReady()
-        or not coreOnly() or native.worldMapPriorityOpen or native.worldMapPriorityPending
+        or not coreOnly() or (trial.automatic and not automaticNativeClear())
+        or native.worldMapPriorityOpen or native.worldMapPriorityPending
         or native.worldMapResume or native.liveMapPrepared~=true or native.liveMapPreparedInvalid
         or native.liveMapVisible~=true or native.liveMapRequested~=true or native.liveMapClosePending
         or not native.liveMapShell or not native:CanUsePreparedMap() then return false end
@@ -1214,10 +1222,18 @@ function Back:Release(reason)
     return true
 end
 function Back:ReleaseFor(native,reason)
+    local radial=Logres.ControllerRadialTrial
+    if radial and type(radial.CancelAutomaticBagBack)=="function" then
+        radial:CancelAutomaticBagBack(native)
+    end
     if self.lease and self.lease.native==native then return self:Release(reason) end
     return true
 end
 function Back:ReleaseShell(root)
+    local radial=Logres.ControllerRadialTrial
+    if radial and type(radial.CancelAutomaticBagBack)=="function" then
+        radial:CancelAutomaticBagBack(nil,root)
+    end
     if self.lease and self.lease.root==root then return self:Release("shell-hidden") end
     return true
 end

@@ -699,6 +699,7 @@ function Logres:CaptureBugIncident()
         "controllerRadialAutoEnabled", "controllerRadialAutoBlocked", "controllerRadialAutoSuccesses", "controllerRadialAutoCloses",
         "controllerRadialRepeatActive", "controllerRadialRepeatSuccesses",
         "controllerChartBackActive", "controllerChartBackPending", "controllerChartBackReason", "controllerChartBackRequests", "controllerChartBackCloses", "controllerChartBackFailures",
+        "controllerChartBackBagWaiting", "controllerChartBackBagReason", "controllerChartBackBagRestores",
         "liveMinimapWorldMapPriorityRegistered", "liveMinimapWorldMapPriorityOpen", "liveMinimapWorldMapResume", "liveMinimapWorldMapPriorityPending", "liveMinimapWorldMapPriorityReason", "liveMinimapWorldMapPriorityFailures",
         "liveMinimapForegroundCount", "liveMinimapForegroundPending", "liveMinimapForegroundReason", "liveMinimapForegroundFailures", "liveMinimapForegroundRefusals",
         "liveMinimapTrimLease", "liveMinimapTrimReason",
@@ -1116,6 +1117,7 @@ local function mapFrameSafe(frame)
     return ok and safe==true
 end
 local RADIAL_TRIAL_EVENTS={"Gamepad.ShowMainMenu","WorldMapOnShow","Gamepad.HideMainMenu","WorldMapOnHide"}
+local BAG_BACK_EVENTS={"ContainerFrame.OpenBag","ContainerFrame.CloseBag"}
 local function radialField(owner,key)
     if not mapOrdinary(owner) or owner==nil then return nil end
     local ok,value=pcall(function() return owner[key] end)
@@ -1168,6 +1170,8 @@ function RadialTrial:StopControllerRadialTrial(reason)
     local trial=self.controllerRadialTrial
     if not trial then return false end
     self.controllerRadialTrial=nil
+    if trial.bagBackWait then self:TraceAutomaticBagBack("trial-ended") end
+    trial.bagBackWait=nil;trial.chartBackRoot=nil
     if Logres.ControllerChartBack then pcall(Logres.ControllerChartBack.ReleaseFor,Logres.ControllerChartBack,trial.native,"radial-stopped") end
     self.controllerRadialTrialReason=reason
     -- P0625: an actual dispatch/setup/protected-action failure disables the
@@ -1186,6 +1190,11 @@ function RadialTrial:StopControllerRadialTrial(reason)
     if trial.registry then
         for _,event in ipairs(RADIAL_TRIAL_EVENTS) do
             pcall(trial.registry.UnregisterCallback,trial.registry,event,trial)
+        end
+        if trial.automatic then
+            for _,event in ipairs(BAG_BACK_EVENTS) do
+                pcall(trial.registry.UnregisterCallback,trial.registry,event,trial)
+            end
         end
     end
     repeatTrace(trial,"disarmed",reason)
@@ -1223,6 +1232,82 @@ local function automaticOpenChart(native)
     return native.liveMapRequested==true and native.liveMapVisible==true
         and not native.liveMapClosePending and not native.liveMapCombatStock
 end
+-- P0627: recovery belongs to the exact automatic chart handoff, not to
+-- Blizzard's binding stack. A real bag close gets one deferred observation;
+-- it can never acquire Back over an open bag or another native focus owner.
+function RadialTrial:TraceAutomaticBagBack(reason)
+    self.bagBackReason=reason
+    if type(Logres.TraceEvent)=="function" then
+        pcall(Logres.TraceEvent,Logres,"controller-chart-back","bag-recovery",{reason=reason,result=self.bagBackRestores or 0})
+    end
+end
+function RadialTrial:AutomaticBagBackContext(trial)
+    local native=trial.native
+    return self.controllerRadialTrial==trial and trial.automatic==true
+        and self.autoObserver~=nil and not self.autoSuspended and not self.autoBlocked
+        and trial.chartBackRoot~=nil and native.liveMapShell~=nil
+        and native.liveMapShell.root==trial.chartBackRoot
+        and radialContext(native) and Logres:NativeControllerActionsReady()
+        and native.worldMapPriorityRegistered and not native.worldMapPriorityOpen
+        and not native.worldMapPriorityPending and not native.worldMapResume
+        and native.liveMapPrepared and not native.liveMapPreparedInvalid
+        and automaticOpenChart(native) and native:CanUsePreparedMap()
+end
+function RadialTrial:RememberAutomaticBagBack(trial,reason)
+    if not self:AutomaticBagBackContext(trial) then return false end
+    -- Replace the token on a genuine new open. An older deferred close
+    -- cannot act on the newer bag session, even if the chart root is reused.
+    trial.bagBackWait={root=trial.chartBackRoot}
+    self:TraceAutomaticBagBack(reason)
+    return true
+end
+function RadialTrial:CancelAutomaticBagBack(native,root)
+    local trial=self.controllerRadialTrial
+    if not trial or not trial.automatic or not trial.chartBackRoot
+        or (native and trial.native~=native) or (root and trial.chartBackRoot~=root) then return end
+    if trial.bagBackWait then self:TraceAutomaticBagBack("chart-ended") end
+    trial.chartBackRoot=nil;trial.bagBackWait=nil
+end
+function RadialTrial:ObserveAutomaticBagEvent(trial,event)
+    if self.controllerRadialTrial~=trial or not trial.automatic then return end
+    if event=="ContainerFrame.OpenBag" then
+        self:RememberAutomaticBagBack(trial,"bag-open-observed")
+        return
+    end
+    local token=trial.bagBackWait
+    if event~="ContainerFrame.CloseBag" or not token or token.queued then return end
+    token.queued=true
+    self:QueueControllerRadialTrial(trial,token)
+end
+function RadialTrial:CompleteAutomaticBagBack(trial,token)
+    if self.controllerRadialTrial~=trial or trial.bagBackWait~=token then return end
+    token.queued=false
+    local open=radialRead(IsAnyBagOpen)
+    if open==true then self:TraceAutomaticBagBack("bag-still-open");return end
+    -- Consume this closure even on refusal; no retry timer or reassertion.
+    trial.bagBackWait=nil
+    if open~=false then self:TraceAutomaticBagBack("bag-state-unavailable");return end
+    local root,segment=radialOwners()
+    if not self:AutomaticBagBackContext(trial) or token.root~=trial.chartBackRoot
+        or trial.stage~="armed" or root~=trial.root or segment~=trial.segment
+        or radialCall(root,"IsShown")~=false then
+        self:TraceAutomaticBagBack("bag-recovery-context-refused");return
+    end
+    -- Exact-build native focus manager processes CloseBag in an independent
+    -- callback. Its registered focus count must be clear after dispatch.
+    local manager=radialField(GamepadMode,"FrameControlsManager")
+    if radialCall(manager,"GetShownFrameCount")~=0 then
+        self:TraceAutomaticBagBack("bag-recovery-native-focus");return
+    end
+    local back=Logres.ControllerChartBack
+    if not back or back.pending then self:TraceAutomaticBagBack("bag-recovery-back-unavailable");return end
+    if back.lease then self:TraceAutomaticBagBack("bag-back-already-active");return end
+    local ok,result=pcall(back.Arm,back,trial.native,trial)
+    if self.controllerRadialTrial~=trial then return end
+    if not ok or result~=true then self:TraceAutomaticBagBack("bag-recovery-arm-refused");return end
+    self.bagBackRestores=(self.bagBackRestores or 0)+1
+    self:TraceAutomaticBagBack("bag-back-restored")
+end
 function RadialTrial:CompleteControllerRadialTrial(trial)
     local native=trial.native
     if self.controllerRadialTrial~=trial then return end
@@ -1256,6 +1341,11 @@ function RadialTrial:CompleteControllerRadialTrial(trial)
             trial.stage="armed"
             self.controllerRadialTrialReason="direct-chart-open-requested"
             repeatTrace(trial,"handoff","direct-chart-open-requested")
+            if trial.automatic then
+                trial.chartBackRoot=native.liveMapShell and native.liveMapShell.root
+                trial.bagBackWait=nil
+                if radialRead(IsAnyBagOpen)==true then self:RememberAutomaticBagBack(trial,"chart-open-with-bag") end
+            end
             if Logres.ControllerChartBack then pcall(Logres.ControllerChartBack.Arm,Logres.ControllerChartBack,native,trial) end
             pcall(trial.emit,"Radial repeat trial: direct-chart-open-requested; close Logres before selecting again.")
         else
@@ -1331,17 +1421,26 @@ function RadialTrial:CompleteAutomaticRadialCancel(trial)
     trial.stage="armed";trial.closeIntent=nil;trial.closeQueued=nil
     local back=Logres.ControllerChartBack
     if not back or back.pending or back.lease then self:StopControllerRadialTrial("sequence-refused");return end
+    if radialRead(IsAnyBagOpen)==true and self:RememberAutomaticBagBack(trial,"radial-yielded-to-bag") then
+        -- The known bag wedge is a recoverable native modal. Keep the
+        -- automatic trial armed, with no Back lease, until its real close.
+        self.controllerRadialTrialReason="radial-cancel-chart-retained-bag"
+        repeatTrace(trial,"cancel","radial-cancel-chart-retained-bag")
+        return
+    end
     local ok,result=pcall(Logres.ControllerChartBack.Arm,Logres.ControllerChartBack,native,trial)
     if self.controllerRadialTrial~=trial then return end
     if not ok or result~=true then self:StopControllerRadialTrial("sequence-refused");return end
+    trial.bagBackWait=nil
     self.controllerRadialTrialReason="radial-cancel-chart-retained"
     repeatTrace(trial,"cancel","radial-cancel-chart-retained")
 end
-function RadialTrial:QueueControllerRadialTrial(trial)
+function RadialTrial:QueueControllerRadialTrial(trial,bagToken)
     local consumed=false
     local function deferred()
         if consumed or self.controllerRadialTrial~=trial then return end
         consumed=true -- a retained callback cannot dispatch a later selection
+        if bagToken then self:CompleteAutomaticBagBack(trial,bagToken);return end
         if trial.stage=="direct-close-deferred" then self:RequestControllerRadialDirectClose(trial)
         elseif trial.stage=="native-close-deferred" then self:CompleteControllerRadialTrial(trial)
         elseif trial.stage=="radial-cancel-deferred" then self:CompleteAutomaticRadialCancel(trial) end
@@ -1452,6 +1551,13 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect,au
             if not automatic or name~="Gamepad.ShowMainMenu" then
                 local result=registry:RegisterCallback(name,function() self:ObserveControllerRadialEvent(trial,name) end,trial)
                 if not mapOrdinary(result) or result==false then error("radial registration refused") end
+            end
+        end
+        if automatic then
+            for _,event in ipairs(BAG_BACK_EVENTS) do
+                local name=event
+                local result=registry:RegisterCallback(name,function() self:ObserveAutomaticBagEvent(trial,name) end,trial)
+                if not mapOrdinary(result) or result==false then error("bag event registration refused") end
             end
         end
         trial.events=automatic and self.autoEvents or CreateFrame("Frame")
