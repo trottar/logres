@@ -564,7 +564,7 @@ function Logres:CaptureBugIncident()
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
-    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petYielded","petYieldReason","glyphRequests","reason","refreshes","failures"})
+    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petYielded","petYieldReason","glyphRequests","reason","refreshes","failures"})
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
     end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
@@ -2514,21 +2514,21 @@ local function controllerBuildGroups(view,style)
             tile.count:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",-2,2);tile.count:SetTextColor(.98,.86,.63,1)
             tile.active=tile:CreateTexture(nil,"OVERLAY");tile.active:SetTexture(style.assets.checked)
             tile.active:SetAllPoints(tile);tile.active:Hide()
-            -- Native glyphs and held-layer outline are independent of
-            -- current-action/checked art and sit above the cooldown swipe.
+            -- Native glyphs sit above the cooldown swipe. Held-layer
+            -- aura and individual action feedback are separate surfaces.
             local feedback=CreateFrame("Frame",nil,tile);feedback:SetAllPoints(tile)
             feedback:SetFrameLevel(tile.cooldown:GetFrameLevel()+1);feedback:EnableMouse(false)
             tile.glyph=feedback:CreateTexture(nil,"OVERLAY");tile.glyph:SetPoint("TOPRIGHT",tile,"TOPRIGHT",1,1);tile.glyph:Hide()
+            -- P0642: a low-alpha exterior aura BELOW the icon, checked
+            -- overlay, cooldown and glyph. Held layer is not a pressed
+            -- button; do not obscure the individual action feedback.
             tile.layerFocus={}
-            for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
-                local line=feedback:CreateTexture(nil,"OVERLAY");line:SetColorTexture(1,.79,.32,.96)
-                if edge=="TOP" or edge=="BOTTOM" then
-                    line:SetPoint(edge.."LEFT",tile,edge.."LEFT",0,0);line:SetPoint(edge.."RIGHT",tile,edge.."RIGHT",0,0);line:SetHeight(2)
-                else
-                    line:SetPoint("TOP"..edge,tile,"TOP"..edge,0,0);line:SetPoint("BOTTOM"..edge,tile,"BOTTOM"..edge,0,0);line:SetWidth(2)
-                end
-                line:Hide();tile.layerFocus[#tile.layerFocus+1]=line
-            end
+            local aura=tile:CreateTexture(nil,"BACKGROUND",nil,-2)
+            aura:SetTexture(style.assets.flash);aura:SetBlendMode("ADD")
+            aura:SetVertexColor(1,.83,.48,1);aura:SetAlpha(.32)
+            aura:SetPoint("TOPLEFT",tile,"TOPLEFT",-4,4)
+            aura:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",4,-4)
+            aura:Hide();tile.layerFocus[1]=aura
             group.tiles[i]=tile
         end
         for i=1,2 do
@@ -2609,7 +2609,7 @@ local function controllerHighlightLayer(view,selected)
             for _,line in ipairs(tile.layerFocus) do line:SetShown(selected==recipe.key) end
         end
         for _,label in ipairs(group.labels) do
-            if selected==recipe.key then label:SetTextColor(1,.89,.56,1) else label:SetTextColor(.98,.80,.49,1) end
+            if selected==recipe.key then label:SetTextColor(1,.85,.52,1) else label:SetTextColor(.98,.80,.49,1) end
         end
     end
 end

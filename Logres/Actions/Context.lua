@@ -2202,55 +2202,80 @@ local function petClass()
         if ok and controllerOrdinary(token) and (token=="HUNTER" or token=="WARLOCK") then return token end
     end
 end
--- A localized command is presentation evidence only, not native route
--- coverage. Never classify a pet spell by its display name.
-local function petCommandIndex(name,token,spell)
-    if type(name)~="string" then return nil end
-    if PET_INDEX[name] and bool(token)==true then return PET_INDEX[name],name end
-    if spell~=nil then return nil end
-    if name=="PET_MODE_DEFENSIVE" and bool(token)==true then return 5 end
-    local index
-    for canonical,i in pairs(PET_INDEX) do
-        local label=field(_G,canonical)
-        if type(label)=="string" and name==label then
-            if index and index~=i then return nil end
-            index=i
+-- P0642: command identity is independent of the spell-ID field. A
+-- restricted auxiliary field cannot discard an ordinary command token.
+-- Localized names / exact icon tokens are visual-only evidence: they do
+-- not prove that the native command flyout can execute the slot.
+local function petCommandIndex(name,token,spell,icon)
+    local nameKnown=controllerOrdinary(name)
+    if nameKnown and type(name)=="string" then
+        if PET_INDEX[name] then
+            return PET_INDEX[name],bool(token)==true and name or nil
         end
+        if name=="PET_MODE_DEFENSIVE" and bool(token)==true then return 5 end
     end
-    return index
+    -- A readable spell ID is not a command. Do not infer a command from
+    -- its localized spell name or a shared spell texture.
+    local spellKnown=controllerOrdinary(spell)
+    if spellKnown and spell~=nil and spell~=0 then return nil end
+    if nameKnown and type(name)=="string" and spellKnown then
+        local index
+        for canonical,i in pairs(PET_INDEX) do
+            local label=field(_G,canonical)
+            if type(label)=="string" and name==label then
+                if index and index~=i then return nil end
+                index=i
+            end
+        end
+        if index then return index end
+    end
+    -- The native token flag + literal native texture token is independent
+    -- presentation evidence even when the name/spell field is restricted.
+    -- Do not match arbitrary icon paths or spell texture IDs to commands.
+    if bool(token)==true and controllerOrdinary(icon) and type(icon)=="string" then
+        for i,key in ipairs(PET_ICON_GLOBALS) do if icon==key then return i end end
+    end
 end
 local function petModel(unit)
-    if read(PetHasActionBar)~=true then return nil,0,false,"pet-bar-unavailable" end
-    if not petClass() then return nil,0,false,"pet-class-unverified" end
+    if read(PetHasActionBar)~=true then return nil,0,false,"pet-bar-unavailable","-" end
+    local class=petClass()
     local n=read(function() return NUM_PET_ACTION_SLOTS end)
-    if not integer(n,1,16) or not controllerOrdinary(GetPetActionInfo) or type(GetPetActionInfo)~="function" then return nil,0,false,"pet-source-unavailable" end
-    local rows,count,covered={},0,true
-    -- Native class-action methods exist only after the Hunter/Warlock
-    -- mixins initialize. Retain keyboard fallback for any uncovered slot.
+    if not integer(n,1,16) or not controllerOrdinary(GetPetActionInfo) or type(GetPetActionInfo)~="function" then return nil,0,false,"pet-source-unavailable","-" end
+    local rows,count,covered,states={},0,true,{}
+    -- Class capability determines native execution coverage, not whether
+    -- independently readable pet commands may be presented.
     local left,right=field(unit,"LeftClassAction"),field(unit,"RightClassAction")
     local nativeCommands=field(field(_G,"GamepadPetActionFlyout"),"buttonFromAction")
     local nativeSpells=field(_G,"GamepadPetSpellFlyout")
-    covered=type(field(left,"HasAvailablePetActions"))=="function" and type(field(right,"PET_BAR_UPDATE"))=="function"
+    local owners=class~=nil and type(field(left,"HasAvailablePetActions"))=="function" and type(field(right,"PET_BAR_UPDATE"))=="function"
         and nativeCommands~=nil and nativeSpells~=nil
+    covered=owners
     for slot=1,n do
         local ok,name,icon,token,active,_,_,spell=pcall(GetPetActionInfo,slot)
-        if not ok or not controllerOrdinary(name) or not controllerOrdinary(icon) or not controllerOrdinary(spell) then
-            covered=false
+        if not ok then covered=false;states[slot]="F"
         else
-            local i,canonical=petCommandIndex(name,token,spell)
+            local i,canonical=petCommandIndex(name,token,spell,icon)
             if i then
                 local resolved=petTexture(icon,i)
-                if rows[i] or not resolved then covered=false
-                else rows[i]={texture=resolved,active=bool(active)==true};count=count+1 end
-                if not canonical or not field(nativeCommands,canonical) then covered=false end
+                if rows[i] or not resolved then covered=false;states[slot]="D"
+                else
+                    rows[i]={texture=resolved,active=bool(active)==true};count=count+1
+                    if owners and canonical and field(nativeCommands,canonical) then states[slot]="C"
+                    else covered=false;states[slot]="P" end
+                end
+            elseif not controllerOrdinary(name) or not controllerOrdinary(icon) or not controllerOrdinary(spell) then
+                covered=false;states[slot]="R"
             elseif name~=nil or icon~=nil or spell~=nil then
-                -- Native right class action handles pet spells; an unknown
-                -- command (including alternate stance tokens) is not proof.
-                if not integer(spell,1,2147483647) then covered=false end
-            end
+                -- Native spell flyout uses an ordinary positive spell ID.
+                -- Unknown commands are not assigned guessed radial sectors.
+                if owners and integer(spell,1,2147483647) then states[slot]="S"
+                else covered=false;states[slot]="U" end
+            else states[slot]="E" end
         end
     end
-    return count>0 and rows or nil,count,covered and count>0,count==0 and "pet-no-readable-commands" or (covered and "pet-native-coverage" or "pet-partial-coverage")
+    local reason=count==0 and "pet-no-readable-commands" or (covered and "pet-native-coverage" or "pet-partial-coverage")
+    -- Fixed classification codes only, never raw or restricted payloads.
+    return count>0 and rows or nil,count,covered and count>0,reason,table.concat(states),owners
 end
 function HUD:Source()
     if not nativeBuild() or Logres:GetPreference("immersionEnabled")~=true
@@ -2299,8 +2324,8 @@ function HUD:Model(source)
     -- Native page cycling uses a contextual chord; display the verified
     -- page number, not an invented binding. Actual chord remains stock.
     utility[6]={label="Page "..source.page}
-    local pet,petCount,petCovered,petReason=petModel(source.unit);model.pet=pet
-    return model,nil,slots,populated,petCount,petCovered,petReason
+    local pet,petCount,petCovered,petReason,petSlots,petOwners=petModel(source.unit);model.pet=pet
+    return model,nil,slots,populated,petCount,petCovered,petReason,petSlots,petOwners
 end
 -- Only release the existing owned keyboard pet presentation when the
 -- normal native controller class actions cover every populated pet slot.
@@ -2338,7 +2363,7 @@ function HUD:Refresh(reason)
             local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
         end
-        local model,why,slots,populated,pet,petCovered,petReason= self:Model(source)
+        local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners= self:Model(source)
         if not model then self:PetYield(false);self:Hide(why);return true end
         self.glyphRequests=Logres.ControllerHUDVisual.Paint(self.view,model) or 0
         if not self.armed then return true end -- blocked event may have cancelled during a setter
@@ -2354,7 +2379,7 @@ function HUD:Refresh(reason)
         self.view:Show();if not self.armed then self.view:Hide();return true end
         self.shown=true;self.reason="live-comparison";self.page=source.page;self.layer=source.layer
         self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
-        self.petReason=petReason
+        self.petReason=petReason;self.petSlotClasses=petSlots;self.petNativeOwners=petOwners==true
         self:PetYield(petCovered==true)
         return true
     end)
@@ -2431,7 +2456,8 @@ function HUD:GetAudit()
     return {armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
-        petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0}
+        petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,
+        petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true}
 end
 end
 -- End P0640 live controller HUD adapter.

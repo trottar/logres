@@ -4,7 +4,7 @@ local function file(path) local f=assert(io.open(repo.."/"..path));local s=f:rea
 local source=file("Logres/Integration/Layout.lua")
 local layout=assert(source:match("(local ACTION_BAR_LAYOUT = .-)\n%-%- Check the authored"))
 local Layout={};assert(load("local Layout=...\n"..layout))(Layout)
-local style={buttonSize=42,buttonGap=5,artOverscan=2,iconInset=4,assets={frame="sample.tga",checked="checked.tga"}}
+local style={buttonSize=42,buttonGap=5,artOverscan=2,iconInset=4,assets={frame="sample.tga",checked="checked.tga",flash="flash.tga"}}
 local secret={}
 local visible,ready,events,subscribed=true,true,0,0
 local Panel={activePhase="H"}
@@ -46,7 +46,8 @@ local function frame(kind,parent,template)
     function m:SetScript(k,fn) self.scripts[k]=fn end
     function m:RegisterEvent(k) if not self.events[k] then events=events+1;self.events[k]=true end end
     function m:UnregisterAllEvents() for _ in pairs(self.events) do events=events-1 end;self.events={} end
-    function m:CreateTexture() return frame("Texture",self) end
+    function m:CreateTexture(_,layer,_,sublevel) local t=frame("Texture",self);t.drawLayer=layer;t.sublevel=sublevel;return t end
+    function m:SetBlendMode(mode) self.blend=mode end
     function m:CreateFontString() return frame("FontString",self) end
     return setmetatable(o,{__index=m})
 end
@@ -161,6 +162,11 @@ assert(not live.groups.utility.shown and not live.groups.pet.tiles[1].shown and 
 assert(first.glyph.shown and first.glyph.atlas=="gamepad-ps-dpadleft-normal" and first.key.text=="")
 visual.Highlight(live,"bar4");assert(live.groups.bar4.tiles[1].layerFocus[1].shown and not first.layerFocus[1].shown)
 visual.Highlight(live,"primary");assert(first.layerFocus[1].shown and not live.groups.bar4.tiles[1].layerFocus[1].shown)
+local aura=first.layerFocus[1]
+assert(#first.layerFocus==1 and aura.drawLayer=="BACKGROUND" and aura.sublevel==-2 and aura.parent==first)
+assert(aura.texture=="flash.tga" and aura.alpha==.32 and aura.blend=="ADD" and first.active.shown and first.cooldown.shown and first.glyph.shown)
+assert(aura.points[1][4]==-4 and aura.points[2][4]==4)
+visual.Highlight(live,nil);assert(not aura.shown and first.active.shown and first.glyph.shown)
 visual.Paint(live,{primary={{texture=123457}}});assert(first.icon.texture==123457 and first.count.text=="" and not first.cooldown.shown and not first.active.shown and not first.glyph.shown and not live.groups.pet.shown)
 
 local controls={};for _,f in ipairs(objects) do if f.kind=="Button" then controls[f.text]=f end end

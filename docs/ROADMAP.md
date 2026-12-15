@@ -2851,3 +2851,6 @@ P0639 `9969c92` verified; user accepts final preview. P0640 shared approved geom
 
 ## P0641 — Controller glyphs, active layer and pet handoff (2026-12-15)
 P0640 `0ce4e36` screenshot live icons/count/cooldown visual scoped; user reports pet grid remains/radial absent/text keys and requests held-layer highlight. P0641 actual device glyphs, native active-layer gold outline, guarded pet token/path/class source and reversible OOC keyboard pet yield only with complete native coverage; stock action restore first, pet unit independent, native crossbar comparison retained. Client UNVERIFIED, L-098 OPEN. Evidence: docs/memory/evidence/P0641_CONTROLLER_FEEDBACK.md.
+
+## P0642 — Subtle controller layer aura and independent pet command evidence (2026-12-15)
+P0641 `7b07094` user reports glyph/layer works, pet grid/radial FAIL again and highlight obscures action feedback. P0642 soft gold background aura; independent ordinary pet command/token rendering and complete native route coverage gates, fixed per-slot refusal classes, existing OOC stock-first fallback retained. Client UNVERIFIED, L-098 OPEN. Evidence: docs/memory/evidence/P0642_CONTROLLER_PET_AURA.md.

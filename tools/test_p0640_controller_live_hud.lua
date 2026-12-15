@@ -56,16 +56,20 @@ C_ActionBar={HasAction=function(id) if restrictedSlot then return secret end;ret
     GetActionDisplayCount=function() return restrictedCount and secret or "2" end,
     GetActionCooldownDuration=function() return duration end}
 for _,key in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do C_ActionBar[key]=function() return special end end
-local pet=true;local class="HUNTER";function UnitExists() return pet end;function PetHasActionBar() return pet end;function UnitClassBase() return class end;function UnitClass() return "Localized", "HUNTER" end
+local pet=true;local class="HUNTER";local unknownClass=false;function UnitExists() return pet end;function PetHasActionBar() return pet end;function UnitClassBase() return class end;function UnitClass() return "Localized", unknownClass and secret or "HUNTER" end
 NUM_PET_ACTION_SLOTS=10
 local petNames={"PET_ACTION_ATTACK","PET_ACTION_FOLLOW","PET_ACTION_MOVE_TO","PET_MODE_PASSIVE","PET_MODE_DEFENSIVEASSIST","PET_MODE_ASSIST","spell"}
-local restrictedPet=false
+local restrictedPet,restrictedSpell,restrictedCommandIcon,iconOnly=false,false,false,false
 PET_FOLLOW_TEXTURE="Interface\\Icons\\Ability_Tracking"
+PET_ATTACK_TEXTURE="Interface\\Icons\\Ability_GhoulFrenzy"
 PET_MODE_DEFENSIVEASSIST="Defensive"
 local alternateName=false
 function GetPetActionInfo(i)
     local n=petNames[i];if not n then return end
     if restrictedPet and i==1 then return secret,4001,true,true end
+    if iconOnly and i==1 then return secret,"PET_ATTACK_TEXTURE",true,true,nil,nil,secret end
+    if restrictedSpell and i==1 then return n,4001,true,true,nil,nil,secret end
+    if restrictedCommandIcon and i==1 then return n,secret,true,true end
     if i==2 then return n,PET_FOLLOW_TEXTURE,true,false end
     if alternateName and i==5 then return "Defensive",4005,false,false end
     return n,4000+i,i<=6,i==1,nil,nil,i==7 and 101 or nil
@@ -104,6 +108,11 @@ assert(h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[
 alternateName=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petReason=="pet-partial-coverage")
 alternateName=false;restrictedPet=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==5 and not h.petYielded)
 restrictedPet=false;class=nil;h:OnEvent("PET_UI_UPDATE");assert(h.petCommands==6 and h.petYielded);class="HUNTER"
+restrictedSpell=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and h.petYielded and h.petSlotClasses=="CCCCCCSEEE" and h.petNativeOwners);restrictedSpell=false
+restrictedCommandIcon=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and h.petYielded and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);restrictedCommandIcon=false
+iconOnly=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petSlotClasses=="PCCCCCSEEE" and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);iconOnly=false
+unknownClass=true;class=secret;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and not h.petNativeOwners and h.petSlotClasses=="PPPPPPUEEE");unknownClass=false;class="HUNTER"
+h:OnEvent("PET_BAR_UPDATE");assert(h.petYielded and h.petSlotClasses=="CCCCCCSEEE")
 glyphStyle="xbox1";h:OnEvent("GAME_PAD_CONNECTED");assert(h.view.model.primary[5].glyph=="gamepad-xbox1-pad3-normal")
 active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.layer=="bar4" and h.view.highlight=="bar4" and h.view.groups.bar4.alpha==1)
 active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.highlight=="primary")
