@@ -1384,6 +1384,7 @@ function Focus:ClearVisual(token)
             if region then pcall(region.Hide,region) end
         end
         for _,edge in ipairs(visual.edges) do pcall(edge.Hide,edge) end
+        for _,edge in ipairs(visual.selectionEdges or {}) do pcall(edge.Hide,edge) end
     end
 end
 function Focus:End(reason)
@@ -1502,6 +1503,8 @@ function Focus:EnsureVisual(root,chart)
             host=CreateFrame("Frame",nil,root)
             host:SetAllPoints(root);host:SetFrameStrata("DIALOG")
             host:EnableMouse(false);host:EnableMouseWheel(false)
+            -- P0631: selection ink remains legible on translucent parchment.
+            if type(host.SetIgnoreParentAlpha)=="function" then host:SetIgnoreParentAlpha(true) end
         end
         visual.mark=host:CreateTexture(nil,"OVERLAY",nil,7)
         local chevron=Logres.Theme and Logres.Theme.questDialogue
@@ -1513,6 +1516,24 @@ function Focus:EnsureVisual(root,chart)
             visual.mark:SetSize(7,7);visual.mark:SetRotation(math.pi/4)
         end
         visual.mark:SetVertexColor(1,0.78,0.26,1);visual.mark:Hide()
+        if chart then
+            -- Gold selector plus dark-backed outline around the actual target.
+            -- The outline is decorative only, even for tiny map pins.
+            if type(chevron)=="string" and chevron~="" then visual.mark:SetSize(16,26)
+            else visual.mark:SetSize(11,11) end
+            visual.selectionEdges={}
+            for layer=1,2 do
+                for i=1,4 do
+                    local edge=host:CreateTexture(nil,"OVERLAY",nil,layer==1 and 5 or 6)
+                    visual.selectionEdges[#visual.selectionEdges+1]=edge
+                    edge:Hide();edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+                    if layer==1 then edge:SetVertexColor(.09,.055,.025,1)
+                    else edge:SetVertexColor(1,.82,.32,1) end
+                    if i<=2 then edge:SetHeight(layer==1 and 5 or 2.5)
+                    else edge:SetWidth(layer==1 and 5 or 2.5) end
+                end
+            end
+        end
         for i=1,4 do
             local edge=host:CreateTexture(nil,"OVERLAY",nil,6)
             visual.edges[i]=edge;edge:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -1545,6 +1566,7 @@ function Focus:EnsureVisual(root,chart)
         -- All partially created regions were hidden immediately after setup.
         for _,region in pairs(visual) do if region~=visual.edges then pcall(function() region:Hide() end) end end
         for _,edge in ipairs(visual.edges) do pcall(edge.Hide,edge) end
+        for _,edge in ipairs(visual.selectionEdges or {}) do pcall(edge.Hide,edge) end
         return nil
     end
     return visual
@@ -1564,13 +1586,31 @@ function Focus:Refresh(token)
             if node.id==token.selected then chosen=node end
         end
     end
-    chosen=chosen or clean[1]
+    if not chosen and token.spec.kind=="chart" then
+        for _,node in ipairs(clean) do if not node.transient then chosen=node;break end end
+    elseif not chosen then chosen=clean[1] end
     if not chosen then return false end
     token.nodes=clean;token.selected=chosen.id;token.current=chosen
     local v=self.visuals[token.spec.root]
     if not v then return false end
     local painted=pcall(function()
         v.mark:ClearAllPoints();v.mark:SetPoint("RIGHT",chosen.button,"LEFT",-4,0);v.mark:Show()
+        for i,edge in ipairs(v.selectionEdges or {}) do
+            local side=(i-1)%4+1
+            edge:ClearAllPoints()
+            if side<=2 then
+                local y=side==1 and "TOP" or "BOTTOM"
+                local offset=side==1 and 3 or -3
+                edge:SetPoint(y.."LEFT",chosen.button,y.."LEFT",-3,offset)
+                edge:SetPoint(y.."RIGHT",chosen.button,y.."RIGHT",3,offset)
+            else
+                local x=side==3 and "LEFT" or "RIGHT"
+                local offset=side==3 and -3 or 3
+                edge:SetPoint("TOP"..x,chosen.button,"TOP"..x,offset,3)
+                edge:SetPoint("BOTTOM"..x,chosen.button,"BOTTOM"..x,offset,-3)
+            end
+            edge:Show()
+        end
         v.nav:Show();v.actions:Show()
         for _,edge in ipairs(v.edges) do edge:Show() end
     end)
@@ -1825,8 +1865,11 @@ function Chart:Targets(native)
         if #nodes==0 then button("professions",craft.button) end
         return nodes
     end
-    add("location",shell.locationHeader,function() return self:NativeModal(native,"world-map",function() shell:OpenWorldMap() end) end)
+    -- P0631: a new chart lease (or lost marker) begins at the fixed left
+    -- tracking control, then the location header if tracking is unavailable.
+    -- All fixed controls precede transient map targets.
     button("tracking",shell.chartTrackingButton)
+    add("location",shell.locationHeader,function() return self:NativeModal(native,"world-map",function() shell:OpenWorldMap() end) end)
     hover("experience",shell.progressionXPPlate)
     hover("camp",shell.progressionHearthPlate)
     if craft and craft.running then button("professions",craft.button) end
@@ -1846,6 +1889,8 @@ function Chart:Targets(native)
     button("zoom-out",shell.minus,function() return call(shell.minus,"IsEnabled")==true end)
     for i,f in ipairs(shell.zoomStops or {}) do button("zoom:"..i,f) end
     button("zoom-in",shell.plus,function() return call(shell.plus,"IsEnabled")==true end)
+    button("close",shell.close)
+    local fixedCount=#nodes
     hover("player",shell.cleanBlipCue,function() return shell.cleanBlipCue.chartHoverReady==true end)
     local overlay=Logres.LiveMinimapQuests
     if overlay and overlay.shellRoot==shell.root and overlay.presented then
@@ -1867,17 +1912,22 @@ function Chart:Targets(native)
             end
         end
     end
-    button("close",shell.close)
+    for i=fixedCount+1,#nodes do nodes[i].transient=true end
     return nodes
 end
 function Chart:ValidateSelection()
     local focus=Logres.ControllerPanelFocus
     local t=focus and focus.token
-    if not t or t.spec.kind~="chart" or not t.bound or t.dispatching or t.invalidated or not t.current then return end
+    if not t or t.spec.kind~="chart" or not t.bound or t.dispatching or not t.current then return end
     if t.current.valid and read(t.current.valid)~=true then
-        t.invalidated=true;self:ClearTip()
-        local v=focus.visuals[t.spec.root]
-        if v and v.mark then v.mark:Hide() end
+        -- A recycled or withdrawn pin must not strand an invisible selection.
+        -- Recover once on the existing render/clear notification, not by polling.
+        -- The first confirm after invalidation remains refused, even though the
+        -- fallback is now visible. Directional input may move normally.
+        t.invalidated=true;t.selected=nil;self:ClearTip()
+        if not self.native or not self:Ready(self.native,t.spec.root,nil) or not focus:Refresh(t) then
+            focus:ClearVisual(t)
+        else focus:Trace("chart-selection-recovered") end
     end
 end
 function Chart:Edge(native,command,node)

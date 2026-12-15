@@ -1739,6 +1739,7 @@ do
             hideChartMarkerTooltip(frame);frame:Hide()
         end
         self.territoryHoverCount=0
+        if Logres.ControllerChartFocus then Logres.ControllerChartFocus:ValidateSelection() end
     end
     function Overlay:BuildTerritoryHover()
         self.territoryHoverFrames={}
@@ -1926,6 +1927,7 @@ do
             if button.focusHalo then button.focusHalo:Hide() end
             button.choices=nil;button:EnableMouse(false);button:Hide();hideTooltip(button)
         end
+        if Logres.ControllerChartFocus then Logres.ControllerChartFocus:ValidateSelection() end
     end
     function Overlay:Stop(reason)
         if self.cleanBlipOwner then self.cleanBlipOwner:UpdateCleanBlipView(nil) end
@@ -2984,6 +2986,7 @@ do
         self.detailWaypointShown=false;self.detailWaypointArt=false;self.detailWaypointEdge=false;self.detailWaypointEdgeConflict=false
         self.detailServiceCollisionOffsetCount=0;self.detailServiceCollisionOmittedCount=0
         self.detailReason=reason or "inactive";self.detailServiceReason="inactive"
+        if Logres.ControllerChartFocus then Logres.ControllerChartFocus:ValidateSelection() end
     end
     function Overlay:InvalidateDetails()
         -- Immediately discard data from the old group, life or waypoint state.

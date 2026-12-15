@@ -50,6 +50,7 @@ local function frame(parent,name)
     function methods:CreateTexture() return frame(self) end
     function methods:CreateFontString() return frame(self) end
     function methods:SetText(text) self.text=text end
+    function methods:SetIgnoreParentAlpha(value) self.ignoreParentAlpha=value end
     function methods:ClearAllPoints() self.points={} end
     function methods:SetPoint(...)
         local p={...};self.points[#self.points+1]=p
@@ -132,7 +133,7 @@ local function button(parent,x,y,fn)
 end
 local function tip(f) GameTooltip:SetOwner(f);GameTooltip:SetText("info");GameTooltip:Show() end
 s.locationHeader=button(root,0,100)
-s.chartTrackingButton=button(root,30,100,function() s.chartTrackingMenu:Show() end)
+s.chartTrackingButton=button(root,-30,100,function() s.chartTrackingMenu:Show() end)
 s.chartTrackingMenu=frame(root);s.chartTrackingMenu:Hide()
 local toggles=0
 s.chartTrackingRows[1]=button(s.chartTrackingMenu,30,70,function() toggles=toggles+1 end)
@@ -179,19 +180,40 @@ local function active(id)
 end
 local function open()
     count=0;activeFrame=nil;core=true;bag=false;mode=true;combat=false;native:RequestLiveMinimap(true)
-    assert(B:Arm(native,trial));flush();active("location")
+    assert(B:Arm(native,trial));flush();active("tracking")
 end
-open();press("PADRIGHT");active("tracking");press("PAD1");active("tracking:1");press("PAD1");assert(toggles==1);press("PAD2");assert(not s.chartTrackingMenu.shown);active()
+open();local visual=F.visuals[root];assert(#visual.selectionEdges==8 and visual.mark.parent.ignoreParentAlpha)
+local function outline(id)
+    active(id)
+    local target=F.token.current.button
+    assert(visual.mark.shown and visual.mark.points[1][2]==target)
+    for _,edge in ipairs(visual.selectionEdges) do
+        assert(edge.shown and edge.points[1][2]==target and edge.points[2][2]==target)
+    end
+end
+outline("tracking");for i=1,6 do press("PADLEFT");outline("tracking") end
+press("PADRIGHT");outline("location");for i=1,12 do press("PADRIGHT");outline(F.token.selected) end
+for i=1,12 do press("PADLEFT");outline(F.token.selected) end
+select("tracking");press("PAD1");active("tracking:1");press("PAD1");assert(toggles==1);press("PAD2");assert(not s.chartTrackingMenu.shown);active()
 select("experience");press("PAD1");assert(GameTooltip.shown);press("PAD2");assert(not GameTooltip.shown and root.shown)
 select("zoom-in");press("PAD1");assert(zoom==1)
 select("professions");press("PAD1");active("craft:1:Fishing");press("PAD1");assert(GameTooltip.title=="Fishing");press("PAD2");press("PAD2");assert(not c.open and root.shown)
 select("quests");press("PAD1");active("quest:auto");press("PADDOWN");active("quest:11");press("PAD1");assert(choices==1);press("PADDOWN");active("quest:12");press("PADDOWN");active("quest:13");press("PADUP");active("quest:12");press("PADUP");active("quest:11")
-q.rows[1].id=99;C:ValidateSelection();assert(F.token.invalidated);press("PAD1");assert(choices==1 and F.reason=="stale-selection-refused");press("PAD2");assert(not q.open)
-select("pin:1:33");press("PAD1");assert(GameTooltip.shown);pin.choices={{questID=34}};C:ValidateSelection();assert(not GameTooltip.shown);press("PAD1");assert(F.reason=="stale-selection-refused")
+q.rows[1].id=99;C:ValidateSelection();assert(F.token.invalidated);outline("quest:auto");press("PAD1");assert(choices==1 and F.reason=="stale-selection-refused");press("PAD2");assert(not q.open)
+select("pin:1:33");press("PAD1");assert(GameTooltip.shown);pin.choices={{questID=34}};C:ValidateSelection();assert(not GameTooltip.shown);outline("tracking");assert(F.token.invalidated);press("PAD1");assert(F.reason=="stale-selection-refused" and not s.chartTrackingMenu.shown)
+select("pin:1:34");pin:Hide();C:ValidateSelection();outline("tracking");press("PADLEFT");outline("tracking");pin:Show()
+-- Missing left-hand tracking uses the fixed header, not a transient marker.
+s.chartTrackingButton:Hide();select("pin:1:34");pin:Hide();C:ValidateSelection();outline("location");press("PAD1");assert(F.reason=="stale-selection-refused");s.chartTrackingButton:Show();pin:Show()
 select("calendar");press("PAD1");assert(C.returnTicket and C.returnTicket.seen and bindingsCount()==0 and not F.token);CalendarFrame:Hide();count=0;core=true;activeFrame=nil;trigger("UIParentPanelManager.HideUIPanel",CalendarFrame);flush();active()
 select("location");press("PAD1");assert(C.returnTicket and C.returnTicket.seen and bindingsCount()==0 and not root.shown);WorldMapFrame:Hide();native.worldMapPriorityOpen=false;native.worldMapResume=false;native:RequestLiveMinimap(true);count=0;core=true;activeFrame=nil;C:ReturnWorldMap(native);flush();active()
 -- Native bag opens and releases all six; existing P0627 callback calls Back:Arm after real close.
 bag=true;count=1;core=false;trigger("ContainerFrame.OpenBag");assert(not F.token and bindingsCount()==0);bag=false;count=0;core=true;assert(B:Arm(native,trial));flush();active();press("PAD2");assert(not root.shown and not F.token and bindingsCount()==0)
+assert(not visual.mark.shown);for _,edge in ipairs(visual.selectionEdges) do assert(not edge.shown) end
+-- No valid fixed control: a fresh or stale selection may not auto-select a map pin.
+open();select("pin:1:34");local token=F.token;local oldTargets=token.spec.targets
+local pinNode=token.current;assert(pinNode.transient)
+token.spec.targets=function() return {pinNode} end;token.selected=nil
+assert(not F:Refresh(token));token.spec.targets=oldTargets;select("tracking");press("PAD2")
 -- Modal cancellation cannot resurrect focus after world/mode/bag interruption.
 open();select("calendar");press("PAD1");trigger("ContainerFrame.OpenBag");assert(not C.returnTicket);CalendarFrame:Hide();count=0;core=true;trigger("UIParentPanelManager.HideUIPanel",CalendarFrame);flush();assert(not F.token and bindingsCount()==0)
 native:RequestLiveMinimap(false)

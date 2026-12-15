@@ -1,0 +1,27 @@
+P0631 Visible chart controller selector
+Verified baseline: 18fb6864135fe1f44c11f518b0fd5b578ed46971
+Candidate runtime version: 0.0.487-dev
+PREWRITE: 466/466 STATIC PASS
+POSTWRITE: 466/466 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0631_CHART_SELECTOR.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0631_chart_selector_contract.py
+tools/test_p0630_chart_focus.lua
+P0631_MANIFEST.txt
