@@ -1,0 +1,29 @@
+P0644 Isolate controller combat blocked-action paths
+Verified baseline: d69f4cf40f4daf3f1e2d38dc9fa3d2ec48ce66bc
+Candidate runtime version: 0.0.499-dev
+PREWRITE: 478/478 STATIC PASS
+POSTWRITE: 478/478 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0644_COMBAT_BLOCK.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0643_controller_press_feedback_contract.py
+tools/check_p0644_controller_combat_isolation_contract.py
+tools/test_p0634_controller_hud_preview.lua
+tools/test_p0640_controller_live_hud.lua
+P0644_MANIFEST.txt

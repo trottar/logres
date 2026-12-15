@@ -6,6 +6,8 @@ local layout=assert(source:match("(local ACTION_BAR_LAYOUT = .-)\n%-%- Check the
 local Layout={};assert(load("local Layout=...\n"..layout))(Layout)
 local style={buttonSize=42,buttonGap=5,artOverscan=2,iconInset=4,assets={frame="sample.tga",checked="checked.tga",flash="flash.tga"}}
 local secret={}
+local combat=false
+function InCombatLockdown() return combat end
 local visible,ready,events,subscribed=true,true,0,0
 local Panel={activePhase="H"}
 function Panel:CloseControllerPreview() end
@@ -21,7 +23,7 @@ local function frame(kind,parent,template)
     function m:SetTexture(v) self.texture=v end
     function m:SetAtlas(v) self.atlas=v end
     function m:SetVertexColor(...) self.color={...} end
-    function m:SetCooldownFromDurationObject(v,clear) self.duration=v;assert(clear==true) end
+    function m:SetCooldownFromDurationObject(v,clear) assert(combat==false,"protected setter in combat");self.duration=v;assert(clear==true) end
     function m:GetFont() return "Fonts\\FRIZQT__.TTF",12,"" end
     function m:GetFrameLevel() return self.level or 0 end
     function m:SetFrameLevel(v) self.level=v end
@@ -157,6 +159,8 @@ local visual=Logres.ControllerHUDVisual;local duration={}
 local live=frame("Frame",root);visual.Build(live,style);visual.ApplyPlan(live,assert(visual.Plan()),style)
 visual.Paint(live,{primary={{texture=123456,count="3",glyph="gamepad-ps-dpadleft-normal",duration=duration,active=true,color={.95,.28,.24}},[5]={label="Use",glyph="gamepad-ps-buttonsquare-normal"}},pet={[6]={texture=654321,active=true}}})
 local first=live.groups.primary.tiles[1];assert(first.w==v.groups.primary.tiles[1].w and first.icon.texture==123456 and first.count.text=="3" and first.cooldown.duration==duration and first.cooldown.shown and first.active.shown)
+combat=true;visual.Paint(live,{primary={{texture=123456,duration=duration}}});assert(not first.cooldown.shown)
+combat=false;visual.Paint(live,{primary={{texture=123456,duration=duration,count="3",glyph="gamepad-ps-dpadleft-normal",active=true,color={.95,.28,.24}},[5]={label="Use",glyph="gamepad-ps-buttonsquare-normal"}},pet={[6]={texture=654321,active=true}}})
 assert(not live.groups.primary.tiles[2].shown and live.groups.primary.tiles[5].label.text=="Use")
 assert(not live.groups.utility.shown and not live.groups.pet.tiles[1].shown and live.groups.pet.tiles[6].icon.texture==654321)
 assert(first.glyph.shown and first.glyph.atlas=="gamepad-ps-dpadleft-normal" and first.key.text=="")

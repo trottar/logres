@@ -2176,8 +2176,12 @@ local function sampleSlot(page,slot,index)
     if type(count)=="string" and #count<=24 then row.count=count end
     -- Only a classified duration object is forwarded to the owned engine
     -- widget. Never inspect its fields or perform cooldown arithmetic.
-    local duration=api(C_ActionBar,"GetActionCooldownDuration",id)
-    if type(duration)=="table" or type(duration)=="userdata" then row.duration=duration end
+    -- P0644: native cooldown remains authoritative during lockdown.
+    -- No duration-object query/setter path in combat or unknown combat state.
+    if read(InCombatLockdown)==false then
+        local duration=api(C_ActionBar,"GetActionCooldownDuration",id)
+        if type(duration)=="table" or type(duration)=="userdata" then row.duration=duration end
+    end
     return row
 end
 -- Native command tokens are the six sectors in Camelot/PetClassFlyouts.xml.
@@ -2336,70 +2340,20 @@ function HUD:PetYield(wanted)
     self.petYieldReason=good and reason or "pet-yield-refused"
     self.petYielded=probe.controllerPetYielded==true
 end
--- P0643: observe the exact native button's pressed-style request, not
--- hardware polling, a cooldown, or a guessed action result. The native
--- owner keeps its down/up routing, including reserved face controls.
+-- P0644: withdraw the P0643 native pressed-style observer after the
+-- reported combat blocked-action failure. No new native hooks or input
+-- interception. Keep owned feedback art dormant until independently qualified.
 function HUD:ClearPresses()
     if self.view then pcall(Logres.ControllerHUDVisual.ClearPressed,self.view) end
 end
-function HUD:ObservePressed(owner,entry,pressed)
-    if not self.armed or not self.pressReady or not self.shown or not self.view
-        or not controllerOrdinary(owner) or owner~=entry.owner or bool(pressed)==nil then return end
-    -- A release belongs to the original native button, even if a modifier
-    -- changed. A down is only meaningful for the current admitted layer.
-    if pressed then
-        local source=self:Source()
-        if not source or source.unit~=entry.unit or source.page~=self.page
-            or source.layer~=entry.key or self.layer~=entry.key then return end
-    end
-    Logres.ControllerHUDVisual.Pressed(self.view,entry.key,entry.index,pressed)
-    if pressed then self.pressDowns=(self.pressDowns or 0)+1
-    else self.pressUps=(self.pressUps or 0)+1 end
-end
-function HUD:InstallPressObservers(unit)
-    if self.pressAttempted then
-        self.pressReady=not self.pressFault and self.pressUnit==unit and self.pressHooks==32
-        if self.pressReady then
-            for _,entry in ipairs(self.pressEntries) do
-                if call(field(field(unit,entry.anchor),"Bar"),"GetActionButtonByIndex",entry.index)~=entry.owner then
-                    self.pressReady=false;break
-                end
-            end
-        end
-        self.pressReason=self.pressReady and "native-pressed-style" or "press-owner-unavailable-until-reload"
-        return
-    end
-    self.pressReason="press-owner-unavailable"
-    if read(InCombatLockdown)~=false or not nativeBuild()
-        or not controllerOrdinary(hooksecurefunc) or type(hooksecurefunc)~="function" then return end
-    local entries,seen={},{}
-    for _,spec in ipairs(LAYERS) do
-        local bar=field(field(unit,spec.anchor),"Bar")
-        for index=1,8 do
-            local owner=call(bar,"GetActionButtonByIndex",index)
-            if not owner or seen[owner] or type(field(owner,"ApplyPressedStyle"))~="function" then return end
-            seen[owner]=true;entries[#entries+1]={owner=owner,unit=unit,key=spec.key,anchor=spec.anchor,index=index}
-        end
-    end
-    -- Secure post-hooks cannot be removed. Exactly one installation on
-    -- the admitted page unit; callbacks are inert when stopped or refused.
-    self.pressAttempted=true;self.pressUnit=unit;self.pressHooks=0;self.pressEntries=entries
-    for _,entry in ipairs(entries) do
-        local ok=pcall(hooksecurefunc,entry.owner,"ApplyPressedStyle",function(owner,pressed)
-            local good=pcall(self.ObservePressed,self,owner,entry,pressed)
-            if not good then
-                self.pressReady=false;self.pressFault=true;self.pressReason="press-feedback-refused"
-                pcall(self.ClearPresses,self)
-            end
-        end)
-        if not ok then self.pressReason="press-hook-refused";return end
-        self.pressHooks=self.pressHooks+1
-    end
-    self.pressReady=true;self.pressReason="native-pressed-style"
+local function blockedIdentifier(value)
+    if controllerOrdinary(value) and type(value)=="string" and #value<=128
+        and value:match("^[%w_%.:%-]+$") then return value end
+    return "unavailable"
 end
 function HUD:Hide(reason)
     self:ClearPresses()
-    if self.view then self.view:Hide() end
+    if self.view then self.view.paintAbort=true;self.view:Hide() end
     self.shown=false;self.reason=reason;self.page=nil;self.layer=nil
     self.slots=0;self.populated=0;self.petCommands=0;self.glyphRequests=0
 end
@@ -2414,22 +2368,28 @@ function HUD:Stop(reason)
 end
 function HUD:Refresh(reason)
     if not self.armed or self.refreshing then return end
-    self.refreshing=true
+    self.refreshing=true;self.refreshStage="source"
     local ok,result=pcall(function()
-        local source,refused=self:Source();if not source then
+        local source,refused=self:Source();if not self.armed then return true end
+        if not source then
             if refused=="native-interface-unavailable" or refused=="page-owner-unavailable" or refused=="native-binding-layout-unverified" then self:PetYield(false) end
             self:Hide(refused);return true
         end
         if self.geometryDirty then
+            self.refreshStage="geometry"
             if read(InCombatLockdown)~=false then self:Hide("layout-combat-deferred");return true end
             local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
         end
+        self.refreshStage="model"
         local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners= self:Model(source)
+        if not self.armed then return true end
         if not model then self:PetYield(false);self:Hide(why);return true end
         if self.page~=source.page or self.layer~=source.layer then self:ClearPresses() end
+        self.refreshStage="paint";self.view.paintAbort=false
         self.glyphRequests=Logres.ControllerHUDVisual.Paint(self.view,model) or 0
         if not self.armed then return true end -- blocked event may have cancelled during a setter
+        self.refreshStage="highlight"
         Logres.ControllerHUDVisual.Highlight(self.view,source.layer)
         local combat=read(InCombatLockdown)
         if combat==nil then self:Hide("combat-state-unverified");return true end
@@ -2443,11 +2403,12 @@ function HUD:Refresh(reason)
         self.shown=true;self.reason="live-comparison";self.page=source.page;self.layer=source.layer
         self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
         self.petReason=petReason;self.petSlotClasses=petSlots;self.petNativeOwners=petOwners==true
+        self.refreshStage="pet-handoff"
         self:PetYield(petCovered==true)
         return true
     end)
-    self.refreshing=false
-    if not ok or result~=true then self.blocked=true;self.failures=self.failures+1;self:Stop("live-render-refused") end
+    self.refreshing=false;self.refreshStage=nil
+    if self.armed and (not ok or result~=true) then self.blocked=true;self.failures=self.failures+1;self:Stop("live-render-refused") end
 end
 function HUD:Modal(event)
     if not self.armed then return end
@@ -2460,10 +2421,16 @@ function HUD:Modal(event)
     -- active-bar/binding/action event. No deferred driver or retry.
     self.modalOpen=nil;self:Refresh("native-modal-return")
 end
-function HUD:OnEvent(event)
+function HUD:OnEvent(event,...)
     if event=="PLAYER_LOGOUT" or event=="PLAYER_ENTERING_WORLD" or event=="GAME_PAD_DISCONNECTED"
         or event=="INPUT_DEVICE_INTERFACE_TRANSITION" or event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then
-        if event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then self.blocked=true;self.failures=self.failures+1 end
+        if event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then
+            self.blocked=true;self.failures=self.failures+1
+            local addon,operation=...
+            self.blockedAddon=blockedIdentifier(addon);self.blockedOperation=blockedIdentifier(operation)
+            self.blockedStage=self.refreshStage or "outside-refresh"
+            self.blockedWidget=self.view and self.view.paintOperation or "none"
+        end
         self:Stop(event);return
     end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then self.geometryDirty=true end
@@ -2492,9 +2459,9 @@ function HUD:Toggle()
         end
         visual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
         self.unit=source.unit;self.registry=registry;self.armed=true;self.compare=true
-        self:InstallPressObservers(source.unit)
+        self.pressReason="combat-failure-observer-withdrawn"
         if not self.events then
-            self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event) self:OnEvent(event) end)
+            self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event,...) self:OnEvent(event,...) end)
         end
         for _,event in ipairs(EVENTS) do
             local result=self.events:RegisterEvent(event)
@@ -2522,7 +2489,9 @@ function HUD:GetAudit()
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,
         petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true,
-        pressReason=self.pressReason,pressHooks=self.pressHooks or 0,pressDowns=self.pressDowns or 0,pressUps=self.pressUps or 0}
+        pressReason=self.pressReason,pressHooks=0,pressDowns=0,pressUps=0,
+        blockedAddon=self.blockedAddon,blockedOperation=self.blockedOperation,
+        blockedStage=self.blockedStage,blockedWidget=self.blockedWidget}
 end
 end
 -- End P0640 live controller HUD adapter.

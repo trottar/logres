@@ -53,7 +53,7 @@ function GetBindingKey(command)
     return util[command]
 end
 function GetBindingText(key) return key end
-local queried={};local duration={}
+local queried={};local duration={};local forbiddenCooldownQueries=0
 GamepadActionBarBindingUtil={GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID=function(p,s)
     assert(p==page and (s<=4 or s>=9) and s<=32,"reserved or wrong page requested");queried[#queried+1]={p,s}
     return 1000+28*(p-1)+s-1-(s>=9 and 4 or 0)
@@ -65,7 +65,7 @@ C_ActionBar={HasAction=function(id) if restrictedSlot then return secret end;ret
     IsActionInRange=function(id) return id%3~=0 end,
     IsCurrentAction=function(id) return id%4==0 end,
     GetActionDisplayCount=function() return restrictedCount and secret or "2" end,
-    GetActionCooldownDuration=function() return duration end}
+    GetActionCooldownDuration=function() if combat then forbiddenCooldownQueries=forbiddenCooldownQueries+1;error("protected cooldown query in combat") end;return duration end}
 for _,key in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do C_ActionBar[key]=function() return special end end
 local pet=true;local class="HUNTER";local unknownClass=false;function UnitExists() return pet end;function PetHasActionBar() return pet end;function UnitClassBase() return class end;function UnitClass() return "Localized", unknownClass and secret or "HUNTER" end
 NUM_PET_ACTION_SLOTS=10
@@ -111,26 +111,19 @@ local cancelDuringPaint=false
 function Visual.Highlight(view,layer) view.highlight=layer end
 function Visual.Pressed(view,layer,index,v) view.pressed=view.pressed or {};view.pressed[layer..index]=v end
 function Visual.ClearPressed(view) view.pressed={} end
-function Visual.Paint(view,model) view.model=model;if cancelDuringPaint then Logres.ControllerHUDLive:OnEvent("ADDON_ACTION_BLOCKED") end end
+function Visual.Paint(view,model) view.model=model;if cancelDuringPaint then Logres.ControllerHUDLive:OnEvent("ADDON_ACTION_BLOCKED","Logres","SetCooldownFromDurationObject") end end
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres)
 local h=Logres.ControllerHUDLive
 local ok,reason=h:Toggle();assert(ok,reason);assert(h.armed and h.view.shown and h.compare and h.slots==28 and h.petCommands==6)
 assert(#queried==28 and h.view.model.primary[5].label=="Use" and h.view.model.primary[8].label=="Jump")
-assert(installs==32 and h.pressHooks==32 and h.pressReady and h.pressReason=="native-pressed-style")
+assert(installs==0 and h.pressReason=="combat-failure-observer-withdrawn")
 local top=nativeButtons.TopCenteredAnchor
 local right=nativeButtons.RightCenteredAnchor
-top[1]:ApplyPressedStyle(true);assert(h.view.pressed.primary1==true and nativeCalls==1 and h.pressDowns==1)
-top[2]:ApplyPressedStyle(secret);assert(not h.view.pressed.primary2 and h.pressDowns==1)
-right[1]:ApplyPressedStyle(true);assert(not h.view.pressed.bar41)
-h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.pressed.primary1==true)
-top[5]:ApplyPressedStyle(true);assert(h.view.pressed.primary5==true)
-top[1]:ApplyPressedStyle(false);assert(h.view.pressed.primary1==false and h.view.pressed.primary5==true)
-active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.pressed.primary5)
-right[3]:ApplyPressedStyle(true);assert(h.view.pressed.bar43==true)
-top[5]:ApplyPressedStyle(false);assert(h.view.pressed.bar43==true)
-page=2;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.pressed.bar43)
-right[3]:ApplyPressedStyle(true);EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.pressed.bar43 and not h.view.shown)
+top[1]:ApplyPressedStyle(true);assert(not h.view.pressed.primary1 and nativeCalls==1)
+active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.layer=="bar4")
 right[3]:ApplyPressedStyle(true);assert(not h.view.pressed.bar43)
+page=2;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.page==2)
+EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.shown)
 EventRegistry:emit("Gamepad.HideMainMenu");page=1;active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="primary")
 assert(h.view.highlight=="primary" and h.view.model.primary[1].key==nil and h.view.model.primary[5].glyph=="gamepad-ps-pad3-normal" and h.view.model.bar5[1].glyph=="gamepad-ps-padlshoulder-normal")
 assert(h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[2].texture==PET_FOLLOW_TEXTURE)
@@ -151,7 +144,7 @@ assert(h.view.model.primary[2].duration==duration and h.view.model.primary[2].co
 page=2;active=unit.LeftCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
 assert(h.page==2 and h.layer=="secondary" and h.view.model.secondary[1].slot==1032 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
 assert(h:ToggleFade()=="contextual-opacity" and h.view.groups.primary.alpha==0 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
-combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.groups.primary.alpha==1)
+combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.groups.primary.alpha==1 and h.view.model.primary[2].duration==nil)
 restrictedCount=true;h:OnEvent("ACTIONBAR_UPDATE_COOLDOWN");assert(h.view.shown and h.view.model.primary[1].count==nil);restrictedCount=false
 -- Combat binding change invalidates the cache until OOC rather than reading.
 h:OnEvent("UPDATE_BINDINGS");assert(not h.view.shown and h.reason=="native-binding-layout-unverified")
@@ -173,6 +166,7 @@ assert(not h.view.shown and h.reason=="logres-panel-focus");Logres.MinimapLiveAc
 h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.shown)
 combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(not h.view.shown and h.reason=="layout-combat-deferred");combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown)
 EventRegistry:emit("WorldMapOnHide");h:Toggle();assert(not h.armed and not h.view.shown and not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events) and not Logres.pref and not probe.controllerPetYielded);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
-assert(h:Toggle());assert(installs==32);Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown);top[1]:ApplyPressedStyle(true);assert(not h.view.pressed.primary1)
+assert(h:Toggle());assert(installs==0);Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown);top[1]:ApplyPressedStyle(true);assert(not h.view.pressed.primary1)
 assert(h:Toggle());cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")
-assert(not h:Toggle());print("P0640 live source slot/page/layer/pet, ordinary/secret, lifecycle and fallback PASS")
+assert(h.blockedAddon=="Logres" and h.blockedOperation=="SetCooldownFromDurationObject" and h.blockedStage=="paint")
+assert(forbiddenCooldownQueries==0);assert(not h:Toggle());print("P0640 live source slot/page/layer/pet, ordinary/secret, lifecycle and fallback PASS")

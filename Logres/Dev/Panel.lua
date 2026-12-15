@@ -564,7 +564,7 @@ function Logres:CaptureBugIncident()
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
-    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","reason","refreshes","failures"})
+    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
     end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
@@ -2591,6 +2591,7 @@ local function controllerPaintModel(view,model)
         local rows=model[recipe.key]
         group:SetShown(rows~=nil)
         for i,tile in ipairs(group.tiles) do
+            if view.paintAbort then return glyphRequests end
             local row=rows and rows[i]
             tile:SetShown(row~=nil)
             if row then
@@ -2609,8 +2610,12 @@ local function controllerPaintModel(view,model)
                 tile.active:SetShown(row.active==true)
                 -- Duration object is not inspected; use the engine's existing
                 -- duration display setter only on the owned cooldown widget.
-                if row.duration then
+                local ok,combat=pcall(InCombatLockdown)
+                if row.duration and ok and mapOrdinary(combat) and combat==false then
+                    view.paintOperation="cooldown-duration"
                     tile.cooldown:SetCooldownFromDurationObject(row.duration,true)
+                    view.paintOperation=nil
+                    if view.paintAbort then return glyphRequests end
                     tile.cooldown:Show()
                 else tile.cooldown:Hide() end
             else
