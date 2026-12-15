@@ -126,15 +126,15 @@ page=2;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.page==2)
 EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.shown)
 EventRegistry:emit("Gamepad.HideMainMenu");page=1;active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="primary")
 assert(h.view.highlight=="primary" and h.view.model.primary[1].key==nil and h.view.model.primary[5].glyph=="gamepad-ps-pad3-normal" and h.view.model.bar5[1].glyph=="gamepad-ps-padlshoulder-normal")
-assert(h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[2].texture==PET_FOLLOW_TEXTURE)
+assert(not h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[2].texture==PET_FOLLOW_TEXTURE)
 alternateName=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petReason=="pet-partial-coverage")
 alternateName=false;restrictedPet=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==5 and not h.petYielded)
-restrictedPet=false;class=nil;h:OnEvent("PET_UI_UPDATE");assert(h.petCommands==6 and h.petYielded);class="HUNTER"
-restrictedSpell=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and h.petYielded and h.petSlotClasses=="CCCCCCSEEE" and h.petNativeOwners);restrictedSpell=false
-restrictedCommandIcon=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and h.petYielded and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);restrictedCommandIcon=false
+restrictedPet=false;class=nil;h:OnEvent("PET_UI_UPDATE");assert(h.petCommands==6 and not h.petYielded);class="HUNTER"
+restrictedSpell=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petSlotClasses=="CCCCCCSEEE" and h.petNativeOwners);restrictedSpell=false
+restrictedCommandIcon=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);restrictedCommandIcon=false
 iconOnly=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petSlotClasses=="PCCCCCSEEE" and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);iconOnly=false
 unknownClass=true;class=secret;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and not h.petNativeOwners and h.petSlotClasses=="PPPPPPUEEE");unknownClass=false;class="HUNTER"
-h:OnEvent("PET_BAR_UPDATE");assert(h.petYielded and h.petSlotClasses=="CCCCCCSEEE")
+h:OnEvent("PET_BAR_UPDATE");assert(not h.petYielded and h.petSlotClasses=="CCCCCCSEEE")
 glyphStyle="xbox1";h:OnEvent("GAME_PAD_CONNECTED");assert(h.view.model.primary[5].glyph=="gamepad-xbox1-pad3-normal")
 active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.layer=="bar4" and h.view.highlight=="bar4" and h.view.groups.bar4.alpha==1)
 active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.highlight=="primary")
@@ -144,11 +144,14 @@ assert(h.view.model.primary[2].duration==duration and h.view.model.primary[2].co
 page=2;active=unit.LeftCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
 assert(h.page==2 and h.layer=="secondary" and h.view.model.secondary[1].slot==1032 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
 assert(h:ToggleFade()=="contextual-opacity" and h.view.groups.primary.alpha==0 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
-combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.groups.primary.alpha==1 and h.view.model.primary[2].duration==nil)
+local beforeCombat=#queried
+combat=true;h:OnEvent("PLAYER_REGEN_DISABLED")
+assert(not h.armed and not h.view.shown and h.reason=="combat-comparison-withdrawn")
+assert(not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events))
+h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(#queried==beforeCombat and not h.view.shown)
+combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(not h.armed)
+assert(h:Toggle());assert(h.view.shown)
 restrictedCount=true;h:OnEvent("ACTIONBAR_UPDATE_COOLDOWN");assert(h.view.shown and h.view.model.primary[1].count==nil);restrictedCount=false
--- Combat binding change invalidates the cache until OOC rather than reading.
-h:OnEvent("UPDATE_BINDINGS");assert(not h.view.shown and h.reason=="native-binding-layout-unverified")
-combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown);combat=true
 restrictedSlot=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(not h.view.shown and h.reason=="slot-presence-unverified" and h.armed);restrictedSlot=false
 restrictedIcon=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(not h.view.shown and h.reason=="slot-texture-unverified");restrictedIcon=false
 restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(not h.view.shown and h.reason=="slot-usability-unverified");restrictedUsability=false
@@ -164,7 +167,7 @@ core=false;EventRegistry:emit("Gamepad.HideMainMenu");assert(not h.view.shown an
 shown=1;EventRegistry:emit("UIParentPanelManager.ShowUIPanel");assert(not h.view.shown);shown=0;Logres.MinimapLiveActive=true;EventRegistry:emit("UIParentPanelManager.HideUIPanel")
 assert(not h.view.shown and h.reason=="logres-panel-focus");Logres.MinimapLiveActive=false
 h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.shown)
-combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(not h.view.shown and h.reason=="layout-combat-deferred");combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown)
+combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(not h.armed and not h.view.shown and h.reason=="combat-comparison-withdrawn");combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(not h.armed);assert(h:Toggle());assert(h.view.shown)
 EventRegistry:emit("WorldMapOnHide");h:Toggle();assert(not h.armed and not h.view.shown and not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events) and not Logres.pref and not probe.controllerPetYielded);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
 assert(h:Toggle());assert(installs==0);Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown);top[1]:ApplyPressedStyle(true);assert(not h.view.pressed.primary1)
 assert(h:Toggle());cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")

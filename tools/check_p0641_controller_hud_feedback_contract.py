@@ -6,7 +6,7 @@ R=Path(__file__).resolve().parents[1]
 r=lambda p:(R/p).read_text()
 c=r('Logres/Actions/Context.lua');v=r('Logres/Dev/Panel.lua');p=r('Logres/HUD/PetActionExecutionProbe.lua');t=r('Logres/Immersion/PetBarVisibilityTrial.lua')
 s=c.split('-- Begin P0640 live controller HUD adapter.',1)[1].split('-- End P0640 live controller HUD adapter.',1)[0]
-for token in ('GetNormalActiveInputIconButtonTexture','row.glyph=glyphs[i]','glyph=glyphs[4+i]','glyph=glyphFor(row.physicalKey)','petCommandIndex','PetHasActionBar','PET_ICON_GLOBALS','controllerOrdinary(name)','pet-native-coverage','pet-partial-coverage','HasAvailablePetActions','GamepadPetActionFlyout','GamepadPetSpellFlyout','integer(spell,1,2147483647)','Logres.ControllerHUDVisual.Highlight(self.view,source.layer)','self:PetYield(petCovered==true)','self:PetYield(false)','petYieldReason'):
+for token in ('GetNormalActiveInputIconButtonTexture','row.glyph=glyphs[i]','glyph=glyphs[4+i]','glyph=glyphFor(row.physicalKey)','petCommandIndex','PetHasActionBar','PET_ICON_GLOBALS','controllerOrdinary(name)','pet-native-coverage','pet-partial-coverage','HasAvailablePetActions','GamepadPetActionFlyout','GamepadPetSpellFlyout','integer(spell,1,2147483647)','Logres.ControllerHUDVisual.Highlight(self.view,source.layer)','self:PetYield(false)','self:PetYield(false)','petYieldReason'):
     assert token in s,token
 assert 'ACTION_LABELS' not in s and 'GetBindingText' not in s
 for token in ('tile.glyph.SetAtlas','tile.glyph:Hide()','tile.layerFocus','local function controllerHighlightLayer','Highlight=controllerHighlightLayer','selected==recipe.key','tile.cooldown:GetFrameLevel()+1'):

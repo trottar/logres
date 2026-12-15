@@ -1,0 +1,19 @@
+P0645 withdraw experimental controller HUD during combat
+Verified baseline: 47656872a1d03fec0a6fa8367253194d29ae7c98
+Candidate runtime version: 0.0.500-dev
+PREWRITE: 478/478 STATIC PASS
+POSTWRITE: 478/478 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+docs/memory/CURRENT.md
+docs/memory/evidence/P0645_OOC.md
+tools/check_p0641_controller_hud_feedback_contract.py
+tools/check_p0642_controller_pet_aura_contract.py
+tools/test_p0640_controller_live_hud.lua
+P0645_MANIFEST.txt

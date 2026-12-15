@@ -2368,6 +2368,11 @@ function HUD:Stop(reason)
 end
 function HUD:Refresh(reason)
     if not self.armed or self.refreshing then return end
+    -- P0645: the comparison is not qualified for combat. Withdraw before
+    -- any native owner, action, pet or glyph sampling. Keep stock controls.
+    if reason=="PLAYER_REGEN_DISABLED" or read(InCombatLockdown)~=false then
+        self:Stop("combat-comparison-withdrawn");return
+    end
     self.refreshing=true;self.refreshStage="source"
     local ok,result=pcall(function()
         local source,refused=self:Source();if not self.armed then return true end
@@ -2404,7 +2409,8 @@ function HUD:Refresh(reason)
         self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
         self.petReason=petReason;self.petSlotClasses=petSlots;self.petNativeOwners=petOwners==true
         self.refreshStage="pet-handoff"
-        self:PetYield(petCovered==true)
+        -- Keep the stock pet presentation during this safety isolation.
+        self:PetYield(false)
         return true
     end)
     self.refreshing=false;self.refreshStage=nil

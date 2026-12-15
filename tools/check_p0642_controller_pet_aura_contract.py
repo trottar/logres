@@ -11,7 +11,7 @@ assert pet.index('if PET_INDEX[name] then')<pet.index('local spellKnown=controll
 assert 'if not petClass() then return' not in pet
 for token in ('bool(token)==true and name or nil','icon==key','if owners and canonical and field(nativeCommands,canonical)','covered=owners','table.concat(states)','covered and count>0','petSlotClasses','petNativeOwners'):
     assert token in (s if token.startswith('petSlot') or token.startswith('petNative') else pet),token
-assert 'self:PetYield(petCovered==true)' in s
+assert 'self:PetYield(false)' in s
 # P0643 explicitly restores the P0641 outline and adds a separate press
 # surface; keep P0642's pet admission and native-coverage invariants.
 assert '"petSlotClasses","petNativeOwners"' in p
