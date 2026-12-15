@@ -175,6 +175,7 @@ local Context = Logres:RegisterModule("ActionContext", {
     end,
 
     OnDisable = function(self)
+        if Logres.ControllerHUDLive then Logres.ControllerHUDLive:Stop("action-context-disabled") end
         -- Installed secure-button hover hooks remain, but cannot reapply
         -- dimming after the action context module is disabled.
         self.hoverEffectsEnabled = false
@@ -2058,3 +2059,309 @@ function Chart:NativeModal(native,kind,action)
 end
 end
 -- End P0630 chart focus adapter.
+
+-- Begin P0640 live controller HUD adapter.
+-- Explicit session-only live comparison. Native action bars, special modes,
+-- class flyouts, targeting, binding groups and secure execution remain intact.
+do
+local HUD={reason="not-attempted",refreshes=0,failures=0,compare=true}
+Logres.ControllerHUDLive=HUD
+local NATIVE_EVENT="ACTIVE_ACTION_BAR_UPDATED_EVENT"
+local LAYERS={{key="primary",anchor="TopCenteredAnchor",first=1,count=4},
+    {key="secondary",anchor="LeftCenteredAnchor",first=9,count=8},
+    {key="bar4",anchor="RightCenteredAnchor",first=17,count=8},
+    {key="utility",anchor="BottomCenteredAnchor",first=25,count=8}}
+local ACTION_KEYS={"PADDLEFT","PADDUP","PADDRIGHT","PADDDOWN","PAD3","PAD4","PAD2","PAD1"}
+local ACTION_LABELS={"L","U","R","D","X","Y","B","A"}
+local CORE={"Use","Inspect","Back","Jump"}
+-- Only source-established core commands. Page remains native-owned until its
+-- actual contextual chord can be represented; do not invent a key for it.
+local UTILITIES={{"GAMEPADLEFTTARGETMODIFIER","L target"},{"GAMEPADRIGHTTARGETMODIFIER","R target"},
+    {"OPENRADIAL","Radial"},{"TOGGLEPINGSYSTEM","Ping"},{"TOGGLEUIFOCUS","Focus"}}
+local PET_INDEX={PET_ACTION_ATTACK=1,PET_ACTION_FOLLOW=2,PET_ACTION_MOVE_TO=3,
+    PET_MODE_PASSIVE=4,PET_MODE_DEFENSIVEASSIST=5,PET_MODE_ASSIST=6}
+local EVENTS={"ACTIONBAR_SLOT_CHANGED","ACTIONBAR_UPDATE_COOLDOWN","ACTIONBAR_UPDATE_USABLE","ACTIONBAR_UPDATE_STATE",
+    "ACTION_RANGE_CHECK_UPDATE","PLAYER_TARGET_CHANGED","UNIT_PET","PET_BAR_UPDATE","PET_BAR_UPDATE_COOLDOWN",
+    "UPDATE_BINDINGS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","INPUT_DEVICE_INTERFACE_TRANSITION",
+    "DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","GAME_PAD_DISCONNECTED",
+    "UPDATE_OVERRIDE_ACTIONBAR","UPDATE_VEHICLE_ACTIONBAR","UPDATE_POSSESS_BAR","UPDATE_BONUS_ACTIONBAR",
+    "UPDATE_SHAPESHIFT_FORM","UPDATE_EXTRA_ACTIONBAR","ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"}
+local MODALS={"Gamepad.ShowMainMenu","Gamepad.HideMainMenu","UIParentPanelManager.ShowUIPanel",
+    "UIParentPanelManager.HideUIPanel","UIParentPanelManager.ForcePanelHide","ContainerFrame.OpenBag",
+    "ContainerFrame.CloseBag","MenuProxy.OnShow","MenuProxy.OnClose","WorldMapOnShow","WorldMapOnHide"}
+local function read(fn,...) return controllerRead(fn,...) end
+local function field(o,k) return paletteField(o,k) end
+local function call(o,k,...) return read(field(o,k),o,...) end
+local function api(o,k,...) return read(field(o,k),...) end
+local function bool(v) if controllerOrdinary(v) and type(v)=="boolean" then return v end end
+local function integer(v,lo,hi)
+    return controllerOrdinary(v) and type(v)=="number" and v>=lo and v<=hi and v==math.floor(v)
+end
+local function texture(v)
+    if not controllerOrdinary(v) then return nil end
+    if integer(v,1,2147483647) or (type(v)=="string" and #v>0 and #v<=256) then return v end
+end
+local function nativeBuild()
+    if not controllerOrdinary(GetBuildInfo) or type(GetBuildInfo)~="function" then return false end
+    local ok,_,build,_,interface=pcall(GetBuildInfo)
+    return ok and controllerOrdinary(build) and controllerOrdinary(interface) and build=="71427" and interface==16001
+end
+local function bindingKeys(command)
+    if not controllerOrdinary(GetBindingKey) or type(GetBindingKey)~="function" then return nil end
+    local ok,a,b,c,d,extra=pcall(GetBindingKey,command)
+    if not ok or not controllerOrdinary(extra) or extra~=nil then return nil end
+    local out={}
+    local function add(v)
+        if not controllerOrdinary(v) then return false end
+        if v==nil then return true end
+        if type(v)~="string" or #v>64 then return false end
+        if v:match("^PAD[%w]+$") then out[v]=true end
+        return true
+    end
+    if not add(a) or not add(b) or not add(c) or not add(d) then return nil end
+    return out
+end
+local function commandKey(command)
+    local keys=bindingKeys(command)
+    if not keys then return nil end
+    local first
+    for k in pairs(keys) do if not first or k<first then first=k end end
+    return first
+end
+local function shortKey(k)
+    local known={PADLSHOULDER="L1",PADRSHOULDER="R1",PADLTRIGGER="L2",PADRTRIGGER="R2",
+        PADLSTICK="L3",PADRSTICK="R3",PADBACK="View",PADFORWARD="Menu"}
+    if known[k] then return known[k] end
+    for i,key in ipairs(ACTION_KEYS) do if key==k then return ACTION_LABELS[i] end end
+    local label=read(GetBindingText,k,1)
+    if type(label)=="string" and #label<=12 and not label:find("|",1,true) then return label end
+    return ""
+end
+local function expectedBindings()
+    -- Capture ordinary physical bindings OOC only. No combat binding
+    -- queries or assumption that a remapped layout matches the preview.
+    if read(InCombatLockdown)~=false then return nil end
+    for i,key in ipairs(ACTION_KEYS) do
+        local keys=bindingKeys("GAMEPADACTIONBUTTON"..i)
+        if not keys or not keys[key] then return nil end
+    end
+    for _,entry in ipairs({{"GAMEPADLEFTMOD","PADLTRIGGER"},{"GAMEPADRIGHTMOD","PADRTRIGGER"}}) do
+        local keys=bindingKeys(entry[1]);if not keys or not keys[entry[2]] then return nil end
+    end
+    local rows={}
+    for i,entry in ipairs(UTILITIES) do
+        local k=commandKey(entry[1]);if k then rows[i]={label=entry[2],key=shortKey(k)} end
+    end
+    return rows
+end
+local function sampleSlot(page,slot,index)
+    local id=api(GamepadActionBarBindingUtil,"GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID",page,slot)
+    if not integer(id,1,4096) or api(C_GamepadUI,"IsValidGamepadActionStorageSlotIndex",id)~=true then return nil,"slot-unverified" end
+    local present=bool(api(C_ActionBar,"HasAction",id))
+    if present==nil then return nil,"slot-presence-unverified" end
+    local row={key=ACTION_LABELS[index],slot=id,present=present}
+    if not present then return row end
+    row.texture=texture(api(C_ActionBar,"GetActionTexture",id))
+    if not row.texture then return nil,"slot-texture-unverified" end
+    local fn=field(C_ActionBar,"IsUsableAction")
+    if type(fn)~="function" then return nil,"slot-usability-api-unavailable" end
+    local ok,usable,lacking=pcall(fn,id)
+    usable=ok and bool(usable);lacking=ok and bool(lacking)
+    if not ok or usable==nil or lacking==nil then return nil,"slot-usability-unverified" end
+    local inRange=api(C_ActionBar,"IsActionInRange",id)
+    if inRange==false then row.color={.95,.28,.24}
+    elseif usable==false then row.color=lacking and {.38,.54,.90} or {.48,.46,.43} end
+    row.active=api(C_ActionBar,"IsCurrentAction",id)==true
+    -- Count is restricted in some combat contexts. Only ordinary strings
+    -- are copied; absent/secret is omitted, never formatted or inferred.
+    local count=api(C_ActionBar,"GetActionDisplayCount",id)
+    if type(count)=="string" and #count<=24 then row.count=count end
+    -- Only a classified duration object is forwarded to the owned engine
+    -- widget. Never inspect its fields or perform cooldown arithmetic.
+    local duration=api(C_ActionBar,"GetActionCooldownDuration",id)
+    if type(duration)=="table" or type(duration)=="userdata" then row.duration=duration end
+    return row
+end
+local function petModel()
+    if read(UnitExists,"pet")~=true then return nil,0 end
+    local class=read(UnitClassBase,"player")
+    if class~="HUNTER" and class~="WARLOCK" then return nil,0 end
+    local n=read(function() return NUM_PET_ACTION_SLOTS end)
+    if not integer(n,1,16) or not controllerOrdinary(GetPetActionInfo) or type(GetPetActionInfo)~="function" then return nil,0 end
+    local rows,count={},0
+    for slot=1,n do
+        local ok,name,icon,token,active=pcall(GetPetActionInfo,slot)
+        if ok and controllerOrdinary(name) and type(name)=="string" and PET_INDEX[name] and bool(token)==true then
+            local i=PET_INDEX[name]
+            if rows[i] then return nil,0 end
+            local resolved=texture(icon)
+            if type(resolved)=="string" then resolved=texture(read(function() return _G[resolved] end)) end
+            if resolved then rows[i]={texture=resolved,active=bool(active)==true};count=count+1 end
+        end
+    end
+    return count>0 and rows or nil,count
+end
+function HUD:Source()
+    if not nativeBuild() or Logres:GetPreference("immersionEnabled")~=true
+        or Logres.controllerKeyboardYielded~=true or api(InputUtil,"IsGamepadUIEnabled")~=true then return nil,"native-interface-unavailable" end
+    local context=field(field(Enum,"BindingContext"),"GamepadModeInGameCore")
+    if not integer(context,0,1024) or api(C_KeyBindings,"IsBindingContextActive",context)~=true then return nil,"native-core-inactive" end
+    local manager=field(GamepadMode,"FrameControlsManager")
+    if call(manager,"GetShownFrameCount")~=0 or read(IsAnyBagOpen)~=false or self.radial or self.modalOpen then return nil,"native-modal" end
+    if Logres.MinimapLiveActive==true or (Logres.ControllerPanelFocus and Logres.ControllerPanelFocus.token) then return nil,"logres-panel-focus" end
+    for _,name in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do
+        if api(C_ActionBar,name)~=false then return nil,"native-special-action" end
+    end
+    local root=field(_G,"GamepadMainActionBarFrame")
+    local unit=field(root,"PageUnit")
+    if not unit or (self.unit and self.unit~=unit) then return nil,"page-owner-unavailable" end
+    local page=call(unit,"GetCurrentPage")
+    local active=call(unit,"GetActiveBar")
+    if not integer(page,1,3) or active==nil then return nil,"native-special-or-unknown-page" end
+    local layer
+    for _,spec in ipairs(LAYERS) do
+        local bar=field(field(unit,spec.anchor),"Bar")
+        if not bar then return nil,"native-layer-unavailable" end
+        if active==bar then layer=spec.key end
+    end
+    if not layer then return nil,"native-targeting-or-override-layer" end
+    if not self.bindings then self.bindings=expectedBindings() end
+    if not self.bindings then return nil,"native-binding-layout-unverified" end
+    return {unit=unit,page=page,layer=layer}
+end
+function HUD:Model(source)
+    local model,slots,populated={},0,0
+    for _,spec in ipairs(LAYERS) do
+        local rows={};model[spec.key]=rows
+        for i=1,spec.count do
+            local row,reason=sampleSlot(source.page,spec.first+i-1,i)
+            if not row then return nil,reason end
+            rows[i]=row;slots=slots+1;if row.present then populated=populated+1 end
+        end
+        if spec.key=="primary" then
+            for i,label in ipairs(CORE) do rows[4+i]={label=label,key=ACTION_LABELS[4+i]} end
+        end
+    end
+    local utility={};model.bar5=utility
+    for i,row in pairs(self.bindings) do utility[i]=row end
+    -- Native page cycling uses a contextual chord; display the verified
+    -- page number, not an invented binding. Actual chord remains stock.
+    utility[6]={label="Page "..source.page}
+    local pet,petCount=petModel();model.pet=pet
+    return model,nil,slots,populated,petCount
+end
+function HUD:Hide(reason)
+    if self.view then self.view:Hide() end
+    self.shown=false;self.reason=reason;self.page=nil;self.layer=nil
+    self.slots=0;self.populated=0;self.petCommands=0
+end
+function HUD:Stop(reason)
+    self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
+    if self.events then self.events:UnregisterAllEvents() end
+    local unit,registry=self.unit,self.registry;self.unit=nil;self.registry=nil
+    if unit then pcall(unit.UnregisterCallback,unit,NATIVE_EVENT,self) end
+    if registry then for _,event in ipairs(MODALS) do pcall(registry.UnregisterCallback,registry,event,self) end end
+    local unsubscribe=self.unsubscribe;self.unsubscribe=nil;if unsubscribe then pcall(unsubscribe) end
+end
+function HUD:Refresh(reason)
+    if not self.armed or self.refreshing then return end
+    self.refreshing=true
+    local ok,result=pcall(function()
+        local source,refused=self:Source();if not source then self:Hide(refused);return true end
+        if self.geometryDirty then
+            if read(InCombatLockdown)~=false then self:Hide("layout-combat-deferred");return true end
+            local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:Hide(why);return true end
+            Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
+        end
+        local model,why,slots,populated,pet= self:Model(source)
+        if not model then self:Hide(why);return true end
+        Logres.ControllerHUDVisual.Paint(self.view,model)
+        if not self.armed then return true end -- blocked event may have cancelled during a setter
+        local combat=read(InCombatLockdown)
+        if combat==nil then self:Hide("combat-state-unverified");return true end
+        if reason=="PLAYER_REGEN_DISABLED" then combat=true elseif reason=="PLAYER_REGEN_ENABLED" then combat=false end
+        for _,recipe in ipairs(Logres.ControllerHUDVisual.Recipes) do
+            local selected=source.layer==recipe.key and source.layer~="primary"
+            self.view.groups[recipe.key]:SetAlpha((self.compare or combat) and (selected and 1 or recipe.alpha) or (selected and 1 or 0))
+        end
+        if not self.armed then return true end
+        self.view:Show();if not self.armed then self.view:Hide();return true end
+        self.shown=true;self.reason="live-comparison";self.page=source.page;self.layer=source.layer
+        self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
+        return true
+    end)
+    self.refreshing=false
+    if not ok or result~=true then self.blocked=true;self.failures=self.failures+1;self:Stop("live-render-refused") end
+end
+function HUD:Modal(event)
+    if not self.armed then return end
+    if event=="Gamepad.ShowMainMenu" then self.radial=true end
+    if event=="Gamepad.HideMainMenu" then self.radial=false end
+    if event=="Gamepad.ShowMainMenu" or event=="UIParentPanelManager.ShowUIPanel" or event=="ContainerFrame.OpenBag"
+        or event=="MenuProxy.OnShow" or event=="WorldMapOnShow" then self.modalOpen=true;self:Hide("native-modal");return end
+    -- Native close may precede core restoration. Re-admit only if the
+    -- current context is already valid; otherwise wait for a real native
+    -- active-bar/binding/action event. No deferred driver or retry.
+    self.modalOpen=nil;self:Refresh("native-modal-return")
+end
+function HUD:OnEvent(event)
+    if event=="PLAYER_LOGOUT" or event=="PLAYER_ENTERING_WORLD" or event=="GAME_PAD_DISCONNECTED"
+        or event=="INPUT_DEVICE_INTERFACE_TRANSITION" or event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then
+        if event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then self.blocked=true;self.failures=self.failures+1 end
+        self:Stop(event);return
+    end
+    if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then self.geometryDirty=true end
+    if event=="UPDATE_BINDINGS" then self.bindings=nil end
+    self:Refresh(event)
+end
+function HUD:ToggleFade()
+    self.compare=not self.compare;self:Refresh("fade-policy")
+    return self.compare and "comparison-visible" or "contextual-opacity"
+end
+function HUD:Toggle()
+    if self.armed then self:Stop("user-stopped");return true,self.reason end
+    if self.blocked or self.refreshing or read(InCombatLockdown)~=false or not Logres:NativeControllerActionsReady() then return false,"live-context-refused" end
+    self.bindings=nil
+    local source,why=self:Source();if not source then self.reason=why;return false,why end
+    local visual=Logres.ControllerHUDVisual
+    local plan,reason=visual.Plan();if not plan then return false,reason end
+    local registry=EventRegistry
+    if not registry or not field(source.unit,"RegisterCallback") or not field(source.unit,"UnregisterCallback")
+        or not field(registry,"RegisterCallback") or not field(registry,"UnregisterCallback") then return false,"callback-api-unavailable" end
+    local ok=pcall(function()
+        if not self.view then
+            local view=CreateFrame("Frame",nil,UIParent);self.view=view;view:Hide();view:SetAllPoints(UIParent)
+            view:SetFrameStrata("MEDIUM");view:EnableMouse(false);view:EnableMouseWheel(false)
+            visual.Build(view,Logres.Theme.action)
+        end
+        visual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
+        self.unit=source.unit;self.registry=registry;self.armed=true;self.compare=true
+        if not self.events then
+            self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event) self:OnEvent(event) end)
+        end
+        for _,event in ipairs(EVENTS) do
+            local result=self.events:RegisterEvent(event)
+            if not controllerOrdinary(result) or result==false then error("event-registration") end
+        end
+        local result=source.unit:RegisterCallback(NATIVE_EVENT,function() self:Refresh("native-layer-or-page") end,self)
+        if not controllerOrdinary(result) or result==false then error("page-callback-registration") end
+        for _,event in ipairs(MODALS) do
+            local name=event
+            local v=registry:RegisterCallback(event,function() self:Modal(name) end,self)
+            if not controllerOrdinary(v) or v==false then error("modal-callback-registration") end
+        end
+        self.unsubscribe=Logres:SubscribePreferences(function(current)
+            if current.immersionEnabled~=true then self:Stop("immersion-off") end
+        end)
+    end)
+    if not ok then self.blocked=true;self.failures=self.failures+1;self:Stop("live-setup-refused");return false,self.reason end
+    self:Refresh("user-start")
+    return self.armed==true,self.reason
+end
+function HUD:GetAudit()
+    return {armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
+        layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
+        reason=self.reason,refreshes=self.refreshes,failures=self.failures}
+end
+end
+-- End P0640 live controller HUD adapter.

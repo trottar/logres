@@ -562,6 +562,9 @@ function Logres:CaptureBugIncident()
         return self.NPCGossipPresentation.GetAudit()
     end), {"enabled", "pending", "active", "opens", "deferrals", "closes",
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
+    incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
+        return self.ControllerHUDLive:GetAudit()
+    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","reason","refreshes","failures"})
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
     end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
@@ -2070,6 +2073,13 @@ function Panel:RunCommand(command)
             RadialTrial:ArmControllerRadialTrial(native,function(line) self:AddResult(line,run) end,command~="controllerradialtrial",repeatDirect)
         else self:AddResult("Radial trial unavailable.",run) end
         return
+    elseif command=="controllerhudlive" then
+        local ok,reason=Logres.ControllerHUDLive:Toggle()
+        self:AddResult("Controller HUD live: "..reason,run)
+        return
+    elseif command=="controllerhudfade" then
+        self:AddResult("Controller HUD fade: "..Logres.ControllerHUDLive:ToggleFade(),run)
+        return
     elseif command=="controllerlayoutpreview" then
         local ok,reason=self:OpenControllerLayoutPreview()
         self:AddResult("Controller layout: "..reason,run)
@@ -2479,6 +2489,120 @@ local CONTROLLER_CORE_LABELS={"Use","Inspect","Back","Jump"}
 local CONTROLLER_OTHER_LABELS={"Target","Party","Radial","Page","Focus","Menu"}
 local CONTROLLER_SAMPLE_KEYS={"L","U","R","D","X","Y","B","A"}
 
+-- P0640: same view construction, plan application and model painter for
+-- accepted preview and live, mouse-disabled controller comparison.
+local function controllerBuildGroups(view,style)
+    view.groups={};view.guides={}
+    for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+        local group=CreateFrame("Frame",nil,view);group:EnableMouse(false);group.tiles={};group.labels={}
+        view.groups[recipe.key]=group
+        local guide=CreateFrame("Frame",nil,view);guide:EnableMouse(false);guide:SetFrameLevel(view:GetFrameLevel()+1)
+        local fill=guide:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints(guide);fill:SetColorTexture(.30,.23,.12,.25)
+        view.guides[recipe.key]=guide
+        group:SetFrameLevel(view:GetFrameLevel()+2)
+        for i=1,((recipe.shape=="strip" or recipe.shape=="radial") and 6 or 8) do
+            local tile=CreateFrame("Frame",nil,group);tile:EnableMouse(false)
+            local border=tile:CreateTexture(nil,"BACKGROUND");border:SetAllPoints(tile);border:SetColorTexture(.13,.11,.085,.98)
+            tile.icon=tile:CreateTexture(nil,"ARTWORK");tile.icon:SetTexCoord(.08,.92,.08,.92)
+            tile.art=tile:CreateTexture(nil,"OVERLAY");tile.art:SetTexture(style.assets.frame)
+            tile.key=tile:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");tile.key:SetPoint("TOPRIGHT",tile,"TOPRIGHT",-1,-1)
+            tile.label=tile:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");tile.label:SetPoint("CENTER",tile,"CENTER",0,0)
+            tile.cooldown=CreateFrame("Cooldown",nil,tile,"CooldownFrameTemplate")
+            tile.cooldown:SetAllPoints(tile.icon);tile.cooldown:SetDrawBling(false);tile.cooldown:SetDrawEdge(false)
+            tile.cooldown:EnableMouse(false);tile.cooldown:Hide()
+            tile.count=tile:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+            tile.count:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",-2,2);tile.count:SetTextColor(.98,.86,.63,1)
+            tile.active=tile:CreateTexture(nil,"OVERLAY");tile.active:SetTexture(style.assets.checked)
+            tile.active:SetAllPoints(tile);tile.active:Hide()
+            group.tiles[i]=tile
+        end
+        for i=1,2 do
+            local label=group:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+            label:SetTextColor(.98,.80,.49,1);group.labels[i]=label
+        end
+    end
+end
+local function controllerApplyPlan(view,plan,style)
+    for _,item in ipairs(plan) do
+        local group=view.groups[item.key];group:SetSize(item.w,item.h);group:ClearAllPoints()
+        group:SetPoint("CENTER",item.anchor,"CENTER",item.dx,-item.dy)
+        local guide=view.guides[item.key];guide:SetSize(item.keyboardW,item.keyboardH);guide:ClearAllPoints()
+        guide:SetPoint("CENTER",item.anchor,"CENTER",0,0);guide:Hide()
+        for i,node in ipairs(item.tiles) do
+            local tile=group.tiles[i];tile:SetSize(item.size,item.size);tile:ClearAllPoints();tile:SetPoint("CENTER",group,"CENTER",node.x,-node.y)
+            local inset=style.iconInset*item.size/style.buttonSize
+            tile.icon:ClearAllPoints();tile.icon:SetPoint("TOPLEFT",tile,"TOPLEFT",inset,-inset);tile.icon:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",-inset,inset)
+            tile.art:ClearAllPoints();tile.art:SetPoint("TOPLEFT",tile,"TOPLEFT",-item.art,item.art);tile.art:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",item.art,-item.art)
+            tile.label:SetWidth(item.size-2);tile.label:SetWordWrap(false)
+            tile.count:SetWidth(item.size-2);tile.count:SetWordWrap(false)
+            -- Font size scales with the compact visual tile, not native UI.
+            local font=tile.label:GetFont();tile.label:SetFont(font,math.max(6,math.min(11,item.size*.27)),"")
+            local keyFont=tile.key:GetFont();tile.key:SetFont(keyFont,math.max(7,math.min(11,item.size*.3)),"OUTLINE")
+            tile.count:SetFont(keyFont,math.max(7,math.min(11,item.size*.3)),"OUTLINE")
+        end
+        for i,label in ipairs(group.labels) do
+            label:ClearAllPoints()
+            if item.centres[i] then
+                label:SetPoint("CENTER",group,"CENTER",item.centres[i].x,-item.centres[i].y)
+                label:SetText(item.key=="primary" and (i==1 and "D-pad" or "Face") or (item.key=="utility" and (i==1 and "L2" or "R2") or item.caption));label:Show()
+                local font=label:GetFont();label:SetFont(font,math.max(7,math.min(12,item.size*.32)),"OUTLINE")
+            else label:Hide() end
+        end
+    end
+end
+local function controllerPaintModel(view,model)
+    for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+        local group=view.groups[recipe.key]
+        local rows=model[recipe.key]
+        group:SetShown(rows~=nil)
+        for i,tile in ipairs(group.tiles) do
+            local row=rows and rows[i]
+            tile:SetShown(row~=nil)
+            if row then
+                tile.key:SetText(row.key or "");tile.label:SetText(row.label or "")
+                if row.texture then tile.icon:SetTexture(row.texture)
+                else tile.icon:SetColorTexture(.05,.037,.025,1) end
+                local color=row.color
+                if color then tile.icon:SetVertexColor(color[1],color[2],color[3],1)
+                else tile.icon:SetVertexColor(1,1,1,1) end
+                tile.count:SetText(row.count or "")
+                tile.active:SetShown(row.active==true)
+                -- Duration object is not inspected; use the engine's existing
+                -- duration display setter only on the owned cooldown widget.
+                if row.duration then
+                    tile.cooldown:SetCooldownFromDurationObject(row.duration,true)
+                    tile.cooldown:Show()
+                else tile.cooldown:Hide() end
+            else
+                tile.cooldown:Hide();tile.active:Hide();tile.count:SetText("")
+            end
+        end
+    end
+end
+local function controllerFixture()
+    local model={}
+    for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+        local rows={};model[recipe.key]=rows
+        for i=1,((recipe.shape=="strip" or recipe.shape=="radial") and 6 or 8) do
+            local core=recipe.key=="primary" and i>4
+            local row={key=(recipe.shape~="strip" and recipe.shape~="radial") and CONTROLLER_SAMPLE_KEYS[i] or ""}
+            if core or recipe.shape=="strip" then row.label=core and CONTROLLER_CORE_LABELS[i-4] or CONTROLLER_OTHER_LABELS[i]
+            else row.texture="Interface\\Icons\\"..(recipe.shape=="radial" and CONTROLLER_PET_ICONS[i] or CONTROLLER_SAMPLE_ICONS[i]) end
+            rows[i]=row
+        end
+    end
+    return model
+end
+Logres.ControllerHUDVisual={Build=controllerBuildGroups,ApplyPlan=controllerApplyPlan,Paint=controllerPaintModel,
+    Plan=function()
+        local ok,w,h=pcall(function() return UIParent:GetWidth(),UIParent:GetHeight() end)
+        if not ok or not mapOrdinary(w) or not mapOrdinary(h) then return nil,"viewport-unavailable" end
+        local positions=controllerLayoutPositions()
+        if not positions then return nil,"anchor-geometry-unavailable" end
+        return controllerLayoutPlan(w,h,Logres.Theme.action,positions)
+    end,
+    Recipes=CONTROLLER_LAYOUT_RECIPES}
+
 function Panel:CloseControllerLayoutPreview()
     local view=self.controllerLayoutPreview
     if not view then return end
@@ -2498,6 +2622,7 @@ function Panel:OpenControllerLayoutPreview()
     if not positions then return false,"anchor-geometry-unavailable" end
     local plan,reason=controllerLayoutPlan(w,h,style,positions)
     if not plan then return false,reason end
+    if Logres.ControllerHUDLive then Logres.ControllerHUDLive:Stop("preview-opened") end
     self:CloseControllerPreview("layout-preview")
     self:CloseControllerLayoutPreview()
     local built=pcall(function()
@@ -2520,34 +2645,7 @@ function Panel:OpenControllerLayoutPreview()
             centre:SetPoint("CENTER",view,"CENTER",0,0);centre:SetText("World view — unchanged")
             local status=view:CreateFontString(nil,"OVERLAY","GameFontDisable")
             status:SetText("Player status — unchanged");view.status=status
-            view.groups={};view.guides={}
-            for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
-                local group=CreateFrame("Frame",nil,view);group:EnableMouse(false);group.tiles={};group.labels={}
-                view.groups[recipe.key]=group
-                local guide=CreateFrame("Frame",nil,view);guide:EnableMouse(false);guide:SetFrameLevel(view:GetFrameLevel()+1)
-                local fill=guide:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints(guide);fill:SetColorTexture(.30,.23,.12,.25)
-                view.guides[recipe.key]=guide
-                group:SetFrameLevel(view:GetFrameLevel()+2)
-                for i=1,((recipe.shape=="strip" or recipe.shape=="radial") and 6 or 8) do
-                    local tile=CreateFrame("Frame",nil,group);tile:EnableMouse(false)
-                    local border=tile:CreateTexture(nil,"BACKGROUND");border:SetAllPoints(tile);border:SetColorTexture(.13,.11,.085,.98)
-                    tile.icon=tile:CreateTexture(nil,"ARTWORK");tile.icon:SetTexCoord(.08,.92,.08,.92)
-                    tile.art=tile:CreateTexture(nil,"OVERLAY");tile.art:SetTexture(style.assets.frame)
-                    tile.key=tile:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");tile.key:SetPoint("TOPRIGHT",tile,"TOPRIGHT",-1,-1)
-                    tile.label=tile:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");tile.label:SetPoint("CENTER",tile,"CENTER",0,0)
-                    local core=recipe.key=="primary" and i>4
-                    if core or recipe.shape=="strip" then
-                        tile.icon:SetColorTexture(.05,.037,.025,1)
-                        tile.label:SetText(core and CONTROLLER_CORE_LABELS[i-4] or CONTROLLER_OTHER_LABELS[i])
-                    else tile.icon:SetTexture("Interface\\Icons\\"..(recipe.shape=="radial" and CONTROLLER_PET_ICONS[i] or CONTROLLER_SAMPLE_ICONS[i])) end
-                    if recipe.shape~="strip" and recipe.shape~="radial" then tile.key:SetText(CONTROLLER_SAMPLE_KEYS[i]) end
-                    group.tiles[i]=tile
-                end
-                for i=1,2 do
-                    local label=group:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-                    label:SetTextColor(.98,.80,.49,1);group.labels[i]=label
-                end
-            end
+            controllerBuildGroups(view,style)
             local controls=CreateFrame("Frame",nil,view);controls:SetSize(600,50);controls:SetPoint("TOP",note,"BOTTOM",0,-12)
             local stateText=controls:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");stateText:SetPoint("TOP",controls,"TOP",0,0)
             local function showState(state)
@@ -2576,30 +2674,8 @@ function Panel:OpenControllerLayoutPreview()
         end
         local view=self.controllerLayoutPreview
         view.status:ClearAllPoints();view.status:SetPoint("CENTER",view,"BOTTOM",0,h*.10)
-        for _,item in ipairs(plan) do
-            local group=view.groups[item.key];group:SetSize(item.w,item.h);group:ClearAllPoints()
-            group:SetPoint("CENTER",item.anchor,"CENTER",item.dx,-item.dy)
-            local guide=view.guides[item.key];guide:SetSize(item.keyboardW,item.keyboardH);guide:ClearAllPoints()
-            guide:SetPoint("CENTER",item.anchor,"CENTER",0,0);guide:Hide()
-            for i,node in ipairs(item.tiles) do
-                local tile=group.tiles[i];tile:SetSize(item.size,item.size);tile:ClearAllPoints();tile:SetPoint("CENTER",group,"CENTER",node.x,-node.y)
-                local inset=style.iconInset*item.size/style.buttonSize
-                tile.icon:ClearAllPoints();tile.icon:SetPoint("TOPLEFT",tile,"TOPLEFT",inset,-inset);tile.icon:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",-inset,inset)
-                tile.art:ClearAllPoints();tile.art:SetPoint("TOPLEFT",tile,"TOPLEFT",-item.art,item.art);tile.art:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",item.art,-item.art)
-                tile.label:SetWidth(item.size-2);tile.label:SetWordWrap(false)
-                -- Font size scales with the compact visual tile, not native UI.
-                local font=tile.label:GetFont();tile.label:SetFont(font,math.max(6,math.min(11,item.size*.27)),"")
-                local keyFont=tile.key:GetFont();tile.key:SetFont(keyFont,math.max(7,math.min(11,item.size*.3)),"OUTLINE")
-            end
-            for i,label in ipairs(group.labels) do
-                label:ClearAllPoints()
-                if item.centres[i] then
-                    label:SetPoint("CENTER",group,"CENTER",item.centres[i].x,-item.centres[i].y)
-                    label:SetText(item.key=="primary" and (i==1 and "D-pad" or "Face") or (item.key=="utility" and (i==1 and "L2" or "R2") or item.caption));label:Show()
-                    local font=label:GetFont();label:SetFont(font,math.max(7,math.min(12,item.size*.32)),"OUTLINE")
-                else label:Hide() end
-            end
-        end
+        controllerApplyPlan(view,plan,style)
+        controllerPaintModel(view,controllerFixture())
         view.guidesVisible=false;view.showState("Combat")
         for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","GAME_PAD_DISCONNECTED"}) do view:RegisterEvent(event) end
         self.controllerLayoutUnsubscribe=Logres:SubscribePreferences(function(current)
@@ -2849,6 +2925,8 @@ function Panel:RefreshActionButtons()
         visible[#visible + 1] = {label="Controller Check",command="controllercheck"}
         visible[#visible + 1] = {label="Controller Preview",command="controllerpreview"}
         visible[#visible + 1] = {label="Controller HUD Preview",command="controllerlayoutpreview"}
+        visible[#visible + 1] = {label="Controller HUD Live",command="controllerhudlive"}
+        visible[#visible + 1] = {label="Controller HUD Fade",command="controllerhudfade"}
         visible[#visible + 1] = {label="Radial Map Trial",command="controllerradialtrial"}
         visible[#visible + 1] = {label="Radial Direct Trial",command="controllerradialdirect"}
         visible[#visible + 1] = {label="Radial Repeat Trial",command="controllerradialrepeat"}

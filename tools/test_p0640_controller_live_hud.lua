@@ -1,0 +1,109 @@
+-- Actual source adapter with ordinary data, native read-only references and owned views.
+local root=assert(arg[1]);local f=assert(io.open(root.."/Logres/Actions/Context.lua"));local text=f:read("*a");f:close()
+local cap=assert(text:match("(local function controllerOrdinary.-)\nfunction Logres:NativeControllerActionsReady"))
+local field=assert(text:match("(local function paletteField.-)\nlocal function paletteBuildReady"))
+local body=assert(text:match("(%-%- Begin P0640 live controller HUD adapter.-)%-%- End P0640 live controller HUD adapter%."))
+local secret={};function issecretvalue(v) return rawequal(v,secret) end
+local combat,mode,core,immersion,bags,shown,build,page,special= false,true,true,true,false,0,"71427",1,false
+local wrongBinding,restrictedSlot,restrictedCount,restrictedIcon,restrictedUsability=false,false,false,false,false
+local function frame()
+    local o={shown=false,events={},groups={}}
+    function o:Hide() self.shown=false end;function o:Show() self.shown=true end
+    function o:SetAllPoints() end;function o:SetFrameStrata() end;function o:EnableMouse(v) assert(v==false) end;function o:EnableMouseWheel(v) assert(v==false) end
+    function o:SetScript(_,cb) self.cb=cb end
+    function o:RegisterEvent(event) self.events[event]=true end
+    function o:UnregisterAllEvents() self.events={} end
+    return o
+end
+function CreateFrame(kind,...) assert(kind=="Frame");return frame() end
+UIParent=frame();function InCombatLockdown() return combat end
+function GetBuildInfo() return "1.60.1",build,"date",16001 end
+InputUtil={IsGamepadUIEnabled=function() return mode end};Enum={BindingContext={GamepadModeInGameCore=1}}
+C_KeyBindings={IsBindingContextActive=function(i) assert(i==1);return core end}
+GamepadMode={FrameControlsManager={GetShownFrameCount=function() return shown end}}
+function IsAnyBagOpen() return bags end
+local function registry()
+    local o={callbacks={}}
+    function o:RegisterCallback(event,cb,owner) assert(not self.callbacks[event]);self.callbacks[event]={cb=cb,owner=owner} end
+    function o:UnregisterCallback(event,owner) local v=self.callbacks[event];if v then assert(v.owner==owner);self.callbacks[event]=nil end end
+    function o:emit(event) local v=self.callbacks[event];if v then v.cb() end end
+    return o
+end
+EventRegistry=registry();local unit=registry()
+unit.TopCenteredAnchor={Bar={}};unit.LeftCenteredAnchor={Bar={}};unit.RightCenteredAnchor={Bar={}};unit.BottomCenteredAnchor={Bar={}}
+local active=unit.TopCenteredAnchor.Bar
+function unit:GetCurrentPage() return page end;function unit:GetActiveBar() return active end
+GamepadMainActionBarFrame={PageUnit=unit}
+local keys={"PADDLEFT","PADDUP","PADDRIGHT","PADDDOWN","PAD3","PAD4","PAD2","PAD1"}
+local util={GAMEPADLEFTMOD="PADLTRIGGER",GAMEPADRIGHTMOD="PADRTRIGGER",GAMEPADLEFTTARGETMODIFIER="PADLSHOULDER",GAMEPADRIGHTTARGETMODIFIER="PADRSHOULDER",OPENRADIAL="PADFORWARD",TOGGLEPINGSYSTEM="PADRSTICK",TOGGLEUIFOCUS="PADBACK"}
+function GetBindingKey(command)
+    assert(combat==false,"combat binding read forbidden")
+    local i=tonumber(command:match("^GAMEPADACTIONBUTTON(%d+)$"));if i then return wrongBinding and "PAD1" or keys[i] end
+    return util[command]
+end
+function GetBindingText(key) return key end
+local queried={};local duration={}
+GamepadActionBarBindingUtil={GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID=function(p,s)
+    assert(p==page and (s<=4 or s>=9) and s<=32,"reserved or wrong page requested");queried[#queried+1]={p,s}
+    return 1000+28*(p-1)+s-1-(s>=9 and 4 or 0)
+end}
+C_GamepadUI={IsValidGamepadActionStorageSlotIndex=function(id) return id>=1000 and id<1084 end}
+C_ActionBar={HasAction=function(id) if restrictedSlot then return secret end;return id%5~=0 end,
+    GetActionTexture=function(id) return restrictedIcon and secret or id+2000 end,
+    IsUsableAction=function() if restrictedUsability then return secret,false end;return true,false end,
+    IsActionInRange=function(id) return id%3~=0 end,
+    IsCurrentAction=function(id) return id%4==0 end,
+    GetActionDisplayCount=function() return restrictedCount and secret or "2" end,
+    GetActionCooldownDuration=function() return duration end}
+for _,key in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do C_ActionBar[key]=function() return special end end
+local pet=true;local class="HUNTER";function UnitExists() return pet end;function UnitClassBase() return class end
+NUM_PET_ACTION_SLOTS=10
+local petNames={"PET_ACTION_ATTACK","PET_ACTION_FOLLOW","PET_ACTION_MOVE_TO","PET_MODE_PASSIVE","PET_MODE_DEFENSIVEASSIST","PET_MODE_ASSIST","spell"}
+function GetPetActionInfo(i) local n=petNames[i];if n then return n,4000+i,i<=6,i==1 end end
+C_Timer=setmetatable({}, {__index=function() error("no timer allowed") end})
+local Logres={controllerKeyboardYielded=true,Theme={action={}},ControllerHUDVisual={}}
+function Logres:GetPreference() return immersion end
+function Logres:NativeControllerActionsReady() return not combat and mode and core end
+function Logres:SubscribePreferences(cb) self.pref=cb;return function() self.pref=nil end end
+local Visual=Logres.ControllerHUDVisual;Visual.Recipes={}
+for _,k in ipairs({"primary","secondary","utility","bar4","bar5","pet"}) do Visual.Recipes[#Visual.Recipes+1]={key=k,alpha=k=="primary" and 1 or .85} end
+local plan={};function Visual.Plan() return plan,"ready" end
+function Visual.Build(view) for _,r in ipairs(Visual.Recipes) do view.groups[r.key]={SetAlpha=function(self,v) self.alpha=v end} end end
+function Visual.ApplyPlan(view,p) assert(p==plan);view.plan=p end
+local cancelDuringPaint=false
+function Visual.Paint(view,model) view.model=model;if cancelDuringPaint then Logres.ControllerHUDLive:OnEvent("ADDON_ACTION_BLOCKED") end end
+assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres)
+local h=Logres.ControllerHUDLive
+local ok,reason=h:Toggle();assert(ok,reason);assert(h.armed and h.view.shown and h.compare and h.slots==28 and h.petCommands==6)
+assert(#queried==28 and h.view.model.primary[5].label=="Use" and h.view.model.primary[8].label=="Jump")
+assert(h.view.model.secondary[1].slot==1004 and h.view.model.bar4[1].slot==1012 and h.view.model.utility[1].slot==1020)
+assert(h.view.model.pet[1].active and h.view.model.pet[6].texture==4006 and h.view.model.bar5[6].label=="Page 1")
+assert(h.view.model.primary[2].duration==duration and h.view.model.primary[2].count=="2")
+page=2;active=unit.LeftCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
+assert(h.page==2 and h.layer=="secondary" and h.view.model.secondary[1].slot==1032 and h.view.groups.secondary.alpha==1)
+assert(h:ToggleFade()=="contextual-opacity" and h.view.groups.primary.alpha==0 and h.view.groups.secondary.alpha==1)
+combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.groups.primary.alpha==1)
+restrictedCount=true;h:OnEvent("ACTIONBAR_UPDATE_COOLDOWN");assert(h.view.shown and h.view.model.primary[1].count==nil);restrictedCount=false
+-- Combat binding change invalidates the cache until OOC rather than reading.
+h:OnEvent("UPDATE_BINDINGS");assert(not h.view.shown and h.reason=="native-binding-layout-unverified")
+combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown);combat=true
+restrictedSlot=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(not h.view.shown and h.reason=="slot-presence-unverified" and h.armed);restrictedSlot=false
+restrictedIcon=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(not h.view.shown and h.reason=="slot-texture-unverified");restrictedIcon=false
+restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(not h.view.shown and h.reason=="slot-usability-unverified");restrictedUsability=false
+h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(h.view.shown)
+combat=false;page=4;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown and h.reason=="native-special-or-unknown-page")
+page=3;active={};unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown and h.reason=="native-targeting-or-override-layer")
+active=unit.BottomCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="utility" and h.view.model.utility[8].slot==1083)
+special=true;h:OnEvent("UPDATE_OVERRIDE_ACTIONBAR");assert(not h.view.shown);special=false
+wrongBinding=true;h:OnEvent("UPDATE_BINDINGS");assert(not h.view.shown and h.reason=="native-binding-layout-unverified");wrongBinding=false
+pet=false;h:OnEvent("UNIT_PET");assert(h.view.shown and not h.view.model.pet and h.petCommands==0)
+EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.shown);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
+core=false;EventRegistry:emit("Gamepad.HideMainMenu");assert(not h.view.shown and h.reason=="native-core-inactive");core=true;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown)
+shown=1;EventRegistry:emit("UIParentPanelManager.ShowUIPanel");assert(not h.view.shown);shown=0;Logres.MinimapLiveActive=true;EventRegistry:emit("UIParentPanelManager.HideUIPanel")
+assert(not h.view.shown and h.reason=="logres-panel-focus");Logres.MinimapLiveActive=false
+h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.shown)
+combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(not h.view.shown and h.reason=="layout-combat-deferred");combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown)
+EventRegistry:emit("WorldMapOnHide");h:Toggle();assert(not h.armed and not h.view.shown and not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events) and not Logres.pref);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
+assert(h:Toggle());Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown)
+assert(h:Toggle());cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")
+assert(not h:Toggle());print("P0640 live source slot/page/layer/pet, ordinary/secret, lifecycle and fallback PASS")

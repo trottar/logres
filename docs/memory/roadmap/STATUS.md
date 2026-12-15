@@ -3144,3 +3144,6 @@ P0637 `1ebd5b7` verified; user screenshot rejects unequal sizes and specifies bo
 
 ## P0639 — Uniform controller preview size refinement (2026-12-15)
 P0638 `c564125` verified; user approves uniform-size direction and requests 5% smaller. P0639 preserves P0638 packing and centres, multiplies all six tile geometries/spacing by .95; keyboard guides and native execution unchanged. Visual review pending; L-098 live OPEN. Evidence: docs/memory/evidence/P0639_HUD_SIZE.md.
+
+## P0640 — Live controller HUD source integration (2026-12-15)
+P0639 `9969c92` verified; user accepts final preview. P0640 shared approved geometry/renderer + actual 28 normal native action slots, core/utility and pet command presentation, page/modifier callbacks, owned comparison/fade; stock native controls and execution retained. H Controller HUD Live/Fade session trial, no native mutation; client UNVERIFIED, L-098 live OPEN. Evidence: docs/memory/evidence/P0640_CONTROLLER_LIVE_HUD.md.

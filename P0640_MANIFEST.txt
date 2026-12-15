@@ -1,0 +1,29 @@
+P0640 Integrate approved controller HUD with live native action data
+Verified baseline: 9969c9257eecc289d534d4b366352068eb063993
+Candidate runtime version: 0.0.495-dev
+PREWRITE: 474/474 STATIC PASS
+POSTWRITE: 474/474 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0640_CONTROLLER_LIVE_HUD.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0618_build_compatibility_contract.py
+tools/check_p0640_controller_live_hud_contract.py
+tools/test_p0634_controller_hud_preview.lua
+tools/test_p0640_controller_live_hud.lua
+P0640_MANIFEST.txt
