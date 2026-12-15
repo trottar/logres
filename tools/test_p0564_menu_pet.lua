@@ -22,7 +22,7 @@ local row={frame=pet,nameText={SetText=function(_,v)assert(rawequal(v,secret));i
 local HUD={root=frame(),allyRowsByUnit={pet=row},resourceBar=resource}
 local env={Logres={},HUD=HUD,issecretvalue=function(v)return rawequal(v,secret)end,UnitExists=function()return present end,UnitName=function()return secret end,UnitHealthPercent=function()return secret end,ALLY_UNITS={'pet'},CreateFrame=frame,UIParent=frame(),InCombatLockdown=function()return locked end}
 env._G=env;setmetatable(env,{__index=_G})
-assert(load(slice('function HUD:UpdateAllyUnit(unit)','function HUD:UpdateTarget()'),'HUD actual source','t',env))()
+assert(load(slice('local function petVisibilityUnlocked()','function HUD:UpdateTarget()'),'HUD actual source','t',env))()
 local eventCode=slice('    local allyRosterEventFrame = CreateFrame("Frame")','function HUD:OnEnable()')
 assert(load('local self=HUD\n'..eventCode:gsub('end%s*$',''),'roster handler','t',env))()
 local function event(e)HUD.allyRosterEventFrame.handler(nil,e)end

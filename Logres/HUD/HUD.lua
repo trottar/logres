@@ -747,13 +747,75 @@ end
 
 
 
+-- P0649: the pet row is independent of the ordinary HUD hierarchy. Once
+-- secure visibility is requested, Lua never shows/hides it on health events.
+local function petVisibilityUnlocked()
+    if type(InCombatLockdown)~="function" or type(issecretvalue)~="function" then return false end
+    local ok,locked=pcall(InCombatLockdown)
+    if not ok then return false end
+    local checked,secret=pcall(issecretvalue,locked)
+    return checked and secret==false and locked==false
+end
+
+function HUD:SetPetRowDriver(wanted)
+    local row=self.allyRowsByUnit and self.allyRowsByUnit.pet
+    if not row then return not wanted end
+    if not wanted and not row.secureVisibility then return true end
+    if not petVisibilityUnlocked() then return false end
+    local mode=wanted and "pet-exists" or "hidden"
+    if wanted and (not self.petLaneReady or row.petDriverRefused) then return false end
+    if row.petVisibilityMode==mode then return true end
+    if type(RegisterStateDriver)~="function" then return false end
+    -- The request itself can introduce protection even on partial failure.
+    -- Keep this bit sticky for the entire lifetime of the owned frame.
+    row.secureVisibility=true
+    local ok,result=pcall(RegisterStateDriver,row.frame,"visibility",wanted and "[@pet,exists] show; hide" or "hide")
+    local checked,secret=pcall(issecretvalue,result)
+    if not ok or not checked or secret~=false or (result~=nil and result~=true) then
+        row.petDriverRefused=true
+        -- On first admission no secure mouse child exists. Keep the stock
+        -- fallback; avoid ordinary visibility writes in future updates.
+        if not row.petVisibilityMode then
+            pcall(row.frame.Hide,row.frame) -- OOC only, failed initial setup
+        end
+        return false
+    end
+    row.petVisibilityMode=mode
+    return true
+end
+
+function HUD:RequestPetRow(wanted)
+    local changed=self.petRowWanted~=wanted
+    self.petRowWanted=wanted
+    local row=self.allyRowsByUnit and self.allyRowsByUnit.pet
+    if not wanted and row and not row.secureVisibility then row.frame:Hide() end
+    -- NativeSurfaceReplacement owns the interaction and restores stock
+    -- before withdrawing it. Its existing regen event completes deferrals.
+    if changed then
+        local ok,native=pcall(Logres.GetModule,Logres,"NativeSurfaceReplacement")
+        if ok and native and native:IsEnabled() then native:Reconcile("pet-row-preference") end
+    end
+end
+
+local function withholdAllyRow(row,unit)
+    if unit=="pet" then
+        -- The secure exists predicate owns visibility once admitted. Never leave a blank
+        -- clickable region or present cached health as current on refusal.
+        pcall(function() row.nameText:SetText("Pet") end)
+        pcall(function() row.healthText:SetText("--%") end)
+        pcall(function() row.healthBar.status:SetValue(0) end)
+    end
+    if unit~="pet" or not row.secureVisibility then row.frame:Hide() end
+end
+
 function HUD:UpdateAllyUnit(unit)
-    if not self.root or not self.root:IsShown() then
+    local row = self.allyRowsByUnit and self.allyRowsByUnit[unit]
+    local securePet=unit=="pet" and row and row.secureVisibility
+    if not self.root or (not self.root:IsShown() and not (securePet and row.petVisibilityMode=="pet-exists")) then
         if unit=="pet" then self.petRowReason="hud-hidden" end
         return
     end
 
-    local row = self.allyRowsByUnit[unit]
     if not row then
         if unit=="pet" then self.petRowReason="row-unavailable" end
         return
@@ -762,12 +824,12 @@ function HUD:UpdateAllyUnit(unit)
     local ok,exists=pcall(UnitExists,unit)
     local classified,secret=pcall(issecretvalue,exists)
     if not ok or not classified or secret~=false or (exists~=true and exists~=false and exists~=nil) then
-        row.frame:Hide()
+        withholdAllyRow(row,unit)
         if unit=="pet" then self.petRowReason="existence-unverified" end
         return
     end
     if not exists then
-        row.frame:Hide()
+        withholdAllyRow(row,unit)
         if unit=="pet" then self.petRowReason="absent" end
         return
     end
@@ -790,12 +852,12 @@ function HUD:UpdateAllyUnit(unit)
         row.healthText:SetFormattedText("%.0f%%", percent)
     end)
     if not updated then
-        row.frame:Hide()
+        withholdAllyRow(row,unit)
         if unit=="pet" then self.petRowReason="native-consumer-failed";self.petRowFailures=(self.petRowFailures or 0)+1 end
         return
     end
-    row.frame:Show()
-    if unit=="pet" then self.petRowReason="shown" end
+    if not securePet then row.frame:Show() end
+    if unit=="pet" then self.petRowReason=securePet and "secure-visibility-values-updated" or "shown" end
 end
 
 function HUD:RefreshPetRow(event)
@@ -806,10 +868,19 @@ end
 
 function HUD:GetPetRowIncidentStatus()
     local row=self.allyRowsByUnit and self.allyRowsByUnit.pet
+    local shown=false
+    if row then
+        local ok,value=pcall(row.frame.IsShown,row.frame)
+        local checked,secret=pcall(issecretvalue,value)
+        shown=ok and checked and secret==false and value==true
+    end
     return {petRowReason=self.petRowReason or "not-read",petRowEvent=self.petRowEvent,
         petRowRefreshes=self.petRowRefreshes or 0,petRowFailures=self.petRowFailures or 0,
-        petUIEventRegistered=self.petUIEventRegistered==true,
-        petRowShown=self.root and self.root:IsShown() and row and row.frame:IsShown() or false}
+        petUIEventRegistered=self.petUIEventRegistered==true,petRowShown=shown,
+        petRowSecure=row and row.secureVisibility==true or false,
+        petRowVisibilityMode=row and (row.petVisibilityMode or (row.secureVisibility and "request-refused")) or "ordinary",
+        petRowDriverRefused=row and row.petDriverRefused==true or false,
+        petRowWanted=self.petRowWanted==true}
 end
 
 -- Read only the size of the owned resource artwork. Never anchor the secure
@@ -960,6 +1031,7 @@ function HUD:UpdateTarget()
 end
 
 function HUD:ApplyImmersionPreference(preferences)
+    self:RequestPetRow(preferences.immersionEnabled==true)
     if preferences.immersionEnabled then
         self.root:Show()
         local desiredWorld = preferences.worldEnemyEnabled == true
@@ -2630,16 +2702,27 @@ function HUD:OnInitialize()
     Logres.Layout.Bind(allyAnchor, "allies", "CENTER", "CENTER")
 
     self.allyAnchor = allyAnchor
+    -- Identical intrinsic bounds/semantic anchor, no protected child or
+    -- point dependency on the HUD root or the ordinary group artwork.
+    local petLane = CreateFrame("Frame", "LogresHUDPetLane", UIParent)
+    petLane:SetSize(190,118)
+    petLane:SetFrameStrata("BACKGROUND")
+    petLane:SetFrameLevel(21)
+    petLane:EnableMouse(false)
+    petLane:SetPoint("CENTER", UIParent, "CENTER", -330,-44)
+    self.petLaneReady=Logres.Layout.Bind(petLane,"allies","CENTER","CENTER") == true
+    self.petLane=petLane
     self.allyRows = {}
     self.allyRowsByUnit = {}
 
     for index = 1, #ALLY_UNITS do
         local unit = ALLY_UNITS[index]
-        local rowFrame = CreateFrame("Frame", nil, allyAnchor)
+        local rowParent = unit=="pet" and petLane or allyAnchor
+        local rowFrame = CreateFrame("Frame", nil, rowParent)
         rowFrame:SetSize(184, 20)
         rowFrame:SetPoint(
             "TOPLEFT",
-            allyAnchor,
+            rowParent,
             "TOPLEFT",
             0,
             -((index - 1) * 23)
@@ -2683,6 +2766,10 @@ function HUD:OnInitialize()
         healthBar:SetPoint("RIGHT", rowFrame, "RIGHT", 0, 0)
 
         local healthText = healthBar.percentText
+        if unit=="pet" then
+            nameText:SetText("Pet")
+            healthText:SetText("--%")
+        end
 
         local row = {
             unit = unit,
@@ -3081,8 +3168,10 @@ function HUD:OnDisable()
     hideCastCue(self.targetCastCue, true)
     self.targetFrame:Hide()
 
+    self:RequestPetRow(false)
     for index = 1, #self.allyRows do
-        self.allyRows[index].frame:Hide()
+        local row=self.allyRows[index]
+        if row.unit~="pet" then row.frame:Hide() end
     end
 
     self.root:Hide()

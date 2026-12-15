@@ -78,18 +78,26 @@ pref.screenSpaceEnemyFrameEnabled=true;HUD:UpdateTarget();assert(HUD.targetNameT
 HUD.worldEnemyLiveVisible=true;HUD:UpdateTarget();assert(not HUD.targetNameText.shown)
 pref.screenSpaceEnemyFrameEnabled=false
 local pendingInput={pending=true,interactionMouseOwnedByLogres=true}
-henv.Logres.GetModule=function()return pendingInput end
+local petPreferenceEdges=0
+local petNative={IsEnabled=function()return true end,Reconcile=function(_,reason)
+ assert(reason=="pet-row-preference");petPreferenceEdges=petPreferenceEdges+1 end}
+henv.Logres.GetModule=function(_,name)
+ if name=="NativeSurfaceReplacement" then return petNative end
+ assert(name=="TargetFrameReplacement");return pendingInput
+end
 HUD:UpdateTarget();assert(HUD.targetNameText.shown and HUD.targetHealthBar.shown,"pending secure input became invisible")
 pendingInput.pending=false;HUD:UpdateTarget();assert(not HUD.targetNameText.shown)
 local starts={};HUD.SetLiveWorldEnemy=function(_,v)starts[#starts+1]=v end
 HUD.SetWorldTargetTrial=function()end;HUD.UpdateHealthVignette=function()end;HUD.UpdateResource=function()end
 HUD.UpdateAllies=function()end;HUD.RefreshPvPIndicators=function()end
+assert(load(slice(h,'function HUD:RequestPetRow(wanted)','local function withholdAllyRow'),"actual-pet-preference","t",henv))()
 assert(load(slice(h,'function HUD:ApplyImmersionPreference(preferences)','function HUD:GetDebugStatus()'),"actual-default-activation","t",henv))()
 HUD:ApplyImmersionPreference(pref);assert(starts[1]==true)
 HUD:ApplyImmersionPreference(pref);assert(#starts==1,"unrelated preference churned world owner")
 pref.immersionEnabled=false;HUD:ApplyImmersionPreference(pref);assert(starts[2]==false)
 pref.immersionEnabled=true;HUD:ApplyImmersionPreference(pref);assert(starts[3]==true)
 pref.worldEnemyEnabled=false;HUD:ApplyImmersionPreference(pref);assert(starts[4]==false)
+assert(petPreferenceEdges==3 and HUD.petRowWanted==true,"pet preference edges were not isolated")
 print("P0466 actual-source PASS: saved defaults/explicit choices, screen name/HP gate, steady activation, native names transaction/reload/combat/refusal/restore")
 -- Actual secure screen-input seam: no invisible opt-out overlay; no combat mutation.
 local T={unitWatchRegistered=true,interactionMouseOwnedByLogres=true,appliedEnabled=true}

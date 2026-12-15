@@ -32,13 +32,16 @@ end
 -- remain authoritative. Complete stock auras are accessible through BUFFS.
 
 function Native:PreparePetInteraction()
-    if self.petInteraction then return true end
     if InCombatLockdown() then return false end
     local hud = secureReadiness("HUD")
     local row = hud and hud.allyRowsByUnit and hud.allyRowsByUnit.pet
-    if not row or not row.frame then return false end
+    if not row or not row.frame or not hud.petRowWanted then return false end
+    if self.petInteraction then return true end
+    if self.petInteractionSetupFailed or not hud:SetPetRowDriver(true) then return false end
+    local frame=self.petInteractionButton
     local ok, button = pcall(function()
-        local frame = CreateFrame("Button", "LogresSecurePetUnitInteraction",
+        if frame then return frame end
+        frame = CreateFrame("Button", "LogresSecurePetUnitInteraction",
             row.frame, "SecureUnitButtonTemplate")
         frame:SetAllPoints(row.frame)
         frame:SetFrameStrata("HIGH")
@@ -51,9 +54,15 @@ function Native:PreparePetInteraction()
         return frame
     end)
     if not ok then
+        self.petInteractionSetupFailed=true
+        -- No stock unit lease was admitted. Withdraw any partial mouse
+        -- child and request secure hide; never retry a partial setup.
+        if frame then pcall(frame.EnableMouse,frame,false);pcall(frame.Hide,frame) end
+        hud:SetPetRowDriver(false)
         self.lastError = "secure-pet-interaction-setup-failed"
         return false
     end
+    self.petInteractionButton=button
     self.petInteraction = button
     -- P0211: complete the one-time secure pet-unit dependency handoff.
     -- Only notify after the addon-owned interaction is configured.
@@ -62,6 +71,20 @@ function Native:PreparePetInteraction()
         trial:Reconcile("pet-unit-interaction-ready")
     end
     return true
+end
+
+-- Keep stock interaction usable before withdrawing the visible secure row.
+-- All requests arrive through the existing OOC reconciliation edges.
+function Native:ReleasePetInteraction()
+    if InCombatLockdown() then return false end
+    local ok,hud=pcall(Logres.GetModule,Logres,"HUD")
+    if not ok or not hud then return not self.petInteraction and not self.petInteractionButton end
+    local row=hud.allyRowsByUnit and hud.allyRowsByUnit.pet
+    if not row or not row.secureVisibility then return true end
+    local trial=Logres:GetModule("PetBarVisibilityTrial")
+    if (trial.barDriver or trial.unitDriver) and not trial:Release("pet-row-withdrawal") then return false end
+    self.petInteraction=nil
+    return hud:SetPetRowDriver(false)
 end
 
 function Native:Ready(key)
@@ -306,11 +329,14 @@ function Native:Reconcile(reason)
     if not self.desired then
         -- Restore stock before withdrawing its Logres replacement.
         for _, key in ipairs(ORDER) do self:Restore(key) end
+        if not self:ReleasePetInteraction() then self.pending=true end
         self:RefreshNativeAuras()
         self:UpdateButtons()
         return
     end
-    self:PreparePetInteraction()
+    local hud=secureReadiness("HUD")
+    if hud and hud.petRowWanted then self:PreparePetInteraction()
+    elseif not self:ReleasePetInteraction() then self.pending=true end
     self:RefreshNativeAuras()
     -- Restore any lost capability or user-open source before folding the rest.
     for _, key in ipairs(ORDER) do
@@ -439,7 +465,7 @@ function Native:OnInitialize()
         if event == "PLAYER_REGEN_ENABLED" and self.pendingDisable then
             self.desired = false
             self:Reconcile("deferred-disable")
-            if next(self.snapshots) == nil then self.pendingDisable = false end
+            if next(self.snapshots) == nil and not self.pending then self.pendingDisable = false end
             return
         end
         self:Reconcile(event)
@@ -449,6 +475,7 @@ function Native:OnInitialize()
 end
 
 function Native:OnEnable()
+    self.forceDisabled=false
     self.eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
     self.eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     self.eventFrame:RegisterUnitEvent("UNIT_PET", "player")
@@ -464,7 +491,7 @@ function Native:OnDisable()
     self.forceDisabled = true
     self.desired = false
     self:Reconcile("module-disable")
-    if next(self.snapshots) ~= nil then
+    if next(self.snapshots) ~= nil or self.pending then
         self.pendingDisable = true
     end
 end
@@ -473,6 +500,6 @@ end
 Logres:RegisterEvent("PLAYER_REGEN_ENABLED", function()
     if Native.pendingDisable then
         Native:Reconcile("deferred-disable")
-        if next(Native.snapshots) == nil then Native.pendingDisable = false end
+        if next(Native.snapshots) == nil and not Native.pending then Native.pendingDisable = false end
     end
 end)

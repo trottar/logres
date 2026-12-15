@@ -724,7 +724,9 @@ function Layout.ReconcileControllerScale(forceKeyboard)
     single("LogresCompassFrame",.80,.19)
     -- Active quest height is dynamic, reserve the authored worst-case envelope.
     single("LogresActiveQuest",.42,.65,0,110)
-    single("LogresHUDAllies",.42,.64,0,26)
+    if hud and hud.allyAnchor and hud.petLane then
+        group({hud.allyAnchor,hud.petLane},.42,.64,0,26)
+    else single("LogresHUDAllies",.42,.64,0,26) end
     -- Own the whole player lane, not individual aura payloads. The helpful
     -- mirror is a UIParent sibling and must receive the same scale as its
     -- ordinary anchor. Native fallback/target membership stays unchanged.

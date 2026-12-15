@@ -19,6 +19,7 @@ local L={PanelConfigs={quest={placement={point='TOP',relativePoint='TOP',x=0,y=0
 function L:GetModule(n)return mods[n]end;function L:GetPreference(k)assert(k=='immersionEnabled');return immersion end
 local env=setmetatable({UIParent=parent,CreateFrame=function()return frame()end,issecretvalue=function(v)return rawequal(v,secret)end,InCombatLockdown=function()return locked end,InputUtil={IsGamepadUIEnabled=function()return mode end}},{__index=_G});env._G=env
 local hud={resourceBar=frame(250,12),playerPvPBadge=frame(),playerCastCue=frame(),targetFrame=frame(),targetPvPBadge=frame(),worldEnemyLiveFrame=frame(),worldEnemySecondaryPool={{frame=frame(100,20,.5)}}}
+hud.allyAnchor=frame(190,118);hud.petLane=frame(190,118)
 local player={interaction=frame(250,12)};local dialogue={root=frame(600,500),offerActionRoot=frame(600,500)}
 mods.HUD=hud;mods.PlayerFrameReplacement=player;mods.QuestDialogue=dialogue
 local compass=frame(500,30,.9);env.LogresCompassFrame=compass;local untouched=frame();env.GamepadMainActionBarFrame=untouched
@@ -27,9 +28,13 @@ local layout=L.Layout;local function equal(a,b)assert(math.abs(a-b)<1e-8,tostrin
 assert(layout.ReconcileControllerScale());equal(layout.GetControllerScaleFactor(),1.25)
 for _,f in ipairs({hud.resourceBar,player.interaction,hud.playerPvPBadge,hud.playerCastCue,dialogue.root,dialogue.offerActionRoot})do equal(f.scale,1.25)end
 equal(compass.scale,1.125);equal(hud.worldEnemySecondaryPool[1].frame.scale,.625);equal(untouched.scale,1)
+equal(hud.allyAnchor.scale,1.25);equal(hud.petLane.scale,1.25)
 local count=writes;assert(layout.ReconcileControllerScale());assert(writes==count)
 locked=true;mode=false;assert(not layout.ReconcileControllerScale());assert(writes==count);locked=false
 assert(layout.ReconcileControllerScale());equal(compass.scale,.9);equal(hud.resourceBar.scale,1);equal(hud.worldEnemySecondaryPool[1].frame.scale,.5)
+equal(hud.allyAnchor.scale,1);equal(hud.petLane.scale,1)
+mode=true;hud.petLane.fail=true;assert(not layout.ReconcileControllerScale());equal(hud.allyAnchor.scale,1);equal(hud.petLane.scale,1)
+mode=false;assert(layout.ReconcileControllerScale())
 mode=true;player.interaction.fail=true;assert(not layout.ReconcileControllerScale());equal(hud.resourceBar.scale,1);equal(player.interaction.scale,1)
 assert(layout.ReconcileControllerScale());equal(player.interaction.scale,1.25)
 player.interaction.forbid=true;mode=false;assert(not layout.ReconcileControllerScale());equal(player.interaction.scale,1.25);player.interaction.forbid=false

@@ -1,0 +1,32 @@
+P0649 Secure pet row combat visibility
+Verified baseline: b1700fd3d495f03401bcf441677f81fc561cd24c
+Candidate runtime version: 0.0.504-dev
+PREWRITE: 481/481 STATIC PASS
+POSTWRITE: 481/481 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/HUD.lua
+Logres/Immersion/NativeSurfaceReplacement.lua
+Logres/Integration/Layout.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0649_PET_ROW_COMBAT.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0649_pet_row_combat_contract.py
+tools/test_p0466_names_defaults.lua
+tools/test_p0564_menu_pet.lua
+tools/test_p0620_controller_scale.lua
+tools/test_p0649_pet_row_combat.lua
+P0649_MANIFEST.txt
