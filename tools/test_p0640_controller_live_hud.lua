@@ -34,6 +34,17 @@ unit.TopCenteredAnchor={Bar={}};unit.LeftCenteredAnchor={Bar={}};unit.RightCente
 local active=unit.TopCenteredAnchor.Bar
 function unit:GetCurrentPage() return page end;function unit:GetActiveBar() return active end
 GamepadMainActionBarFrame={PageUnit=unit}
+local nativeButtons={};local installs=0;local nativeCalls=0
+for _,name in ipairs({"TopCenteredAnchor","LeftCenteredAnchor","RightCenteredAnchor","BottomCenteredAnchor"}) do
+    local bar=unit[name].Bar;bar.buttons={};nativeButtons[name]=bar.buttons
+    function bar:GetActionButtonByIndex(i) return self.buttons[i] end
+    for i=1,8 do bar.buttons[i]={ApplyPressedStyle=function() nativeCalls=nativeCalls+1 end} end
+end
+function hooksecurefunc(owner,method,cb)
+    assert(not combat and method=="ApplyPressedStyle" and not owner.hooked)
+    installs=installs+1;owner.hooked=true;local prior=owner[method]
+    owner[method]=function(...) prior(...);cb(...) end
+end
 local keys={"PADDLEFT","PADDUP","PADDRIGHT","PADDDOWN","PAD3","PAD4","PAD2","PAD1"}
 local util={GAMEPADLEFTMOD="PADLTRIGGER",GAMEPADRIGHTMOD="PADRTRIGGER",GAMEPADLEFTTARGETMODIFIER="PADLSHOULDER",GAMEPADRIGHTTARGETMODIFIER="PADRSHOULDER",OPENRADIAL="PADFORWARD",TOGGLEPINGSYSTEM="PADRSTICK",TOGGLEUIFOCUS="PADBACK"}
 function GetBindingKey(command)
@@ -98,11 +109,29 @@ function Visual.Build(view) for _,r in ipairs(Visual.Recipes) do view.groups[r.k
 function Visual.ApplyPlan(view,p) assert(p==plan);view.plan=p end
 local cancelDuringPaint=false
 function Visual.Highlight(view,layer) view.highlight=layer end
+function Visual.Pressed(view,layer,index,v) view.pressed=view.pressed or {};view.pressed[layer..index]=v end
+function Visual.ClearPressed(view) view.pressed={} end
 function Visual.Paint(view,model) view.model=model;if cancelDuringPaint then Logres.ControllerHUDLive:OnEvent("ADDON_ACTION_BLOCKED") end end
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres)
 local h=Logres.ControllerHUDLive
 local ok,reason=h:Toggle();assert(ok,reason);assert(h.armed and h.view.shown and h.compare and h.slots==28 and h.petCommands==6)
 assert(#queried==28 and h.view.model.primary[5].label=="Use" and h.view.model.primary[8].label=="Jump")
+assert(installs==32 and h.pressHooks==32 and h.pressReady and h.pressReason=="native-pressed-style")
+local top=nativeButtons.TopCenteredAnchor
+local right=nativeButtons.RightCenteredAnchor
+top[1]:ApplyPressedStyle(true);assert(h.view.pressed.primary1==true and nativeCalls==1 and h.pressDowns==1)
+top[2]:ApplyPressedStyle(secret);assert(not h.view.pressed.primary2 and h.pressDowns==1)
+right[1]:ApplyPressedStyle(true);assert(not h.view.pressed.bar41)
+h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.pressed.primary1==true)
+top[5]:ApplyPressedStyle(true);assert(h.view.pressed.primary5==true)
+top[1]:ApplyPressedStyle(false);assert(h.view.pressed.primary1==false and h.view.pressed.primary5==true)
+active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.pressed.primary5)
+right[3]:ApplyPressedStyle(true);assert(h.view.pressed.bar43==true)
+top[5]:ApplyPressedStyle(false);assert(h.view.pressed.bar43==true)
+page=2;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.pressed.bar43)
+right[3]:ApplyPressedStyle(true);EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.pressed.bar43 and not h.view.shown)
+right[3]:ApplyPressedStyle(true);assert(not h.view.pressed.bar43)
+EventRegistry:emit("Gamepad.HideMainMenu");page=1;active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="primary")
 assert(h.view.highlight=="primary" and h.view.model.primary[1].key==nil and h.view.model.primary[5].glyph=="gamepad-ps-pad3-normal" and h.view.model.bar5[1].glyph=="gamepad-ps-padlshoulder-normal")
 assert(h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[2].texture==PET_FOLLOW_TEXTURE)
 alternateName=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petReason=="pet-partial-coverage")
@@ -144,6 +173,6 @@ assert(not h.view.shown and h.reason=="logres-panel-focus");Logres.MinimapLiveAc
 h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.shown)
 combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(not h.view.shown and h.reason=="layout-combat-deferred");combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown)
 EventRegistry:emit("WorldMapOnHide");h:Toggle();assert(not h.armed and not h.view.shown and not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events) and not Logres.pref and not probe.controllerPetYielded);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
-assert(h:Toggle());Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown)
+assert(h:Toggle());assert(installs==32);Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown);top[1]:ApplyPressedStyle(true);assert(not h.view.pressed.primary1)
 assert(h:Toggle());cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")
 assert(not h:Toggle());print("P0640 live source slot/page/layer/pet, ordinary/secret, lifecycle and fallback PASS")

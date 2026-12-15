@@ -1,0 +1,29 @@
+P0643 Native pressed-button feedback and larger controller glyphs
+Verified baseline: aabc382b7b76b22f2dc396abbbef016f962e20b1
+Candidate runtime version: 0.0.498-dev
+PREWRITE: 477/477 STATIC PASS
+POSTWRITE: 477/477 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0643_CONTROLLER_PRESS_FEEDBACK.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0642_controller_pet_aura_contract.py
+tools/check_p0643_controller_press_feedback_contract.py
+tools/test_p0634_controller_hud_preview.lua
+tools/test_p0640_controller_live_hud.lua
+P0643_MANIFEST.txt

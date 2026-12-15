@@ -162,11 +162,17 @@ assert(not live.groups.utility.shown and not live.groups.pet.tiles[1].shown and 
 assert(first.glyph.shown and first.glyph.atlas=="gamepad-ps-dpadleft-normal" and first.key.text=="")
 visual.Highlight(live,"bar4");assert(live.groups.bar4.tiles[1].layerFocus[1].shown and not first.layerFocus[1].shown)
 visual.Highlight(live,"primary");assert(first.layerFocus[1].shown and not live.groups.bar4.tiles[1].layerFocus[1].shown)
-local aura=first.layerFocus[1]
-assert(#first.layerFocus==1 and aura.drawLayer=="BACKGROUND" and aura.sublevel==-2 and aura.parent==first)
-assert(aura.texture=="flash.tga" and aura.alpha==.32 and aura.blend=="ADD" and first.active.shown and first.cooldown.shown and first.glyph.shown)
-assert(aura.points[1][4]==-4 and aura.points[2][4]==4)
-visual.Highlight(live,nil);assert(not aura.shown and first.active.shown and first.glyph.shown)
+assert(#first.layerFocus==4 and first.layerFocus[1].drawLayer=="OVERLAY" and first.layerFocus[1].shown)
+assert(first.glyph.w==first.w*.68 and first.glyph.h==first.h*.68)
+assert(#first.pressFeedback==5 and first.pressFeedback[1].drawLayer=="ARTWORK" and not first.pressFeedback[1].shown)
+visual.Pressed(live,"primary",1,true)
+for _,region in ipairs(first.pressFeedback) do assert(region.shown) end
+assert(first.layerFocus[1].shown and first.active.shown and first.cooldown.shown and first.glyph.shown)
+assert(not live.groups.primary.tiles[2].pressFeedback[1].shown)
+visual.Highlight(live,"bar4");assert(not first.layerFocus[1].shown and first.pressFeedback[1].shown)
+visual.Pressed(live,"primary",1,false);assert(not first.pressFeedback[1].shown)
+visual.Pressed(live,"primary",1,true);visual.ClearPressed(live);assert(not first.pressFeedback[1].shown)
+visual.Highlight(live,nil);assert(not first.layerFocus[1].shown and first.active.shown and first.glyph.shown)
 visual.Paint(live,{primary={{texture=123457}}});assert(first.icon.texture==123457 and first.count.text=="" and not first.cooldown.shown and not first.active.shown and not first.glyph.shown and not live.groups.pet.shown)
 
 local controls={};for _,f in ipairs(objects) do if f.kind=="Button" then controls[f.text]=f end end

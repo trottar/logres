@@ -3081,3 +3081,6 @@ P0640 `0ce4e36` screenshot live icons/count/cooldown visual scoped; user reports
 
 ## P0642 — Subtle controller layer aura and independent pet command evidence (2026-12-15)
 P0641 `7b07094` user reports glyph/layer works, pet grid/radial FAIL again and highlight obscures action feedback. P0642 soft gold background aura; independent ordinary pet command/token rendering and complete native route coverage gates, fixed per-slot refusal classes, existing OOC stock-first fallback retained. Client UNVERIFIED, L-098 OPEN. Evidence: docs/memory/evidence/P0642_CONTROLLER_PET_AURA.md.
+
+## P0643 — Native pressed-button feedback and larger controller glyphs (2026-12-15)
+P0642 `aabc382` screenshot pet radial visible (scoped PASS), keyboard grid overlaps (FAIL); user rejects aura, identifies missing press feedback, requests larger glyphs. P0643 restores P0641 outline, observes exact native pressed-style requests on 32 standard owners (bounded OOC secure post-hooks), independent inner press art and .68 tile glyphs; no native execution or pet handoff changes. Client UNVERIFIED; L-098 OPEN. Pet overlap needs exported slot/owner diagnostics. Evidence: docs/memory/evidence/P0643_CONTROLLER_PRESS_FEEDBACK.md.

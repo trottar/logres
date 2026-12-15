@@ -564,7 +564,7 @@ function Logres:CaptureBugIncident()
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
-    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petYielded","petYieldReason","glyphRequests","reason","refreshes","failures"})
+    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","reason","refreshes","failures"})
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
     end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
@@ -2519,16 +2519,34 @@ local function controllerBuildGroups(view,style)
             local feedback=CreateFrame("Frame",nil,tile);feedback:SetAllPoints(tile)
             feedback:SetFrameLevel(tile.cooldown:GetFrameLevel()+1);feedback:EnableMouse(false)
             tile.glyph=feedback:CreateTexture(nil,"OVERLAY");tile.glyph:SetPoint("TOPRIGHT",tile,"TOPRIGHT",1,1);tile.glyph:Hide()
-            -- P0642: a low-alpha exterior aura BELOW the icon, checked
-            -- overlay, cooldown and glyph. Held layer is not a pressed
-            -- button; do not obscure the individual action feedback.
+            -- P0643: restore the accepted P0641 held-layer outline.
             tile.layerFocus={}
-            local aura=tile:CreateTexture(nil,"BACKGROUND",nil,-2)
-            aura:SetTexture(style.assets.flash);aura:SetBlendMode("ADD")
-            aura:SetVertexColor(1,.83,.48,1);aura:SetAlpha(.32)
-            aura:SetPoint("TOPLEFT",tile,"TOPLEFT",-4,4)
-            aura:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",4,-4)
-            aura:Hide();tile.layerFocus[1]=aura
+            for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+                local line=feedback:CreateTexture(nil,"OVERLAY");line:SetColorTexture(1,.79,.32,.96)
+                if edge=="TOP" or edge=="BOTTOM" then
+                    line:SetPoint(edge.."LEFT",tile,edge.."LEFT",0,0);line:SetPoint(edge.."RIGHT",tile,edge.."RIGHT",0,0);line:SetHeight(2)
+                else
+                    line:SetPoint("TOP"..edge,tile,"TOP"..edge,0,0);line:SetPoint("BOTTOM"..edge,tile,"BOTTOM"..edge,0,0);line:SetWidth(2)
+                end
+                line:Hide();tile.layerFocus[#tile.layerFocus+1]=line
+            end
+            -- A separate, pale inner press wash and edge sit above the
+            -- cooldown but below the device glyph. No layer-wide press art.
+            tile.pressFeedback={}
+            local wash=feedback:CreateTexture(nil,"ARTWORK")
+            wash:SetAllPoints(tile.icon);wash:SetColorTexture(1,.96,.78,.30)
+            wash:Hide();tile.pressFeedback[1]=wash
+            for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+                local line=feedback:CreateTexture(nil,"ARTWORK",nil,1);line:SetColorTexture(1,.96,.78,.95)
+                if edge=="TOP" or edge=="BOTTOM" then
+                    local y=edge=="TOP" and -4 or 4
+                    line:SetPoint(edge.."LEFT",tile,edge.."LEFT",4,y);line:SetPoint(edge.."RIGHT",tile,edge.."RIGHT",-4,y);line:SetHeight(3)
+                else
+                    local x=edge=="LEFT" and 4 or -4
+                    line:SetPoint("TOP"..edge,tile,"TOP"..edge,x,-4);line:SetPoint("BOTTOM"..edge,tile,"BOTTOM"..edge,x,4);line:SetWidth(3)
+                end
+                line:Hide();tile.pressFeedback[#tile.pressFeedback+1]=line
+            end
             group.tiles[i]=tile
         end
         for i=1,2 do
@@ -2550,7 +2568,7 @@ local function controllerApplyPlan(view,plan,style)
             tile.art:ClearAllPoints();tile.art:SetPoint("TOPLEFT",tile,"TOPLEFT",-item.art,item.art);tile.art:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",item.art,-item.art)
             tile.label:SetWidth(item.size-2);tile.label:SetWordWrap(false)
             tile.count:SetWidth(item.size-2);tile.count:SetWordWrap(false)
-            tile.glyph:SetSize(item.size*.40,item.size*.40)
+            tile.glyph:SetSize(item.size*.68,item.size*.68)
             -- Font size scales with the compact visual tile, not native UI.
             local font=tile.label:GetFont();tile.label:SetFont(font,math.max(6,math.min(11,item.size*.27)),"")
             local keyFont=tile.key:GetFont();tile.key:SetFont(keyFont,math.max(7,math.min(11,item.size*.3)),"OUTLINE")
@@ -2597,6 +2615,7 @@ local function controllerPaintModel(view,model)
                 else tile.cooldown:Hide() end
             else
                 tile.cooldown:Hide();tile.active:Hide();tile.count:SetText("");tile.glyph:Hide()
+                for _,region in ipairs(tile.pressFeedback) do region:Hide() end
             end
         end
     end
@@ -2611,6 +2630,18 @@ local function controllerHighlightLayer(view,selected)
         for _,label in ipairs(group.labels) do
             if selected==recipe.key then label:SetTextColor(1,.85,.52,1) else label:SetTextColor(.98,.80,.49,1) end
         end
+    end
+end
+local function controllerPressed(view,layer,index,pressed)
+    local group=view.groups and view.groups[layer]
+    local tile=group and group.tiles and group.tiles[index]
+    if not tile or not tile.pressFeedback then return end
+    for _,region in ipairs(tile.pressFeedback) do region:SetShown(pressed==true) end
+end
+local function controllerClearPressed(view)
+    for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+        local group=view.groups and view.groups[recipe.key]
+        for i in ipairs(group and group.tiles or {}) do controllerPressed(view,recipe.key,i,false) end
     end
 end
 local function controllerFixture()
@@ -2635,7 +2666,8 @@ Logres.ControllerHUDVisual={Build=controllerBuildGroups,ApplyPlan=controllerAppl
         if not positions then return nil,"anchor-geometry-unavailable" end
         return controllerLayoutPlan(w,h,Logres.Theme.action,positions)
     end,
-    Recipes=CONTROLLER_LAYOUT_RECIPES,Highlight=controllerHighlightLayer}
+    Recipes=CONTROLLER_LAYOUT_RECIPES,Highlight=controllerHighlightLayer,
+    Pressed=controllerPressed,ClearPressed=controllerClearPressed}
 
 function Panel:CloseControllerLayoutPreview()
     local view=self.controllerLayoutPreview

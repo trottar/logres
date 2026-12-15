@@ -2336,7 +2336,69 @@ function HUD:PetYield(wanted)
     self.petYieldReason=good and reason or "pet-yield-refused"
     self.petYielded=probe.controllerPetYielded==true
 end
+-- P0643: observe the exact native button's pressed-style request, not
+-- hardware polling, a cooldown, or a guessed action result. The native
+-- owner keeps its down/up routing, including reserved face controls.
+function HUD:ClearPresses()
+    if self.view then pcall(Logres.ControllerHUDVisual.ClearPressed,self.view) end
+end
+function HUD:ObservePressed(owner,entry,pressed)
+    if not self.armed or not self.pressReady or not self.shown or not self.view
+        or not controllerOrdinary(owner) or owner~=entry.owner or bool(pressed)==nil then return end
+    -- A release belongs to the original native button, even if a modifier
+    -- changed. A down is only meaningful for the current admitted layer.
+    if pressed then
+        local source=self:Source()
+        if not source or source.unit~=entry.unit or source.page~=self.page
+            or source.layer~=entry.key or self.layer~=entry.key then return end
+    end
+    Logres.ControllerHUDVisual.Pressed(self.view,entry.key,entry.index,pressed)
+    if pressed then self.pressDowns=(self.pressDowns or 0)+1
+    else self.pressUps=(self.pressUps or 0)+1 end
+end
+function HUD:InstallPressObservers(unit)
+    if self.pressAttempted then
+        self.pressReady=not self.pressFault and self.pressUnit==unit and self.pressHooks==32
+        if self.pressReady then
+            for _,entry in ipairs(self.pressEntries) do
+                if call(field(field(unit,entry.anchor),"Bar"),"GetActionButtonByIndex",entry.index)~=entry.owner then
+                    self.pressReady=false;break
+                end
+            end
+        end
+        self.pressReason=self.pressReady and "native-pressed-style" or "press-owner-unavailable-until-reload"
+        return
+    end
+    self.pressReason="press-owner-unavailable"
+    if read(InCombatLockdown)~=false or not nativeBuild()
+        or not controllerOrdinary(hooksecurefunc) or type(hooksecurefunc)~="function" then return end
+    local entries,seen={},{}
+    for _,spec in ipairs(LAYERS) do
+        local bar=field(field(unit,spec.anchor),"Bar")
+        for index=1,8 do
+            local owner=call(bar,"GetActionButtonByIndex",index)
+            if not owner or seen[owner] or type(field(owner,"ApplyPressedStyle"))~="function" then return end
+            seen[owner]=true;entries[#entries+1]={owner=owner,unit=unit,key=spec.key,anchor=spec.anchor,index=index}
+        end
+    end
+    -- Secure post-hooks cannot be removed. Exactly one installation on
+    -- the admitted page unit; callbacks are inert when stopped or refused.
+    self.pressAttempted=true;self.pressUnit=unit;self.pressHooks=0;self.pressEntries=entries
+    for _,entry in ipairs(entries) do
+        local ok=pcall(hooksecurefunc,entry.owner,"ApplyPressedStyle",function(owner,pressed)
+            local good=pcall(self.ObservePressed,self,owner,entry,pressed)
+            if not good then
+                self.pressReady=false;self.pressFault=true;self.pressReason="press-feedback-refused"
+                pcall(self.ClearPresses,self)
+            end
+        end)
+        if not ok then self.pressReason="press-hook-refused";return end
+        self.pressHooks=self.pressHooks+1
+    end
+    self.pressReady=true;self.pressReason="native-pressed-style"
+end
 function HUD:Hide(reason)
+    self:ClearPresses()
     if self.view then self.view:Hide() end
     self.shown=false;self.reason=reason;self.page=nil;self.layer=nil
     self.slots=0;self.populated=0;self.petCommands=0;self.glyphRequests=0
@@ -2365,6 +2427,7 @@ function HUD:Refresh(reason)
         end
         local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners= self:Model(source)
         if not model then self:PetYield(false);self:Hide(why);return true end
+        if self.page~=source.page or self.layer~=source.layer then self:ClearPresses() end
         self.glyphRequests=Logres.ControllerHUDVisual.Paint(self.view,model) or 0
         if not self.armed then return true end -- blocked event may have cancelled during a setter
         Logres.ControllerHUDVisual.Highlight(self.view,source.layer)
@@ -2404,7 +2467,7 @@ function HUD:OnEvent(event)
         self:Stop(event);return
     end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then self.geometryDirty=true end
-    if event=="UPDATE_BINDINGS" then self.bindings=nil end
+    if event=="UPDATE_BINDINGS" then self.bindings=nil;self:ClearPresses() end
     self:Refresh(event)
 end
 function HUD:ToggleFade()
@@ -2429,6 +2492,7 @@ function HUD:Toggle()
         end
         visual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
         self.unit=source.unit;self.registry=registry;self.armed=true;self.compare=true
+        self:InstallPressObservers(source.unit)
         if not self.events then
             self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event) self:OnEvent(event) end)
         end
@@ -2457,7 +2521,8 @@ function HUD:GetAudit()
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,
-        petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true}
+        petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true,
+        pressReason=self.pressReason,pressHooks=self.pressHooks or 0,pressDowns=self.pressDowns or 0,pressUps=self.pressUps or 0}
 end
 end
 -- End P0640 live controller HUD adapter.
