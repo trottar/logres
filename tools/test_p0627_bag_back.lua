@@ -8,7 +8,7 @@ local combat,mode,immersion,core,bags,focus,secretBag=false,true,true,true,0,0,f
 local override,binds,clears=nil,0,0
 local ownedDriver,button,backEvents
 function InCombatLockdown() return combat end
-function GetBuildInfo() return "1.60.1","71346",nil,16001 end
+function GetBuildInfo() return "1.60.1",(arg[2] or "71346"),nil,16001 end
 function IsAnyBagOpen() if secretBag then return secret end;return bags>0 end
 InputUtil={IsGamepadUIEnabled=function() return mode end}
 GamepadSharedUtility={InputBindingManager={IsOnlyCoreBindingSetActive=function() return core end}}

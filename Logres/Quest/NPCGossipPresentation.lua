@@ -30,7 +30,7 @@ end
 local function buildReady()
     if not ordinary(GetBuildInfo) or type(GetBuildInfo)~="function" then return false end
     local ok,v,b,_,i=pcall(GetBuildInfo)
-    return ok and ordinary(v) and v=="1.60.1" and ordinary(b) and b=="71346"
+    return ok and ordinary(v) and v=="1.60.1" and ordinary(b) and (b=="71346" or b=="71427")
         and ordinary(i) and i==16001
 end
 local function endFocus(reason)

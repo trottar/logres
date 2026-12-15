@@ -6,7 +6,7 @@ R=Path(__file__).resolve().parents[1]
 n=(R/'Logres/Immersion/NativeAccess.lua').read_text()
 p=(R/'Logres/Dev/Panel.lua').read_text()
 b=p.split('-- P0621: opt-in radial',1)[1].split('-- End P0621 radial trial.',1)[0]
-for t in ('b=="71346"','mapFrameSafe(root)','mapFrameSafe(segment)','radialCall(segment,"GetID")~=5','currentMainMenuPageIndex','radialField(handler,"button")==button','"west-dispatched"','"awaiting-native-map-close"','"native-close-deferred"','pcall(hooksecurefunc,segment,"Trigger"','self.controllerRadialTrial~=trial','C_Timer.After(0,deferred)','pcall(native.RequestLiveMinimap,native,true,"command")','native.worldMapPriorityOpen','Logres:NativeControllerActionsReady()','UnregisterAllEvents','UnregisterCallback','trial.unsubscribe'):
+for t in ('(b=="71346" or b=="71427")','mapFrameSafe(root)','mapFrameSafe(segment)','radialCall(segment,"GetID")~=5','currentMainMenuPageIndex','radialField(handler,"button")==button','"west-dispatched"','"awaiting-native-map-close"','"native-close-deferred"','pcall(hooksecurefunc,segment,"Trigger"','self.controllerRadialTrial~=trial','C_Timer.After(0,deferred)','pcall(native.RequestLiveMinimap,native,true,"command")','native.worldMapPriorityOpen','Logres:NativeControllerActionsReady()','UnregisterAllEvents','UnregisterCallback','trial.unsubscribe'):
  assert t in b,t
 for t in ('SetScript("OnClick"','SetHandler(','segmentOptions','GamepadRadial:','ToggleQuestLog','ToggleWorldMap','SetOverrideBinding','EnableGamePad','SetBinding','WorldMapFrame:','SetText(','SetAtlas(','OnUpdate','NewTicker'):
  assert t not in b,t

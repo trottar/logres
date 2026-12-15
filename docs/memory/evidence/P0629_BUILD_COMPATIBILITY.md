@@ -1,0 +1,9 @@
+# P0629 — Forever 71427 compatibility
+
+P0628 `c45e9ae1` verified, runtime 0.0.484-dev. User reports new client patch, no new gameplay failure evidence. Gethe Forever `733304ddcbc8d5253be566457fd2e95f59985d76` → `28a0b3411eda620d36866662e04400b8d27cdd2f`, one commit, only version.txt (1.60.1.71346→1.60.1.71427). Admit exact 71427 to existing chart, palette, radial and live gossip gates; retain previous builds and all ownership/OOC/secret/protected/restore checks. L-082 compatibility revalidation, L-095 flash OPEN/BLOCKED, L-096 client UNVERIFIED. No new runtime acceptance. Evidence: docs/memory/evidence/P0629_BUILD_COMPATIBILITY.md.
+
+## Source and scope
+GitHub compare: https://github.com/Gethe/wow-ui-source/compare/733304ddcbc8d5253be566457fd2e95f59985d76...28a0b3411eda620d36866662e04400b8d27cdd2f. New commit 2026-12-14T18:46:20Z, only version.txt changed; interface 16001 retained in source. This is source parity, not proof of compiled-client security or API behavior. Runtime search identified four gates: NativeAccess:IsChartBuildSupported, paletteBuildReady, radialContext and gossip buildReady. Preserve all former exact builds and reject all others. No CVar, hook, layout, timer, binding, stock restoration, or native dispatch changes. P0628 client gate still pending; prior P0627 session447 is historical only.
+
+## Validation
+Candidate runtime 0.0.485-dev. Historical checker assertions extend exact approved sets without dropping earlier builds. New-build runs cover chart and palette, radial dispatch/direct, bag Back recovery and live gossip; historical fixtures remain. Confirm Controller Check, chart outdoor/indoor geometry and stock restore, controller radial open/toggle/Back and bag close, then P0628 multi-option innkeeper marker/navigation/select/Back and mouse regression. Report Bug for refusal or errors; no required travel or forced combat. Actual hardware, taint and visual behavior UNVERIFIED.

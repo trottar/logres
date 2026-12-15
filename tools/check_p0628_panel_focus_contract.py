@@ -11,7 +11,7 @@ for token in ('Logres.ControllerPanelFocus=Focus','active==token.spec.nativeRoot
 assert c.count('SetOverrideBindingClick')==1 and c.count('ClearOverrideBindings')==1 and c.count('C_Timer')==1
 for token in ('SetBinding(','SaveBindings(','ActivateBindingGroup','DeactivateBindingGroup','SetOverrideBinding(UIParent','ClearOverrideBindings(UIParent','EnableGamePadButton','EnableGamePadStick','SetScript("OnUpdate"','NewTicker','SmartNavigation:','GamepadRadial:','C_GossipInfo','AcceptQuest(','GetQuestReward('):
     assert token not in c,token
-for token in ('ordinary(b) and b=="71346"','buildReady=buildReady','session.model==model','session:Gate()','Logres.NPCGossipStockParking.IsParked()','state.interactionType==3','focus:Begin({kind="npc-gossip"','d.optionView:ControllerTargets()','d:SetPage(d.currentPage+1)','d:Goodbye()','endFocus("native-choice-handoff")','gossip-controller-focus-refused','gossip-input-interface-transition'):
+for token in ('ordinary(b) and (b=="71346" or b=="71427")','buildReady=buildReady','session.model==model','session:Gate()','Logres.NPCGossipStockParking.IsParked()','state.interactionType==3','focus:Begin({kind="npc-gossip"','d.optionView:ControllerTargets()','d:SetPage(d.currentPage+1)','d:Goodbye()','endFocus("native-choice-handoff")','gossip-controller-focus-refused','gossip-input-interface-transition'):
     assert token in l,token
 assert l.index('Logres.NPCGossipStockParking.RequestExit(reason or "gossip-closed")')<l.index('endFocus(reason or "gossip-closed")')
 assert 'function Visual:ControllerTargets()' in v and 'slot.optionEnabled==true and slot.optionVisible==true and slot:IsShown()' in v and 'slot.optionIndex==index and self.onChoose' in v

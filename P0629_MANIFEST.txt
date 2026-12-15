@@ -1,0 +1,38 @@
+P0629 Forever 71427 build compatibility
+Verified baseline: c45e9ae1d80e9da7240206d1914f6f3c5cb7f385
+Candidate runtime version: 0.0.485-dev
+PREWRITE: 464/464 STATIC PASS
+POSTWRITE: 464/464 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/MinimapPreview.lua
+Logres/Quest/NPCGossipPresentation.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0629_BUILD_COMPATIBILITY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0588_minimap_build_compatibility_contract.py
+tools/check_p0617_controller_palette_contract.py
+tools/check_p0618_build_compatibility_contract.py
+tools/check_p0621_radial_dispatch_contract.py
+tools/check_p0628_panel_focus_contract.py
+tools/test_p0525_live_minimap.lua
+tools/test_p0621_radial_dispatch.lua
+tools/test_p0622_radial_direct.lua
+tools/test_p0627_bag_back.lua
+tools/test_p0628_panel_focus.lua
+P0629_MANIFEST.txt

@@ -3,7 +3,7 @@ local root=arg[1] or "."
 local L={};local N,T
 local combat,mode,immersion,core=true,true,true,true
 local secret={};function issecretvalue(v) return rawequal(v,secret) end
-function GetBuildInfo() return "1.60.1","71346","",16001 end
+function GetBuildInfo() return "1.60.1",(arg[2] or "71346"),"",16001 end
 function InCombatLockdown() return combat end
 InputUtil={IsGamepadUIEnabled=function() return mode end}
 function L:GetPreference() return immersion end

@@ -3,7 +3,7 @@ local root=arg[1] or "."
 local L={}; local N
 function L:RegisterModule(_,obj) N=obj;return obj end
 function L:RegisterEvent() end
-local immersion,combat,mode,core,build=true,false,true,true,"71346"
+local immersion,combat,mode,core,build=true,false,true,true,(arg[2] or "71346")
 local secret={}; function issecretvalue(v) return rawequal(v,secret) end
 function GetBuildInfo() return "1.60.1",build,"",16001 end
 function InCombatLockdown() return combat end
@@ -55,7 +55,7 @@ local function reset()
     T:StopControllerRadialTrial("reset")
     N.worldMapPriorityRegistered=true;N.worldMapPriorityOpen=false;N.worldMapResume=false
     N.liveMapRequested=false;N.liveMapVisible=false;N.liveMapPrepared=true;N.liveMapPreparedInvalid=false
-    immersion,combat,mode,core,build=true,false,true,true,"71346";R.currentMainMenuPageIndex=2;R.currentPage=page;S.handler={button=QuestLogMicroButton};R.protected=false;S.protected=false;failRegistry=nil;failEvent=nil;failTimer=nil;teardown=false;queued={};refuse=false
+    immersion,combat,mode,core,build=true,false,true,true,(arg[2] or "71346");R.currentMainMenuPageIndex=2;R.currentPage=page;S.handler={button=QuestLogMicroButton};R.protected=false;S.protected=false;failRegistry=nil;failEvent=nil;failTimer=nil;teardown=false;queued={};refuse=false
 end
 local lines={};local function emit(s) lines[#lines+1]=s end
 local function arm() local ok,why=T:ArmControllerRadialTrial(N,emit);assert(ok,why);assert(T.controllerRadialTrial.stage=="armed") end

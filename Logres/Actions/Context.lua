@@ -210,7 +210,7 @@ end
 local function paletteBuildReady()
     if not controllerOrdinary(GetBuildInfo) or type(GetBuildInfo) ~= "function" then return false end
     local ok, _, build = pcall(GetBuildInfo)
-    return ok and controllerOrdinary(build) and (build == "71309" or build == "71346")
+    return ok and controllerOrdinary(build) and (build == "71309" or build == "71346" or build == "71427")
 end
 
 local function paletteUnitColor(value)

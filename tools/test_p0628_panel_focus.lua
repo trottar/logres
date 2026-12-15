@@ -10,7 +10,7 @@ local activeFrame,count,focused,bag=nil,1,true,false
 local selected,questSelected,closed,restoreOrder={}, {},0,{}
 function issecretvalue(v) return v==secret end
 function InCombatLockdown() return combat end
-function GetBuildInfo() return "1.60.1","71346",nil,16001 end
+function GetBuildInfo() return "1.60.1",(arg[2] or "71346"),nil,16001 end
 function IsAnyBagOpen() return bag end
 InputUtil={IsGamepadUIEnabled=function() return mode end}
 GamepadMode={FrameControlsManager={GetActiveFrame=function() return activeFrame end,

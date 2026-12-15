@@ -5,9 +5,9 @@ import os, shutil, subprocess
 R=Path(__file__).resolve().parents[1]
 read=lambda p:(R/p).read_text(encoding='utf-8')
 n=read('Logres/Immersion/NativeAccess.lua'); c=read('Logres/Actions/Context.lua');p=read('Logres/Dev/Panel.lua')
-assert '(build=="71139" or build=="71309" or build=="71346")' in n
-assert '(build == "71309" or build == "71346")' in c
-assert n.count('"71346"')==1 and c.count('"71346"')==1
+assert '(build=="71139" or build=="71309" or build=="71346" or build=="71427")' in n
+assert '(build == "71309" or build == "71346" or build == "71427")' in c
+assert all(n.count(build)==1 and c.count(build)==1 for build in ('"71346"','"71427"'))
 assert 'if ok and ordinary(v) then\n                if v == nil then return initial end' in p
 for text in ('ownedField(Logres,"controllerKeyboardYielded",false)','ownedField(actionContext,"controllerActionReason","not-attempted")','ownedField(actionContext,"controllerPaletteReason","not-attempted")','ownedField(actionContext,"controllerPaletteCaptured",0)','ownedField(actionContext,"controllerPaletteLeased",0)'):
     assert text in p,text
@@ -17,3 +17,8 @@ engine=os.environ.get('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('l
 for file,extra in [('test_p0617_controller_palette.lua',['71346']),('test_p0525_live_minimap.lua',['71346']),('test_p0544_live_minimap_quests.lua',[]),('test_p0614_controller_foundation.lua',[])]:
     subprocess.run([engine,str(R/'tools'/file),str(R),*extra],cwd=R,check=True)
 print('P0618 exact 71346 palette/chart/diagnostic compatibility fixture PASS; client UNVERIFIED')
+
+# P0629: unchanged 71427 native source; exercise each exact-build gate on new build.
+for file in ('test_p0617_controller_palette.lua','test_p0525_live_minimap.lua','test_p0621_radial_dispatch.lua','test_p0622_radial_direct.lua','test_p0627_bag_back.lua','test_p0628_panel_focus.lua'):
+    subprocess.run([engine,str(R/'tools'/file),str(R),'71427'],cwd=R,check=True)
+print('P0629 71427 chart, palette, radial and gossip source fixtures PASS; client UNVERIFIED')

@@ -1139,7 +1139,7 @@ local function radialContext(owner)
         or radialRead(InCombatLockdown)~=false
         or radialRead(radialField(InputUtil,"IsGamepadUIEnabled"))~=true then return false end
     local ok,v,b,_,i=pcall(GetBuildInfo)
-    return ok and mapOrdinary(v) and v=="1.60.1" and mapOrdinary(b) and b=="71346"
+    return ok and mapOrdinary(v) and v=="1.60.1" and mapOrdinary(b) and (b=="71346" or b=="71427")
         and mapOrdinary(i) and i==16001
 end
 function RadialTrial:IsChartBackContext(trial)
