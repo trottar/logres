@@ -3,7 +3,7 @@
 from pathlib import Path
 R=Path(__file__).resolve().parents[1]
 p=(R/'Logres/Dev/Panel.lua').read_text()
-b=p.split('-- P0639: keep the accepted P0638 centres',1)[1].split('local CONTROLLER_SAMPLE_ICONS=',1)[0]
+b=p.split('-- P0639: keep the accepted P0638 centres',1)[1].split('-- P0652: the sketch supersedes',1)[0]
 for token in ('CONTROLLER_PREVIEW_REFINEMENT=.95','controllerLayoutUniformPlan(width,height,style,positions)',
               'g.w,g.h,g.size,g.gap,g.art=g.w*factor,g.h*factor,g.size*factor,g.gap*factor,g.art*factor',
               'tile.x,tile.y=tile.x*factor,tile.y*factor','centre.x,centre.y=centre.x*factor,centre.y*factor'):

@@ -2472,7 +2472,7 @@ end
 -- P0639: keep the accepted P0638 centres and reduce the common tile,
 -- artwork and local spacing by exactly 5%. Keyboard guides stay unchanged.
 local CONTROLLER_PREVIEW_REFINEMENT=.95
-local function controllerLayoutPlan(width,height,style,positions)
+local function controllerLayoutRefinedPlan(width,height,style,positions)
     local groups,reason=controllerLayoutUniformPlan(width,height,style,positions)
     if not groups then return nil,reason end
     local factor=CONTROLLER_PREVIEW_REFINEMENT
@@ -2481,6 +2481,74 @@ local function controllerLayoutPlan(width,height,style,positions)
         for _,tile in ipairs(g.tiles) do tile.x,tile.y=tile.x*factor,tile.y*factor end
         for _,centre in ipairs(g.centres) do centre.x,centre.y=centre.x*factor,centre.y*factor end
     end
+    return groups,"ready"
+end
+
+-- P0652: the sketch supersedes P0639 centres, not its common tile size.
+-- All coordinates are integer tile pitches, with positive Y down. Each
+-- pair keeps the original D-pad then face model indices. Art is bounded
+-- by the box at contacts, so neither artwork nor tiles overlap.
+local CONTROLLER_TOUCH_CENTRES={secondary={{0,0},{0,3}},bar4={{3,1},{5,3}},
+    primary={{1,6},{4,6}},utility={{0,0},{3,0}}}
+local function controllerLayoutPlan(width,height,style,positions)
+    local groups,reason=controllerLayoutRefinedPlan(width,height,style,positions)
+    if not groups then return nil,reason end
+    local byKey={};for _,g in ipairs(groups) do byKey[g.key]=g end
+    local size=byKey.primary.size
+    local function clamp(v,lo,hi) return math.max(lo,math.min(hi,v)) end
+    local function setPosition(g,x,y)
+        g.x,g.y=x,y;g.dx,g.dy=x-positions[g.key].x,y-positions[g.key].y
+    end
+    local function build(g,centres,ox,oy)
+        local minX,maxX,minY,maxY=math.huge,-math.huge,math.huge,-math.huge
+        local cells={}
+        for side,c in ipairs(centres) do
+            for i,d in ipairs({{-1,0},{0,-1},{1,0},{0,1}}) do
+                local x,y=c[1]+d[1],c[2]+d[2]
+                cells[#cells+1]={x=x,y=y,index=(side-1)*4+i}
+                minX,maxX=math.min(minX,x),math.max(maxX,x)
+                minY,maxY=math.min(minY,y),math.max(maxY,y)
+            end
+        end
+        local cx,cy=(minX+maxX)/2,(minY+maxY)/2
+        g.w,g.h=(maxX-minX+1)*size,(maxY-minY+1)*size
+        g.gap,g.art=0,0;g.touchLayout=true;g.tiles={};g.centres={}
+        for _,t in ipairs(cells) do g.tiles[#g.tiles+1]={x=(t.x-cx)*size,y=(t.y-cy)*size,index=t.index} end
+        for _,c in ipairs(centres) do g.centres[#g.centres+1]={x=(c[1]-cx)*size,y=(c[2]-cy)*size} end
+        setPosition(g,ox+cx*size,oy+cy*size)
+    end
+    -- Rigid left assembly: x [-1.5,6.5], y [-1.5,7.5] in tile units.
+    -- Prefer the previously fitted primary centre, while leaving the pet
+    -- radial in its former lane wherever it fits. Never shrink aura size.
+    local loX,hiX=3+1.5*size,width*.48-6.5*size
+    local loY,hiY=3+1.5*size,height-3-7.5*size
+    local pet=byKey.pet;local pw,ph=pet.w/2,pet.h/2
+    local pl,pr=3+pw,width*.48-pw
+    local pt,pb=height*.20+ph,height-3-ph
+    if loX>hiX or loY>hiY or pl>pr or pt>pb then return nil,"touch-layout-no-space" end
+    local wantX,wantY=byKey.primary.x-2.5*size,byKey.primary.y-6*size
+    local xs={clamp(wantX,loX,hiX),loX,hiX,clamp(pet.x-pw-3-6.5*size,loX,hiX),clamp(pet.x+pw+3+1.5*size,loX,hiX)}
+    local ys={clamp(wantY,loY,hiY),loY,hiY,clamp(pet.y-ph-3-7.5*size,loY,hiY),clamp(pet.y+ph+3+1.5*size,loY,hiY)}
+    local bx,by,bpx,bpy,cost
+    for _,x in ipairs(xs) do for _,y in ipairs(ys) do
+        local left,right=x-1.5*size,x+6.5*size
+        local top,bottom=y-1.5*size,y+7.5*size
+        local pxs={clamp(pet.x,pl,pr),pl,pr,clamp(left-pw-3,pl,pr),clamp(right+pw+3,pl,pr)}
+        local pys={clamp(pet.y,pt,pb),pt,pb,clamp(top-ph-3,pt,pb),clamp(bottom+ph+3,pt,pb)}
+        for _,px in ipairs(pxs) do for _,py in ipairs(pys) do
+            if px+pw<=left-2.99 or px-pw>=right+2.99 or py+ph<=top-2.99 or py-ph>=bottom+2.99 then
+                local score=(x-wantX)^2+(y-wantY)^2+(px-pet.x)^2+(py-pet.y)^2
+                if not cost or score<cost then bx,by,bpx,bpy,cost=x,y,px,py,score end
+            end
+        end end
+    end end
+    if not cost then return nil,"touch-layout-pet-no-space" end
+    for _,key in ipairs({"secondary","bar4","primary"}) do build(byKey[key],CONTROLLER_TOUCH_CENTRES[key],bx,by) end
+    setPosition(pet,bpx,bpy)
+    local utility=byKey.utility
+    build(utility,CONTROLLER_TOUCH_CENTRES.utility,utility.x-1.5*size,utility.y)
+    -- The right utility pair is narrowed in its existing envelope. Keep
+    -- the strip, pet radial, original guide anchors and aura clearance.
     return groups,"ready"
 end
 
@@ -2581,7 +2649,7 @@ local function controllerApplyPlan(view,plan,style)
         end
         for i,label in ipairs(group.labels) do
             label:ClearAllPoints()
-            if item.centres[i] then
+            if item.centres[i] and not item.touchLayout then
                 label:SetPoint("CENTER",group,"CENTER",item.centres[i].x,-item.centres[i].y)
                 label:SetText(item.key=="primary" and (i==1 and "D-pad" or "Face") or (item.key=="utility" and (i==1 and "L2" or "R2") or item.caption));label:Show()
                 local font=label:GetFont();label:SetFont(font,math.max(7,math.min(12,item.size*.32)),"OUTLINE")

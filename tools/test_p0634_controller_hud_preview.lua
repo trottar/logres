@@ -70,9 +70,9 @@ local function configure(w,h)
 end
 local p=file("Logres/Dev/Panel.lua")
 local body=assert(p:match("(%-%- P0634: inert controller action layout preview.-)%-%- End P0634 controller action layout preview%."))
-local plan,positions,basePlan,uniformPlan=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan,controllerLayoutPositions,controllerLayoutBasePlan,controllerLayoutUniformPlan"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
+local plan,positions,basePlan,uniformPlan,refinedPlan=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan,controllerLayoutPositions,controllerLayoutBasePlan,controllerLayoutUniformPlan,controllerLayoutRefinedPlan"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
 for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},{1280,720},{2560,1440},{3440,1440}}) do
-    local w,h=table.unpack(dims);configure(w,h);local pos=assert(positions());local groups,why=plan(w,h,style,pos);assert(groups,why);assert(#groups==6)
+    local w,h=table.unpack(dims);configure(w,h);local pos=assert(positions());local groups,why=refinedPlan(w,h,style,pos);assert(groups,why);assert(#groups==6)
     local base=assert(basePlan(w,h,style,pos))
     local uniform=assert(uniformPlan(w,h,style,pos))
     local prior={};local moved=0
@@ -131,6 +131,51 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},
         prior[#prior+1]=g
     end
     if w==1920 or w==1917 or w==1280 then assert(moved>0,"expected local displacement") end
+    -- P0652 actual shared live/preview plan: validate every tile, not
+    -- the deliberately intersecting bounding boxes of the three groups.
+    local touch,reason=plan(w,h,style,pos);assert(touch,reason)
+    local map,all={},{}
+    for _,g in ipairs(touch) do
+        map[g.key]=g
+        assert(math.abs(g.size-reference)<.000001,"P0652 preserved aura/box size")
+        assert(g.anchor==pos[g.key].anchor and math.abs(g.x-g.dx-pos[g.key].x)<.001 and math.abs(g.y-g.dy-pos[g.key].y)<.001)
+        assert(g.x-g.w/2>=2.99 and g.y-g.h/2>=2.99 and g.x+g.w/2<=w-2.99 and g.y+g.h/2<=h-2.99)
+        if g.key=="utility" or g.key=="bar5" then
+            assert(g.x-g.w/2>=w*.65-.001)
+            local factor=reference/36
+            assert(h*buffY+reference/2+2*factor+8<=g.y-g.h/2,"P0652 aura clearance")
+        else assert(g.x+g.w/2<=w*.48+.001) end
+        if g.key=="pet" or g.key=="bar5" then
+            local old;for _,o in ipairs(groups) do if o.key==g.key then old=o end end
+            assert(g.w==old.w and g.h==old.h and g.art==old.art and g.gap==old.gap)
+            for k,t in ipairs(g.tiles) do assert(t.x==old.tiles[k].x and t.y==old.tiles[k].y) end
+        else assert(g.touchLayout and g.gap==0 and g.art==0 and #g.tiles==8) end
+        for i,t in ipairs(g.tiles) do
+            assert(t.index==i,"binding index changed")
+            local node={x=g.x+t.x,y=g.y+t.y,art=g.art,key=g.key}
+            for _,q in ipairs(all) do
+                assert(math.abs(node.x-q.x)>=reference+node.art+q.art-.001 or math.abs(node.y-q.y)>=reference+node.art+q.art-.001,"P0652 rendered tile overlap:"..g.key..":"..q.key)
+            end
+            all[#all+1]=node
+        end
+    end
+    local function contact(a,i,b,j)
+        local u,v=map[a],map[b];local p,q=u.tiles[i],v.tiles[j]
+        assert(math.abs(math.abs(u.x+p.x-v.x-q.x)-reference)<.001 and math.abs(math.abs(u.y+p.y-v.y-q.y)-reference)<.001,"P0652 exact corner contact:"..a..":"..b)
+    end
+    contact("secondary",8,"primary",2)
+    contact("bar4",8,"primary",6)
+    contact("secondary",3,"bar4",1)
+    contact("bar4",3,"bar4",6)
+    contact("bar4",4,"bar4",5)
+    local function centre(key,i) local g=map[key];return g.x+g.centres[i].x,g.y+g.centres[i].y end
+    local x,y=centre("secondary",1)
+    for _,row in ipairs({{"secondary",2,0,3},{"bar4",1,3,1},{"bar4",2,5,3},{"primary",1,1,6},{"primary",2,4,6}}) do
+        local cx,cy=centre(row[1],row[2]);assert(math.abs(cx-x-row[3]*reference)<.001 and math.abs(cy-y-row[4]*reference)<.001,"P0652 fixed sketch lattice")
+    end
+    local ux,uy=centre("utility",1);local vx,vy=centre("utility",2)
+    assert(math.abs(vx-ux-3*reference)<.001 and uy==vy)
+
     print(string.format("P0639 %dx%d common tile:",w,h),table.concat((function() local a={} for i,g in ipairs(groups) do a[i]=g.key.."="..string.format("%.2f (%.1f,%.1f)",g.size,g.dx,g.dy) end return a end)()," "))
 end
 configure(640,480);assert(not plan(640,480,style,assert(positions())));assert(not plan(0,0,style));assert(not plan(0/0,1080,style))
@@ -160,6 +205,7 @@ for key,group in pairs(v.groups) do
     pt=v.guides[key].points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==0 and pt[5]==0)
 end
 assert(#v.groups.pet.tiles==6 and v.groups.pet.labels[1].text=="Pet")
+for _,key in ipairs({"primary","secondary","bar4","utility"}) do for _,label in ipairs(v.groups[key].labels) do assert(not label.shown,"P0652 empty cross centre") end end
 -- Same view factory/painter accepts real model rows without mock residue.
 local visual=Logres.ControllerHUDVisual;local duration={}
 local live=frame("Frame",root);visual.Build(live,style);visual.ApplyPlan(live,assert(visual.Plan()),style)
