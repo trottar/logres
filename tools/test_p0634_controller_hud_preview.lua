@@ -62,18 +62,25 @@ end
 local p=file("Logres/Dev/Panel.lua")
 local body=assert(p:match("(%-%- P0634: inert controller action layout preview.-)%-%- End P0634 controller action layout preview%."))
 local plan,positions,basePlan=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan,controllerLayoutPositions,controllerLayoutBasePlan"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
-for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1536,960},{1280,720},{2560,1440},{3440,1440}}) do
+for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},{1280,720},{2560,1440},{3440,1440}}) do
     local w,h=table.unpack(dims);configure(w,h);local pos=assert(positions());local groups,why=plan(w,h,style,pos);assert(groups,why);assert(#groups==6)
     local base=assert(basePlan(w,h,style,pos))
     local prior={};local moved=0
+    local reference
+    for _,old in ipairs(base) do if old.key=="bar5" then reference=old.size*1.15 end end
+    assert(reference)
     for i,g in ipairs(groups) do
         local old=base[i];local factor=g.size/old.size
-        assert(math.abs(factor-1.15)<.000001,"every group must grow exactly 15%")
+        assert(math.abs(g.size-reference)<.000001,"every tile must match P0637 utility strip")
         assert(g.anchor==old.anchor and math.abs(g.x-old.x-g.dx)<.001 and math.abs(g.y-old.y-g.dy)<.001,"anchor or offset mismatch")
-        assert(math.abs(g.dx)<=w*.08+.001 and math.abs(g.dy)<=h*.08+.001,"left approved neighborhood")
+        if g.key=="utility" or g.key=="bar5" then
+            assert(g.x-g.w/2>=w*.65-.001,"utility left approved lane")
+        else assert(g.x+g.w/2<=w*.48+.001,"combat/pet left approved lane") end
         if math.abs(g.dx)+math.abs(g.dy)>.001 then moved=moved+1 end
         assert(g.keyboardW==old.keyboardW and g.keyboardH==old.keyboardH,"guide changed")
         assert(math.abs(g.w-old.w*factor)<.001 and math.abs(g.h-old.h*factor)<.001)
+        assert(math.abs(g.gap-old.gap*factor)<.001 and math.abs(g.art-old.art*factor)<.001)
+        assert(math.abs(g.gap-reference*style.buttonGap/style.buttonSize)<.001 and math.abs(g.art-reference*style.artOverscan/style.buttonSize)<.001)
         for k,t in ipairs(g.tiles) do
             assert(math.abs(t.x-old.tiles[k].x*factor)<.001 and math.abs(t.y-old.tiles[k].y*factor)<.001)
         end
@@ -98,7 +105,7 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1536,960},{1280,720},{
         prior[#prior+1]=g
     end
     if w==1920 or w==1917 or w==1280 then assert(moved>0,"expected local displacement") end
-    print(string.format("P0637 %dx%d growth:",w,h),table.concat((function() local a={} for i,g in ipairs(groups) do a[i]=g.key.."="..string.format("%.1f%% (%.1f,%.1f)",100*(g.size/base[i].size-1),g.dx,g.dy) end return a end)()," "))
+    print(string.format("P0638 %dx%d common tile:",w,h),table.concat((function() local a={} for i,g in ipairs(groups) do a[i]=g.key.."="..string.format("%.2f (%.1f,%.1f)",g.size,g.dx,g.dy) end return a end)()," "))
 end
 configure(640,480);assert(not plan(640,480,style,assert(positions())));assert(not plan(0,0,style));assert(not plan(0/0,1080,style))
 configure(1920,1080)
@@ -123,7 +130,7 @@ local expected=assert(plan(1920,1080,style,assert(positions())))
 local byKey={};for _,g in ipairs(expected) do byKey[g.key]=g end
 for key,group in pairs(v.groups) do
     local anchor=anchors[anchorKeys[key]]
-    local g=byKey[key];local pt=group.points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==g.dx and pt[5]==-g.dy)
+    local g=byKey[key];for _,tile in ipairs(group.tiles) do assert(tile.w==g.size and tile.h==g.size and tile.w==byKey.bar5.size,"rendered tile parity") end;local pt=group.points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==g.dx and pt[5]==-g.dy)
     pt=v.guides[key].points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==0 and pt[5]==0)
 end
 assert(#v.groups.pet.tiles==6 and v.groups.pet.labels[1].text=="Pet")

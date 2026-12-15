@@ -3138,3 +3138,6 @@ P0635 `380c48d` verified; user approves placement, requests about 15% larger. L-
 
 ## P0637 — Full controller preview growth (2026-12-14)
 P0636 `131b7f2` verified; user rejects small/clamped growth, placement remains approved. L-098 size FAIL/PARTIAL; live OPEN. P0637 all six exactly +15% versus P0635; minimal preview-only local shifts, fixed keyboard guides/anchors, no live action changes. Client visual UNVERIFIED. Evidence: docs/memory/evidence/P0637_HUD_FULL_GROWTH.md.
+
+## P0638 — Uniform controller HUD tile size (2026-12-14)
+P0637 `1ebd5b7` verified; user screenshot rejects unequal sizes and specifies bottom utility strip as size authority. L-098 size FAIL; P0638 all tiles match P0637 bar5 size exactly, preview-only local packing within HUD lanes, original keyboard anchors/guides unchanged. Client visual UNVERIFIED; live OPEN. Evidence: docs/memory/evidence/P0638_HUD_UNIFORM_SIZE.md.

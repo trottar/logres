@@ -1,0 +1,28 @@
+P0638 Match all controller preview tiles to utility strip
+Verified baseline: 1ebd5b7536bba035c6f52a05e7e7f6c8e3519765
+Candidate runtime version: 0.0.493-dev
+PREWRITE: 472/472 STATIC PASS
+POSTWRITE: 472/472 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0638_HUD_UNIFORM_SIZE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0636_controller_preview_growth_contract.py
+tools/check_p0637_controller_preview_full_growth_contract.py
+tools/check_p0638_controller_preview_uniform_size_contract.py
+tools/test_p0634_controller_hud_preview.lua
+P0638_MANIFEST.txt

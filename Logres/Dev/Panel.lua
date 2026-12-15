@@ -2397,30 +2397,38 @@ local function controllerLayoutBasePlan(width,height,style,positions)
     return result,"ready"
 end
 
--- P0637: full 15% enlargement of every P0635 group. Only the mock
--- clusters may move; preserve the exact keyboard anchors and guides.
+-- P0638: all controller tiles must match the approved P0637 utility
+-- strip, not a percentage of each independently undersized keyboard fit.
 local CONTROLLER_PREVIEW_GROWTH=1.15
 local function controllerLayoutPlan(width,height,style,positions)
     local groups,reason=controllerLayoutBasePlan(width,height,style,positions)
     if not groups then return nil,reason end
+    local byKey={}
+    for _,g in ipairs(groups) do byKey[g.key]=g end
+    local reference=byKey.bar5.size*CONTROLLER_PREVIEW_GROWTH
     local placed={}
     local clearance=3
     local function clamp(v,lo,hi) return math.max(lo,math.min(hi,v)) end
-    -- Place the bottom utility strip before the upper utility diamonds so
-    -- the diamonds can move upward instead of crowding the bottom edge.
-    for _,index in ipairs({1,2,3,5,4,6}) do
-        local g=groups[index]
-        local factor=CONTROLLER_PREVIEW_GROWTH
-        g.w,g.h,g.size,g.gap,g.art=g.w*factor,g.h*factor,g.size*factor,g.gap*factor,g.art*factor
+    -- Preserve the bottom R2 lane first, then L2 and primary. The pet
+    -- radial can use the remaining mid-left space.
+    for _,key in ipairs({"bar4","secondary","primary","pet","bar5","utility"}) do
+        local g=byKey[key]
+        local factor=reference/g.size
+        g.w,g.h,g.gap,g.art=g.w*factor,g.h*factor,g.gap*factor,g.art*factor
+        g.size=reference
         for _,tile in ipairs(g.tiles) do tile.x,tile.y=tile.x*factor,tile.y*factor end
         for _,centre in ipairs(g.centres) do centre.x,centre.y=centre.x*factor,centre.y*factor end
         local ox,oy=g.x,g.y
         local minX,maxX=3+g.w/2,width-3-g.w/2
         local minY,maxY=3+g.h/2,height-3-g.h/2
-        if minX>maxX or minY>maxY then return nil,"full-growth-no-space:"..g.key end
-        -- Nearest feasible point among the original centre, screen limits,
-        -- and the edges of forbidden rectangles around already placed groups.
-        -- L2 is placed first, so primary moves inward rather than shrinking.
+        -- Allow controller-only relocation inside the same left/right HUD
+        -- lane; never reduce tile size to fit the old keyboard footprint.
+        if key=="bar5" or key=="utility" then minX=math.max(minX,width*.65+g.w/2)
+        else maxX=math.min(maxX,width*.48-g.w/2) end
+        if key=="pet" then minY=math.max(minY,height*.20+g.h/2)
+        elseif key=="secondary" then minY=math.max(minY,height*.30+g.h/2)
+        else minY=math.max(minY,height*.50+g.h/2) end
+        if minX>maxX or minY>maxY then return nil,"uniform-size-no-space:"..g.key end
         local xs={clamp(ox,minX,maxX),minX,maxX}
         local ys={clamp(oy,minY,maxY),minY,maxY}
         for _,q in ipairs(placed) do
@@ -2431,15 +2439,14 @@ local function controllerLayoutPlan(width,height,style,positions)
         end
         local bestX,bestY,bestCost
         for _,x in ipairs(xs) do for _,y in ipairs(ys) do
-            -- Keep the approved general region; do not move to another HUD lane.
-            local valid=math.abs(x-ox)<=width*.08 and math.abs(y-oy)<=height*.08
+            local valid=true
             for _,q in ipairs(placed) do
                 if math.abs(x-q.x)<(g.w+q.w)/2+2.99 and math.abs(y-q.y)<(g.h+q.h)/2+2.99 then valid=false;break end
             end
             local cost=(x-ox)^2+(y-oy)^2
             if valid and (not bestCost or cost<bestCost) then bestX,bestY,bestCost=x,y,cost end
         end end
-        if not bestCost then return nil,"full-growth-no-local-fit:"..g.key end
+        if not bestCost then return nil,"uniform-size-no-local-fit:"..g.key end
         g.x,g.y=bestX,bestY
         g.dx,g.dy=bestX-ox,bestY-oy
         placed[#placed+1]=g
