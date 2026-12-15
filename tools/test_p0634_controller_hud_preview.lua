@@ -61,17 +61,30 @@ local function configure(w,h)
 end
 local p=file("Logres/Dev/Panel.lua")
 local body=assert(p:match("(%-%- P0634: inert controller action layout preview.-)%-%- End P0634 controller action layout preview%."))
-local plan,positions,basePlan=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan,controllerLayoutPositions,controllerLayoutBasePlan"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
+local plan,positions,basePlan,uniformPlan=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan,controllerLayoutPositions,controllerLayoutBasePlan,controllerLayoutUniformPlan"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
 for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},{1280,720},{2560,1440},{3440,1440}}) do
     local w,h=table.unpack(dims);configure(w,h);local pos=assert(positions());local groups,why=plan(w,h,style,pos);assert(groups,why);assert(#groups==6)
     local base=assert(basePlan(w,h,style,pos))
+    local uniform=assert(uniformPlan(w,h,style,pos))
     local prior={};local moved=0
     local reference
-    for _,old in ipairs(base) do if old.key=="bar5" then reference=old.size*1.15 end end
+    for _,old in ipairs(base) do if old.key=="bar5" then reference=old.size*1.15*.95 end end
     assert(reference)
     for i,g in ipairs(groups) do
         local old=base[i];local factor=g.size/old.size
-        assert(math.abs(g.size-reference)<.000001,"every tile must match P0637 utility strip")
+        local previous=uniform[i]
+        assert(previous.key==g.key and previous.anchor==g.anchor)
+        assert(g.x==previous.x and g.y==previous.y and g.dx==previous.dx and g.dy==previous.dy,"P0638 centres changed")
+        for _,field in ipairs({"size","w","h","gap","art"}) do
+            assert(math.abs(g[field]-previous[field]*.95)<.000001,"P0639 exact 5% reduction: "..field)
+        end
+        for k,t in ipairs(g.tiles) do
+            assert(math.abs(t.x-previous.tiles[k].x*.95)<.000001 and math.abs(t.y-previous.tiles[k].y*.95)<.000001,"P0639 tile offset")
+        end
+        for k,c in ipairs(g.centres) do
+            assert(math.abs(c.x-previous.centres[k].x*.95)<.000001 and math.abs(c.y-previous.centres[k].y*.95)<.000001,"P0639 label offset")
+        end
+        assert(math.abs(g.size-reference)<.000001,"every tile must match P0637 utility strip times .95")
         assert(g.anchor==old.anchor and math.abs(g.x-old.x-g.dx)<.001 and math.abs(g.y-old.y-g.dy)<.001,"anchor or offset mismatch")
         if g.key=="utility" or g.key=="bar5" then
             assert(g.x-g.w/2>=w*.65-.001,"utility left approved lane")
@@ -105,7 +118,7 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},
         prior[#prior+1]=g
     end
     if w==1920 or w==1917 or w==1280 then assert(moved>0,"expected local displacement") end
-    print(string.format("P0638 %dx%d common tile:",w,h),table.concat((function() local a={} for i,g in ipairs(groups) do a[i]=g.key.."="..string.format("%.2f (%.1f,%.1f)",g.size,g.dx,g.dy) end return a end)()," "))
+    print(string.format("P0639 %dx%d common tile:",w,h),table.concat((function() local a={} for i,g in ipairs(groups) do a[i]=g.key.."="..string.format("%.2f (%.1f,%.1f)",g.size,g.dx,g.dy) end return a end)()," "))
 end
 configure(640,480);assert(not plan(640,480,style,assert(positions())));assert(not plan(0,0,style));assert(not plan(0/0,1080,style))
 configure(1920,1080)

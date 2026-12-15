@@ -2081,3 +2081,6 @@ P0636 `131b7f2` verified; user rejects small/clamped growth, placement remains a
 
 ## P0638 — Uniform controller HUD tile size (2026-12-14)
 P0637 `1ebd5b7` verified; user screenshot rejects unequal sizes and specifies bottom utility strip as size authority. L-098 size FAIL; P0638 all tiles match P0637 bar5 size exactly, preview-only local packing within HUD lanes, original keyboard anchors/guides unchanged. Client visual UNVERIFIED; live OPEN. Evidence: docs/memory/evidence/P0638_HUD_UNIFORM_SIZE.md.
+
+## P0639 — Uniform controller preview size refinement (2026-12-15)
+P0638 `c564125` verified; user approves uniform-size direction and requests 5% smaller. P0639 preserves P0638 packing and centres, multiplies all six tile geometries/spacing by .95; keyboard guides and native execution unchanged. Visual review pending; L-098 live OPEN. Evidence: docs/memory/evidence/P0639_HUD_SIZE.md.

@@ -2400,7 +2400,7 @@ end
 -- P0638: all controller tiles must match the approved P0637 utility
 -- strip, not a percentage of each independently undersized keyboard fit.
 local CONTROLLER_PREVIEW_GROWTH=1.15
-local function controllerLayoutPlan(width,height,style,positions)
+local function controllerLayoutUniformPlan(width,height,style,positions)
     local groups,reason=controllerLayoutBasePlan(width,height,style,positions)
     if not groups then return nil,reason end
     local byKey={}
@@ -2450,6 +2450,21 @@ local function controllerLayoutPlan(width,height,style,positions)
         g.x,g.y=bestX,bestY
         g.dx,g.dy=bestX-ox,bestY-oy
         placed[#placed+1]=g
+    end
+    return groups,"ready"
+end
+
+-- P0639: keep the accepted P0638 centres and reduce the common tile,
+-- artwork and local spacing by exactly 5%. Keyboard guides stay unchanged.
+local CONTROLLER_PREVIEW_REFINEMENT=.95
+local function controllerLayoutPlan(width,height,style,positions)
+    local groups,reason=controllerLayoutUniformPlan(width,height,style,positions)
+    if not groups then return nil,reason end
+    local factor=CONTROLLER_PREVIEW_REFINEMENT
+    for _,g in ipairs(groups) do
+        g.w,g.h,g.size,g.gap,g.art=g.w*factor,g.h*factor,g.size*factor,g.gap*factor,g.art*factor
+        for _,tile in ipairs(g.tiles) do tile.x,tile.y=tile.x*factor,tile.y*factor end
+        for _,centre in ipairs(g.centres) do centre.x,centre.y=centre.x*factor,centre.y*factor end
     end
     return groups,"ready"
 end
