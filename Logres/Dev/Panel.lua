@@ -700,6 +700,7 @@ function Logres:CaptureBugIncident()
         "liveMinimapBagLayerLease", "liveMinimapBagLayerPending", "liveMinimapBagLayerReason", "liveMinimapBagLayerFailures",
         "controllerRadialTrialReason", "controllerRadialTrialArmed",
         "controllerRadialAutoEnabled", "controllerRadialAutoBlocked", "controllerRadialAutoSuccesses", "controllerRadialAutoCloses",
+        "controllerRadialSameDispatchSuccesses",
         "controllerRadialRepeatActive", "controllerRadialRepeatSuccesses",
         "controllerChartBackActive", "controllerChartBackPending", "controllerChartBackReason", "controllerChartBackRequests", "controllerChartBackCloses", "controllerChartBackFailures",
         "controllerChartBackBagWaiting", "controllerChartBackBagReason", "controllerChartBackBagRestores",
@@ -1177,7 +1178,7 @@ function RadialTrial:StopControllerRadialTrial(reason)
     if not trial then return false end
     self.controllerRadialTrial=nil
     if trial.bagBackWait then self:TraceAutomaticBagBack("trial-ended") end
-    trial.bagBackWait=nil;trial.chartBackRoot=nil
+    trial.bagBackWait=nil;trial.chartBackRoot=nil;trial.dispatchTicket=nil
     if Logres.ControllerChartBack then pcall(Logres.ControllerChartBack.ReleaseFor,Logres.ControllerChartBack,trial.native,"radial-stopped") end
     self.controllerRadialTrialReason=reason
     -- P0625: an actual dispatch/setup/protected-action failure disables the
@@ -1447,12 +1448,61 @@ function RadialTrial:QueueControllerRadialTrial(trial,bagToken)
         if consumed or self.controllerRadialTrial~=trial then return end
         consumed=true -- a retained callback cannot dispatch a later selection
         if bagToken then self:CompleteAutomaticBagBack(trial,bagToken);return end
+        if trial.dispatchTicket~=deferred then return end
+        trial.dispatchTicket=nil
         if trial.stage=="direct-close-deferred" then self:RequestControllerRadialDirectClose(trial)
         elseif trial.stage=="native-close-deferred" then self:CompleteControllerRadialTrial(trial)
         elseif trial.stage=="radial-cancel-deferred" then self:CompleteAutomaticRadialCancel(trial) end
     end
+    if not bagToken then trial.dispatchTicket=deferred end
     local ok,result=pcall(function() return C_Timer.After(0,deferred) end)
     if not ok or not mapOrdinary(result) or result==false then self:StopControllerRadialTrial("deferred-dispatch-unavailable") end
+end
+-- P0633: the native recenter branch calls EndSelection AFTER radial Hide
+-- returns, including its native focus restoration. A secure posthook here
+-- can consume the already-qualified close ticket before the next paint.
+-- Keep the original deferred path if the exact edge or readiness is absent.
+function RadialTrial:ObserveRadialEndSelection(current)
+    local trial=self.controllerRadialTrial
+    if not trial or not trial.automatic or not trial.direct or trial.stage~="direct-close-deferred"
+        or type(trial.dispatchTicket)~="function" or not self.autoObserver or self.autoSuspended or self.autoBlocked
+        or not mapOrdinary(current) or current~=self.radialEndHookOwner or current~=trial.root then return end
+    local root,segment=radialOwners()
+    local native=trial.native
+    -- Reuse the full existing mutation gates; do not consume the ticket if
+    -- any native teardown state has not settled at the new source seam.
+    if root~=trial.root or segment~=trial.segment or radialCall(root,"IsShown")~=false
+        or not radialContext(native) or not Logres:NativeControllerActionsReady()
+        or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen~=true
+        or native.worldMapPriorityPending or native.liveMapVisible or native.liveMapRequested
+        or (Logres.ControllerChartBack and Logres.ControllerChartBack.pending)
+        or (trial.closeIntent and native.worldMapResume~=true)
+        or (not trial.closeIntent and native.worldMapResume)
+        or not native.liveMapPrepared or native.liveMapPreparedInvalid or not native:CanUsePreparedMap()
+        or not directMapOwner(trial) or not mapOrdinary(HideUIPanel) or type(HideUIPanel)~="function" then return end
+    repeatTrace(trial,"selection","same-dispatch-close")
+    trial.dispatchTicket() -- single-use; the queued fallback is now inert
+    if self.controllerRadialTrial==trial and trial.stage=="armed" and trial.map==nil then
+        self.sameDispatchSuccesses=(self.sameDispatchSuccesses or 0)+1
+        repeatTrace(trial,"handoff","same-dispatch-complete")
+    end
+end
+function RadialTrial:InstallRadialEndObservation(root)
+    if self.radialEndHookOwner==root then return true end
+    if self.radialEndHookAttempted then return false end
+    local ok,v,b,_,i=pcall(GetBuildInfo)
+    if not ok or not mapOrdinary(v) or v~="1.60.1" or not mapOrdinary(b) or b~="71427"
+        or not mapOrdinary(i) or i~=16001 or type(radialField(root,"EndSelection"))~="function" then return false end
+    self.radialEndHookAttempted=true
+    local installed,result=pcall(hooksecurefunc,root,"EndSelection",function(current)
+        local observed=pcall(self.ObserveRadialEndSelection,self,current)
+        if not observed and self.controllerRadialTrial and self.controllerRadialTrial.automatic then
+            self:StopControllerRadialTrial("radial-end-observer-error")
+        end
+    end)
+    if not installed or not mapOrdinary(result) or result==false then return false end
+    self.radialEndHookOwner=root
+    return true
 end
 function RadialTrial:ObserveControllerRadialEvent(trial,event)
     if self.controllerRadialTrial~=trial then return end
@@ -1547,6 +1597,9 @@ function RadialTrial:ArmControllerRadialTrial(native,emit,direct,repeatDirect,au
         -- Secure posthook cannot be removed; inert without a current trial.
         self.controllerRadialHookOwner=segment
     end
+    -- Optional exact-build post-teardown observation; refusal leaves the
+    -- already validated deferred route unchanged. No native handler writes.
+    if automatic then self:InstallRadialEndObservation(root) end
     local trial={native=native,root=root,segment=segment,stage="armed",emit=emit,registry=registry,direct=direct==true,repeatDirect=repeatDirect,automatic=automatic,completed=automatic and (self.controllerRadialAutoSuccesses or 0) or 0}
     self.controllerRadialTrial=trial
     local ok=pcall(function()

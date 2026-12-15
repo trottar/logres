@@ -293,3 +293,69 @@ assert(W.shown and N.worldMapResume and #queue==0 and explicitCloses==0);W.shown
 toggleReset();N.liveMapRequested=true;showRadial(true);assert(not T.controllerRadialTrial and not T.autoBlocked and #queue==0)
 T:StopAutomaticRadial()
 print("P0626 actual-source automatic toggle PASS: native priority resume consumed only after provenance, callback orders, close/reopen, cancel Back, modal refusal, owner/combat/blocked fallback, explicit stock access")
+
+-- P0633: native EndSelection follows radial Hide, including synchronous
+-- OnHide focus restoration. Only an already qualified automatic close ticket
+-- is consumed early. The queued callback cannot cross a later selection.
+local endHook, endHookCount, inRadialHide, nativeRadialRestored, failEndHook
+local oldHook=hooksecurefunc
+function R:EndSelection()
+    assert(not inRadialHide and nativeRadialRestored)
+    if endHook then endHook(self) end
+end
+function hooksecurefunc(object,method,f)
+    if object==R and method=="EndSelection" then
+        endHookCount=(endHookCount or 0)+1
+        if failEndHook then return false end
+        endHook=f;return
+    end
+    return oldHook(object,method,f)
+end
+local oldBuild=GetBuildInfo
+function GetBuildInfo() return "1.60.1","71427","",16001 end
+local function endReset()
+    toggleReset();nativeRadialRestored=false;inRadialHide=false
+end
+local function sameDispatch(reverse, finish)
+    showRadial(reverse);assert(S:Trigger())
+    R.shown=false;inRadialHide=true;nativeRadialRestored=false
+    event("Gamepad.HideMainMenu")
+    assert(W.shown and T.controllerRadialTrial.stage=="direct-close-deferred")
+    -- Native focus restoration is after the HideMainMenu callback.
+    inRadialHide=false;nativeRadialRestored=true
+    if finish~=false then R:EndSelection() end
+end
+endReset();local prior=T.sameDispatchSuccesses or 0
+sameDispatch(false);assert(not W.shown and N.liveMapVisible and back.lease and opened==1 and hideCalls==1)
+assert(T.sameDispatchSuccesses==prior+1 and endHookCount==1 and #queue==1)
+local stale=table.remove(queue,1)
+-- Complete a second selection before invoking the first fallback: it may
+-- not consume the second generation or repeat the first mutation.
+sameDispatch(true,false);assert(W.shown and T.controllerRadialTrial.closeIntent)
+stale();assert(W.shown and hideCalls==1)
+R:EndSelection();assert(not W.shown and not N.liveMapVisible and hideCalls==2 and T.sameDispatchSuccesses==prior+2)
+runQueued();assert(hideCalls==2 and T.controllerRadialAutoCloses==1 and endHookCount==1)
+sameDispatch(false);runQueued();assert(N.liveMapVisible and back.lease and opened==2 and hideCalls==3)
+-- Unknown/incomplete post-teardown context leaves the existing fallback.
+endReset();sameDispatch(true,false);core=false;R:EndSelection();assert(W.shown and hideCalls==0)
+core=true;runQueued();assert(not W.shown and N.liveMapVisible and back.lease and hideCalls==1)
+-- No posthook edge: old route remains functional.
+endReset();sameDispatch(false,false);runQueued();assert(N.liveMapVisible and hideCalls==1)
+-- Failed native close is not retried, even by the queued callback.
+endReset();sameDispatch(false,false);closeBehavior="blocked";R:EndSelection();runQueued()
+assert(W.shown and T.autoBlocked=="ADDON_ACTION_BLOCKED" and hideCalls==1 and not N.liveMapVisible)
+-- Combat cancels the ticket, and an unrelated radial selection has no effect.
+endReset();sameDispatch(false,false);combat=true;T.autoEvents.scripts.OnEvent(T.autoEvents,"PLAYER_REGEN_DISABLED")
+R:EndSelection();runQueued();assert(W.shown and hideCalls==0 and not T.controllerRadialTrial)
+endReset();showRadial(false);R.shown=false;event("Gamepad.HideMainMenu");nativeRadialRestored=true;R:EndSelection()
+assert(not W.shown and hideCalls==0 and not N.liveMapVisible)
+-- Restore stock policy on user toggle; the installed hook becomes inert.
+endReset();assert(T:ToggleAutomaticRadial());chooseMap(false);nativeRadialRestored=true;R:EndSelection()
+assert(W.shown and hideCalls==0 and not T.controllerRadialTrial)
+T:StopAutomaticRadial()
+-- Hook refusal on a fresh exact-build session does not block the deferred route.
+T.radialEndHookOwner=nil;T.radialEndHookAttempted=nil;endHook=nil;failEndHook=true
+endReset();sameDispatch(false,false);R:EndSelection();assert(W.shown and hideCalls==0)
+runQueued();assert(N.liveMapVisible and hideCalls==1 and not T.autoBlocked)
+T:StopAutomaticRadial();GetBuildInfo=oldBuild;hooksecurefunc=oldHook
+print("P0633 actual-source same-dispatch radial PASS: post-Hide completion, exact automatic ticket, toggle/reopen, stale callback, deferred fallback, hook refusal, combat/blocked and stock")
