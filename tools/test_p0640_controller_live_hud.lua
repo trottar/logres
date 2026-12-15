@@ -106,7 +106,8 @@ local Visual=Logres.ControllerHUDVisual;Visual.Recipes={}
 for _,k in ipairs({"primary","secondary","utility","bar4","bar5","pet"}) do Visual.Recipes[#Visual.Recipes+1]={key=k,alpha=k=="primary" and 1 or .85} end
 local plan={};function Visual.Plan() return plan,"ready" end
 function Visual.Build(view) for _,r in ipairs(Visual.Recipes) do view.groups[r.key]={SetAlpha=function(self,v) self.alpha=v end} end end
-function Visual.ApplyPlan(view,p) assert(p==plan);view.plan=p end
+local planWrites=0
+function Visual.ApplyPlan(view,p) assert(combat==false and p==plan);planWrites=planWrites+1;view.plan=p end
 local cancelDuringPaint=false
 function Visual.Highlight(view,layer) view.highlight=layer end
 function Visual.Pressed(view,layer,index,v) view.pressed=view.pressed or {};view.pressed[layer..index]=v end
@@ -144,13 +145,29 @@ assert(h.view.model.primary[2].duration==duration and h.view.model.primary[2].co
 page=2;active=unit.LeftCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
 assert(h.page==2 and h.layer=="secondary" and h.view.model.secondary[1].slot==1032 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
 assert(h:ToggleFade()=="contextual-opacity" and h.view.groups.primary.alpha==0 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
-local beforeCombat=#queried
+local beforeCombat=#queried;local beforePlan=planWrites
 combat=true;h:OnEvent("PLAYER_REGEN_DISABLED")
-assert(not h.armed and not h.view.shown and h.reason=="combat-comparison-withdrawn")
-assert(not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events))
-h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(#queried==beforeCombat and not h.view.shown)
-combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(not h.armed)
-assert(h:Toggle());assert(h.view.shown)
+assert(h.armed and h.view.shown and h.reason=="live-comparison" and h.layer=="secondary")
+assert(next(unit.callbacks) and next(EventRegistry.callbacks) and next(h.events.events))
+assert(h.view.groups.primary.alpha==1 and h.view.groups.secondary.alpha==1)
+assert(#queried==beforeCombat+28 and planWrites==beforePlan and h.view.model.primary[2].duration==nil)
+page=3;active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
+assert(h.armed and h.view.shown and h.page==3 and h.layer=="bar4" and h.view.highlight=="bar4")
+assert(h.view.model.bar4[1].slot==1068 and h.view.groups.bar4.alpha==1 and not h.petYielded)
+assert(h.view.model.bar4[1].duration==nil and h.view.model.primary[2].count=="2")
+local beforeState=#queried;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(#queried==beforeState+28 and h.view.shown)
+restrictedCount=true;h:OnEvent("ACTIONBAR_UPDATE_COOLDOWN");assert(h.view.shown and h.view.model.primary[2].count==nil);restrictedCount=false
+restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(h.armed and not h.view.shown and h.reason=="slot-usability-unverified");restrictedUsability=false
+h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(h.view.shown)
+EventRegistry:emit("Gamepad.ShowMainMenu");assert(h.armed and not h.view.shown)
+EventRegistry:emit("Gamepad.HideMainMenu");assert(h.armed and h.view.shown)
+special=true;h:OnEvent("UPDATE_OVERRIDE_ACTIONBAR");assert(h.armed and not h.view.shown);special=false
+h:OnEvent("UPDATE_OVERRIDE_ACTIONBAR");assert(h.view.shown)
+-- Unknown combat state and binding invalidation fail open without a binding query.
+combat=secret;local beforeUnknown=#queried;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.armed and not h.view.shown and h.reason=="combat-state-unverified" and #queried==beforeUnknown)
+combat=true;h:OnEvent("UPDATE_BINDINGS");assert(h.armed and not h.view.shown and h.reason=="native-binding-layout-unverified")
+combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.armed and h.view.shown and h.view.model.primary[2].duration==duration)
+assert(h.view.groups.primary.alpha==0 and planWrites==beforePlan)
 restrictedCount=true;h:OnEvent("ACTIONBAR_UPDATE_COOLDOWN");assert(h.view.shown and h.view.model.primary[1].count==nil);restrictedCount=false
 restrictedSlot=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(not h.view.shown and h.reason=="slot-presence-unverified" and h.armed);restrictedSlot=false
 restrictedIcon=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(not h.view.shown and h.reason=="slot-texture-unverified");restrictedIcon=false
@@ -167,9 +184,21 @@ core=false;EventRegistry:emit("Gamepad.HideMainMenu");assert(not h.view.shown an
 shown=1;EventRegistry:emit("UIParentPanelManager.ShowUIPanel");assert(not h.view.shown);shown=0;Logres.MinimapLiveActive=true;EventRegistry:emit("UIParentPanelManager.HideUIPanel")
 assert(not h.view.shown and h.reason=="logres-panel-focus");Logres.MinimapLiveActive=false
 h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.shown)
-combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(not h.armed and not h.view.shown and h.reason=="combat-comparison-withdrawn");combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(not h.armed);assert(h:Toggle());assert(h.view.shown)
+local beforeScale=planWrites;local beforeScaleRead=#queried
+combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(h.armed and not h.view.shown and h.reason=="layout-combat-deferred" and planWrites==beforeScale and #queried==beforeScaleRead)
+h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.view.shown and planWrites==beforeScale and #queried==beforeScaleRead)
+combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.armed and h.view.shown and planWrites==beforeScale+1)
 EventRegistry:emit("WorldMapOnHide");h:Toggle();assert(not h.armed and not h.view.shown and not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events) and not Logres.pref and not probe.controllerPetYielded);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
 assert(h:Toggle());assert(installs==0);Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown);top[1]:ApplyPressedStyle(true);assert(not h.view.pressed.primary1)
 assert(h:Toggle());cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")
 assert(h.blockedAddon=="Logres" and h.blockedOperation=="SetCooldownFromDurationObject" and h.blockedStage=="paint")
-assert(forbiddenCooldownQueries==0);assert(not h:Toggle());print("P0640 live source slot/page/layer/pet, ordinary/secret, lifecycle and fallback PASS")
+assert(forbiddenCooldownQueries==0);assert(not h:Toggle())
+-- A fresh session must still be explicitly armed OOC, and a protected event
+-- delivered while painting in combat must immediately disarm and stay off.
+assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
+combat=true;assert(not h:Toggle() and not h.armed)
+combat=false;cancelDuringPaint=false;assert(h:Toggle());combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.armed and h.view.shown)
+cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")
+assert(not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events))
+combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(not h.armed and not h.view.shown and not h:Toggle())
+assert(forbiddenCooldownQueries==0 and installs==0);print("P0640/P0650 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")

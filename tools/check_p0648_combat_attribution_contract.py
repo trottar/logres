@@ -9,7 +9,9 @@ for fragment in ('pcall(Logres.RegisterEvent','register("ADDON_ACTION_BLOCKED")'
     assert fragment in s,fragment
 for forbidden in ('CreateFrame','SetScript','Unregister','hooksecurefunc','C_Timer','OnUpdate','SetAlpha','SetAttribute','GetAttribute','GetChildren','GetParent','GetAction','GetName','debugstack','tostring','SetBinding'):
     assert forbidden not in s,forbidden
-for fragment in ('self.policyAuditStage = "primary-feedback"','self.policyAuditStage = "pet-opacity"','self.policyAuditStage = nil','self.stopAuditStage="callback-unregister"','self.stopAuditStage=nil','self:Stop("combat-comparison-withdrawn")'):
+# P0650 requalifies the explicitly armed comparison after P0649; observer
+# lifetime must remain independent of every stop reason, not just P0645.
+for fragment in ('self.policyAuditStage = "primary-feedback"','self.policyAuditStage = "pet-opacity"','self.policyAuditStage = nil','self.stopAuditStage="callback-unregister"','self.stopAuditStage=nil','self:Stop(event)','self:Hide("combat-state-unverified")'):
     assert fragment in c,fragment
 assert 'incident.snapshot.controllerCombatAudit = pickTraceStatus(ownedTraceStatus(function()' in p
 for fragment in ('"blockedRegistered"','"operationKind"','"hudRefreshes"','"keyboardYielded"','"rootDrivers"','"logresEvents"'):

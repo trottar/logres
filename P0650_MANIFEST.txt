@@ -1,0 +1,27 @@
+P0650 Controller combat continuity
+Verified baseline: 316653d84e27f06f7c4661e704f4877a30f013b3
+Candidate runtime version: 0.0.505-dev
+PREWRITE: 482/482 STATIC PASS
+POSTWRITE: 482/482 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0650_CONTROLLER_COMBAT_CONTINUITY.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0648_combat_attribution_contract.py
+tools/check_p0650_controller_combat_continuity_contract.py
+tools/test_p0640_controller_live_hud.lua
+P0650_MANIFEST.txt

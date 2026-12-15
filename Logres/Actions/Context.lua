@@ -2381,11 +2381,16 @@ function HUD:Stop(reason)
 end
 function HUD:Refresh(reason)
     if not self.armed or self.refreshing then return end
-    -- P0645: the comparison is not qualified for combat. Withdraw before
-    -- any native owner, action, pet or glyph sampling. Keep stock controls.
-    if reason=="PLAYER_REGEN_DISABLED" or read(InCombatLockdown)~=false then
-        self:Stop("combat-comparison-withdrawn");return
+    -- P0650: P0649 removed the observed protected pet-row Show path.
+    -- Requalify only the explicitly armed, noninteractive comparison in
+    -- combat. Unknown state fails open; no new native execution ownership.
+    local locked=read(InCombatLockdown)
+    if (locked~=true and locked~=false) or (reason=="PLAYER_REGEN_DISABLED" and locked~=true) then
+        self:Hide("combat-state-unverified");return
     end
+    -- Preserve the prepared geometry during ordinary combat. A real layout
+    -- invalidation must wait for the existing unlocked refresh, not reflow.
+    if locked and self.geometryDirty then self:Hide("layout-combat-deferred");return end
     self.refreshing=true;self.refreshStage="source"
     local ok,result=pcall(function()
         local source,refused=self:Source();if not self.armed then return true end
