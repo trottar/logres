@@ -938,6 +938,7 @@ function Context:ResolvedAlpha(policyName, role, source)
 end
 
 function Context:ApplyPolicy(policyName)
+    self.policyAuditStage = "policy-admission"
     -- An unsupported driver must never leave user input invisible.
     if self.secureDriverReady ~= true then
         policyName = "combat"
@@ -953,6 +954,7 @@ function Context:ApplyPolicy(policyName)
     local sides = Logres:GetModule("SecondaryUtilityActions")
     local primaryAlpha = self:ResolvedAlpha(policyName, "primary", "primary")
 
+    self.policyAuditStage = "primary-root"
     if not locked then
         primary.cluster:SetAlpha(primaryAlpha)
     else
@@ -961,6 +963,7 @@ function Context:ApplyPolicy(policyName)
     local feedbackUpdated = 0
     -- Primary activation feedback is an unprotected UIParent sibling and
     -- follows its role while button-owned keybinds inherit root alpha.
+    self.policyAuditStage = "primary-feedback"
     for _, button in ipairs(primary.buttons or {}) do
         local feedback = button.activationFeedbackFrame
         if feedback then
@@ -974,12 +977,14 @@ function Context:ApplyPolicy(policyName)
         local role = Logres.Layout.GetActionBarSpec(source).role
         local alpha = self:ResolvedAlpha(policyName, role, source)
         -- Presentation only: preserve secure button attributes and clicks.
+        self.policyAuditStage = source .. "-root"
         if not locked then
             sides.clusters[source].frame:SetAlpha(alpha)
         else
             self.protectedRootSkips = self.protectedRootSkips + 1
         end
         -- Activation-feedback siblings live under UIParent, not clusters.
+        self.policyAuditStage = source .. "-feedback"
         for _, button in ipairs(sides.clusters[source].buttons) do
             local feedback = button.activationFeedbackFrame
             if feedback then
@@ -990,6 +995,7 @@ function Context:ApplyPolicy(policyName)
         roleAlpha[source] = alpha
     end
 
+    self.policyAuditStage = "pet-opacity"
     local petAlpha = self:ResolvedAlpha(policyName, "secondary", "pet")
     local pet = Logres:GetModule("PetActionExecutionProbe")
     if pet and type(pet.ApplyContextOpacity) == "function" then
@@ -1004,6 +1010,7 @@ function Context:ApplyPolicy(policyName)
     self.utilityAlpha = roleAlpha.utility
     self.bar4Alpha = roleAlpha.bar4
     self.bar5Alpha = roleAlpha.bar5
+    self.policyAuditStage = nil
 end
 
 function Context:ApplyState(state)
@@ -2358,13 +2365,19 @@ function HUD:Hide(reason)
     self.slots=0;self.populated=0;self.petCommands=0;self.glyphRequests=0
 end
 function HUD:Stop(reason)
+    self.stopAuditStage="hide"
     self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
+    self.stopAuditStage="pet-release"
     self:PetYield(false)
+    self.stopAuditStage="event-unregister"
     if self.events then self.events:UnregisterAllEvents() end
+    self.stopAuditStage="callback-unregister"
     local unit,registry=self.unit,self.registry;self.unit=nil;self.registry=nil
     if unit then pcall(unit.UnregisterCallback,unit,NATIVE_EVENT,self) end
     if registry then for _,event in ipairs(MODALS) do pcall(registry.UnregisterCallback,registry,event,self) end end
+    self.stopAuditStage="preference-unsubscribe"
     local unsubscribe=self.unsubscribe;self.unsubscribe=nil;if unsubscribe then pcall(unsubscribe) end
+    self.stopAuditStage=nil
 end
 function HUD:Refresh(reason)
     if not self.armed or self.refreshing then return end
@@ -2501,3 +2514,78 @@ function HUD:GetAudit()
 end
 end
 -- End P0640 live controller HUD adapter.
+
+-- Begin P0648 independent blocked-action observer.
+do
+local Audit = {events=0, logresEvents=0, otherEvents=0, unknownEvents=0,
+    blockedRegistered=false, forbiddenRegistered=false}
+Logres.ControllerCombatAudit = Audit
+
+-- Match the existing bounded incident serializer. Unknown, secret, or
+-- unrepresentable payloads are classified without inspecting their value.
+local function identifier(value)
+    if not controllerOrdinary(value) then return "unavailable", "unclassified" end
+    local kind = type(value)
+    if kind ~= "string" then return "unavailable", kind end
+    if #value > 72 or not value:match("^[%w _%-%./:]+$") then
+        return "unavailable", "string-refused"
+    end
+    return value, "string"
+end
+
+function Audit:Observe(event, addon, operation)
+    local source, sourceKind = identifier(addon)
+    local name, operationKind = identifier(operation)
+    local locked = controllerRead(InCombatLockdown)
+    local lockdown = locked == true and "combat" or locked == false and "unlocked" or "unknown"
+    local hud = Logres.ControllerHUDLive or {}
+    self.events = self.events + 1
+    local isLogres = sourceKind == "string" and source == Logres.NAME
+    if isLogres then self.logresEvents = self.logresEvents + 1
+    elseif sourceKind == "string" then self.otherEvents = self.otherEvents + 1
+    else self.unknownEvents = self.unknownEvents + 1 end
+    local stage = hud.stopAuditStage and ("hud-stop-" .. hud.stopAuditStage)
+        or hud.refreshStage and ("hud-refresh-" .. hud.refreshStage)
+        or Context.policyAuditStage and ("policy-" .. Context.policyAuditStage)
+        or Context.controllerActionReconciling and "controller-reconcile"
+        or "outside-observed-path"
+    -- These are addon-owned state at delivery, not the origin of taint.
+    local row = {event=event, addon=source, addonKind=sourceKind, operation=name,
+        operationKind=operationKind, lockdown=lockdown, stage=stage,
+        hudArmed=hud.armed==true, hudShown=hud.shown==true,
+        hudReason=hud.reason or "not-attempted", hudRefreshes=hud.refreshes or 0,
+        keyboardYielded=Logres.controllerKeyboardYielded==true,
+        paletteLeased=Context.controllerPaletteLeased or 0,
+        legendLeased=Context.controllerLegendToken~=nil,
+        rootDrivers=Context.secureRootDriverCount or 0,
+        combatEntries=Context.combatEnteredEvents or 0, combatExits=Context.combatLeftEvents or 0}
+    self.last = row
+    if isLogres then self.lastLogres = row end
+    if type(Logres.TraceEvent) == "function" then
+        pcall(Logres.TraceEvent, Logres, "protected-action", event,
+            {source=source, reason=name, kind=operationKind, phase=stage,
+             status=lockdown, shown=row.hudShown, applied=row.keyboardYielded})
+    end
+end
+
+function Audit:GetAudit()
+    local result = {events=self.events, logresEvents=self.logresEvents,
+        otherEvents=self.otherEvents, unknownEvents=self.unknownEvents,
+        blockedRegistered=self.blockedRegistered, forbiddenRegistered=self.forbiddenRegistered,
+        scope=self.lastLogres and "last-logres" or self.last and "last-any" or "no-event"}
+    for key, value in pairs(self.lastLogres or self.last or {}) do result[key] = value end
+    return result
+end
+
+-- Session lifetime, independent of HUD Toggle/Stop and module enable/disable.
+-- Registration failure is observable and does not affect gameplay.
+local function register(event)
+    local ok, value = pcall(Logres.RegisterEvent, Logres, event, function(observed, addon, operation)
+        Audit:Observe(observed, addon, operation)
+    end)
+    return ok and controllerOrdinary(value) and value ~= false
+end
+Audit.blockedRegistered = register("ADDON_ACTION_BLOCKED")
+Audit.forbiddenRegistered = register("ADDON_ACTION_FORBIDDEN")
+end
+-- End P0648 independent blocked-action observer.

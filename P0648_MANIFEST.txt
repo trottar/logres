@@ -1,0 +1,27 @@
+P0648 Independent combat blocked-action attribution
+Verified baseline: 9073a6a2cc91bcf7c6496a90d8374c5d2ae2d2fc
+Candidate runtime version: 0.0.503-dev
+PREWRITE: 480/480 STATIC PASS
+POSTWRITE: 480/480 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0648_COMBAT_ATTRIBUTION.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0648_combat_attribution_contract.py
+tools/test_p0648_combat_attribution.lua
+P0648_MANIFEST.txt

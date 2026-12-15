@@ -565,6 +565,11 @@ function Logres:CaptureBugIncident()
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
     end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
+    incident.snapshot.controllerCombatAudit = pickTraceStatus(ownedTraceStatus(function()
+        return self.ControllerCombatAudit:GetAudit()
+    end), {"events","logresEvents","otherEvents","unknownEvents","blockedRegistered","forbiddenRegistered","scope",
+        "event","addon","addonKind","operation","operationKind","lockdown","stage","hudArmed","hudShown","hudReason",
+        "hudRefreshes","keyboardYielded","paletteLeased","legendLeased","rootDrivers","combatEntries","combatExits"})
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
     end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
