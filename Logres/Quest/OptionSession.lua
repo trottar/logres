@@ -54,7 +54,7 @@ function Session:Render()
         self.visual:Clear()
     else
         self.visual:Present(choices, self.optionPage, #self.history > 0, {
-            choose = function(index) self:Choose(index) end,
+            choose = function(index) return self:Choose(index) end,
             back = function() return self:Back() end,
             page = function(delta) return self:MovePage(delta) end,
         }, self.liveReadOnly)
@@ -247,6 +247,7 @@ function Session:OnNarrativePageChanged()
     if not self.active then return end
     local d = self.dialogue
     self.visual:SetPageVisible(d.currentPage == #d.pages)
+    if Logres.ControllerPanelFocus then Logres.ControllerPanelFocus:RefreshFor(d.root) end
 end
 
 function Session:Debug()

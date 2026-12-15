@@ -1,0 +1,226 @@
+-- P0628 actual shared focus, option view/session, live gossip and stock parking.
+-- Hardware dispatch, native binding priority, combat/taint and pixel geometry
+-- are not modeled as client PASS. Only deterministic event/input semantics.
+local repo=assert(arg[1])
+local events,registry,timers,bindings,trace={},{},{},{},{}
+local combat,mode,secret,failKey,failRelease=false,true,{},nil,false
+local state={interacting=true,interactionType=3}
+local immersion=true
+local activeFrame,count,focused,bag=nil,1,true,false
+local selected,questSelected,closed,restoreOrder={}, {},0,{}
+function issecretvalue(v) return v==secret end
+function InCombatLockdown() return combat end
+function GetBuildInfo() return "1.60.1","71346",nil,16001 end
+function IsAnyBagOpen() return bag end
+InputUtil={IsGamepadUIEnabled=function() return mode end}
+GamepadMode={FrameControlsManager={GetActiveFrame=function() return activeFrame end,
+    GetShownFrameCount=function() return count end,isUIFocused=true}}
+GAMEPAD_DPAD_TOP="PADUP";GAMEPAD_DPAD_BOTTOM="PADDOWN";GAMEPAD_DPAD_LEFT="PADLEFT";GAMEPAD_DPAD_RIGHT="PADRIGHT"
+GAMEPAD_FACE_BOTTOM="PAD1";GAMEPAD_FACE_RIGHT="PAD2"
+function GetBindingText(key) return key end
+local function frame(parent,name)
+    local f={parent=parent,shown=true,scripts={},hooks={},points={},enabled=true,name=name,registered={}}
+    local methods={}
+    for _,k in ipairs({"SetSize","SetAllPoints","SetHeight","SetWidth","SetTexture","SetRotation",
+        "SetVertexColor","SetTextColor","SetJustifyH","SetWordWrap","SetFormattedText","RegisterForClicks"}) do
+        methods[k]=function() end
+    end
+    function methods:IsShown() return self.shown end
+    function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+    function methods:IsProtected() return false end
+    function methods:Show() self.shown=true end
+    function methods:Hide()
+        if not self.shown then return end
+        self.shown=false
+        if self.scripts.OnHide then self.scripts.OnHide(self) end
+        for _,fn in ipairs(self.hooks.OnHide or {}) do fn(self) end
+    end
+    function methods:SetShown(v) if v then self:Show() else self:Hide() end end
+    function methods:EnableMouse(v) self.mouse=v end
+    function methods:SetScript(k,v) self.scripts[k]=v end
+    function methods:HookScript(k,v) self.hooks[k]=self.hooks[k] or {};table.insert(self.hooks[k],v) end
+    function methods:SetAttribute(k,v) self[k]=v end
+    function methods:RegisterEvent(k) self.registered[k]=true end
+    function methods:UnregisterEvent(k) self.registered[k]=nil end
+    function methods:UnregisterAllEvents() self.registered={} end
+    function methods:CreateTexture() return frame(self) end
+    function methods:CreateFontString() return frame(self) end
+    function methods:SetText(text) self.text=text end
+    function methods:ClearAllPoints() self.points={} end
+    function methods:SetPoint(...)
+        local p={...};self.points[#self.points+1]=p
+        if self==GossipFrame then restoreOrder[#restoreOrder+1]=p[1]=="TOPRIGHT" and "park" or "restore" end
+    end
+    function methods:GetNumPoints() return #self.points end
+    function methods:GetPoint(i) return table.unpack(self.points[i]) end
+    return setmetatable(f,{__index=methods})
+end
+UIParent=frame();GamepadRadial=frame(UIParent);GamepadRadial:Hide()
+GossipFrame=frame(UIParent);GossipFrame:SetPoint("CENTER",UIParent,"CENTER",0,0);activeFrame=GossipFrame
+function CreateFrame(kind,name,parent,template)
+    local f=frame(parent,name)
+    if name then assert(not _G[name]);_G[name]=f end
+    return f
+end
+function RegisterStateDriver(owner,name,condition) assert(condition=="[combat] combat; rest");assert(owner["_onstate-"..name]:find("ClearBindings",1,true)) end
+function SetOverrideBindingClick(owner,priority,key,name,button)
+    assert(not combat and priority and button=="LeftButton" and _G[name].mouse==false)
+    if key==failKey then error("injected binding refusal") end
+    bindings[key]={owner=owner,name=name}
+end
+local competingKey
+function GetBindingAction(key,checkOverride)
+    assert(checkOverride==true)
+    if key==competingKey then return "CLICK NativeChoice:LeftButton" end
+    return bindings[key] and ("CLICK "..bindings[key].name..":LeftButton") or ""
+end
+function ClearOverrideBindings(owner)
+    assert(not combat)
+    if failRelease then error("injected release refusal") end
+    restoreOrder[#restoreOrder+1]="clear"
+    for key,v in pairs(bindings) do if v.owner==owner then bindings[key]=nil end end
+end
+EventRegistry={RegisterCallback=function(_,event,fn,owner)
+    registry[event]=registry[event] or {};registry[event][owner]=fn
+end,UnregisterCallback=function(_,event,owner)
+    if registry[event] then registry[event][owner]=nil end
+end}
+local function trigger(event,...)
+    local callbacks={};for owner,fn in pairs(registry[event] or {}) do callbacks[#callbacks+1]={owner,fn} end
+    for _,v in ipairs(callbacks) do v[2](v[1],...) end
+end
+C_Timer={After=function(delay,fn) assert(delay==0);timers[#timers+1]=fn end}
+local function flush()
+    local q=timers;timers={};for _,fn in ipairs(q) do fn() end
+end
+local function press(key)
+    local binding=assert(bindings[key],"missing binding "..key)
+    local b=_G[binding.name];b.scripts.OnClick(b)
+end
+local function bindingsCount() local n=0;for _ in pairs(bindings) do n=n+1 end;return n end
+local d={root=frame(UIParent),moduleEnabled=true,immersionEnabled=true,presentationShown=false,
+    completionActive=false,progressActive=false,activeDetail=false,previousButton=frame(UIParent),nextButton=frame(UIParent),goodbyeButton=frame(UIParent)}
+-- Narrative controls are addon-owned children of the actual dialogue root.
+d.previousButton.parent=d.root;d.nextButton.parent=d.root;d.goodbyeButton.parent=d.root
+d.root:Hide()
+local function model(n,long,quest)
+    local options={}
+    for i=1,n do options[i]={enabled=false,label="Option "..i,gossipOptionID=100+i,gossipStatus=0} end
+    if quest then options[2]={enabled=false,label="Quest",questKind="available",questID=77} end
+    return {previewOnly=false,title="Test NPC",start=1,gossipKind=quest and "mixed" or "gossip-only",
+        questSummary={available=quest and 1 or 0,active=0},nodes={{title="Test NPC",body=long and "long" or "short",options=options}}}
+end
+local current=model(3,false,false)
+local handoffTimers={}
+local Logres={GetModule=function(_,k) assert(k=="QuestDialogue");return d end,
+    GetState=function() return state end,GetPreference=function(_,k) assert(k=="immersionEnabled");return immersion end,
+    TraceEvent=function(_,domain,action,fields) trace[#trace+1]={domain,action,fields} end,
+    RegisterEvent=function(_,event,fn) events[event]=fn end,
+    NPCGossipSource={Sample=function() return current,{status="model-ready"} end}}
+local function loadSource(path) return assert(loadfile(repo.."/"..path))("Logres",Logres) end
+C_GossipInfo={SelectOption=function(id)
+    assert(bindingsCount()==0,"release input before native action")
+    assert(Logres.NPCGossipStockParking.IsParked(),"bounded source parking retained")
+    selected[#selected+1]=id
+end,SelectAvailableQuest=function(id)
+    assert(bindingsCount()==0);questSelected[#questSelected+1]=id
+end,SelectActiveQuest=function() error("unexpected quest choice") end,CloseGossip=function()
+    assert(not Logres.NPCGossipStockParking.IsParked());closed=closed+1
+    events.GOSSIP_CLOSED()
+end}
+local src=assert(io.open(repo.."/Logres/Actions/Context.lua")):read("*a")
+local code=assert(src:match("%-%- Begin P0628 shared panel focus owner%.(.-)%-%- End P0628 shared panel focus owner%."))
+assert(load("local _,Logres=...\n"..code))("Logres",Logres)
+local F=Logres.ControllerPanelFocus
+loadSource("Logres/UI/OptionList.lua");loadSource("Logres/Quest/OptionSession.lua")
+loadSource("Logres/Quest/NPCGossipChoice.lua");loadSource("Logres/Quest/NPCGossipQuestChoice.lua")
+loadSource("Logres/Quest/NPCGossipStockParking.lua");loadSource("Logres/Quest/NPCGossipPresentation.lua")
+local L,P=Logres.NPCGossipPresentation,Logres.NPCGossipStockParking
+d.optionView=Logres.NPCOptionList.New(d.root)
+d.optionSession=Logres.NPCOptionSession.New(d,d.optionView)
+function d:UpdatePageControls()
+    self.previousButton:SetShown(self.currentPage>1);self.nextButton:SetShown(self.currentPage<#self.pages)
+end
+function d:SetPage(i)
+    self.currentPage=math.max(1,math.min(#self.pages,i));self:UpdatePageControls();self.optionSession:OnNarrativePageChanged();return true,"page-shown"
+end
+function d:PresentText(title,body,_,reason)
+    self.optionView:Clear();self.pages=body=="long" and {"first","last"} or {"short"}
+    self.currentPage=1;self.presentationShown=true;self.lastPresentationReason=reason;self.root:Show();self:UpdatePageControls()
+    return true,"shown"
+end
+function d:ShowReadOnlyGossip(m) return self.optionSession:StartReadOnly(m) end
+function d:HidePresentation(reason)
+    assert(not P.IsParked(),"restore before hide")
+    self.presentationShown=false;self.lastPresentationReason=reason;self.optionSession:Reset();self.root:Hide();return true,"hidden"
+end
+function d:ScheduleGossipOptionHandoff(ticket) handoffTimers[#handoffTimers+1]=ticket;return true end
+function d:Goodbye() return self.optionSession:Goodbye() end
+local function open(m)
+    current=m or model(3,false,false);state.interacting=true;state.interactionType=3
+    GossipFrame:Show();activeFrame=GossipFrame;count=1;GamepadMode.FrameControlsManager.isUIFocused=true
+    events.GOSSIP_SHOW();flush()
+end
+local function assertActive(id)
+    assert(P.IsParked() and d.presentationShown and F:GetAudit().active and bindingsCount()==6,F.reason)
+    if id then assert(F:GetAudit().selected==id,F:GetAudit().selected) end
+end
+local function assertStock()
+    assert(not P.IsParked() and not d.presentationShown and not F:GetAudit().active and bindingsCount()==0,F.reason)
+end
+-- Dpad navigation and exact native selection. No action on movement.
+open();assertActive("option-1");press(GAMEPAD_DPAD_RIGHT);assertActive("option-2")
+assert(#selected==0);press(GAMEPAD_FACE_BOTTOM);assert(#selected==1 and selected[1]==102 and bindingsCount()==0)
+assert(P.IsParked());state.interactionType=5;events.PLAYER_INTERACTION_MANAGER_FRAME_SHOW();assertStock()
+-- Back routes through the existing Goodbye, and next stage reuses the owner.
+open();assertActive("option-1");press(GAMEPAD_FACE_RIGHT);assertStock();assert(closed==1)
+-- Disabled current selection never confirms a different row.
+open();assertActive("option-1");d.optionView.slots[1].optionEnabled=false;press(GAMEPAD_FACE_BOTTOM)
+assert(#selected==1 and F:GetAudit().selected=="option-2" and F.reason=="stale-selection-refused")
+press(GAMEPAD_FACE_BOTTOM);assert(selected[2]==102);state.interactionType=5;events.PLAYER_INTERACTION_MANAGER_FRAME_SHOW();assertStock()
+-- Native quest link selection delegates to guarded quest controller, not acceptance.
+open(model(3,false,true));press(GAMEPAD_DPAD_RIGHT);press(GAMEPAD_FACE_BOTTOM);assert(questSelected[1]==77)
+events.QUEST_DETAIL();assertStock()
+-- Narrative page forward and options paging, including >6 choices.
+open(model(8,true,false));assertActive("narrative-next");press(GAMEPAD_FACE_BOTTOM);assert(d.currentPage==2);assertActive("option-1")
+-- Page control is a real visible target. From row 3, Down reaches Next.
+press(GAMEPAD_DPAD_RIGHT);press(GAMEPAD_DPAD_BOTTOM);press(GAMEPAD_DPAD_BOTTOM);press(GAMEPAD_DPAD_BOTTOM)
+assertActive("option-next");press(GAMEPAD_FACE_BOTTOM);assert(d.optionSession.optionPage==2)
+-- Rendering page 2 resets narrative page; forward again gets option 7.
+assert(d.currentPage==1);assertActive("narrative-next");press(GAMEPAD_FACE_BOTTOM);assertActive("option-7")
+press(GAMEPAD_FACE_RIGHT);assertStock()
+-- Native modal callback restores stock before release, with no input dispatch.
+open();assertActive();restoreOrder={};trigger("ContainerFrame.OpenBag",{});assertStock()
+assert(restoreOrder[1]=="restore" and restoreOrder[2]=="clear")
+-- Both callback orders: same native panel's ShowUIPanel is not a foreign owner.
+current=model(2,false,false);state.interactionType=3;events.GOSSIP_SHOW();trigger("UIParentPanelManager.ShowUIPanel",GossipFrame);flush();assertActive()
+trigger("UIParentPanelManager.ShowUIPanel",{});assertStock()
+-- Stale callbacks after dismissal cannot reacquire; fail-open for nonexclusive native focus.
+current=model(2,false,false);events.GOSSIP_SHOW();local stale=timers[1];events.GOSSIP_CLOSED();flush();stale();assertStock()
+current=model(2,false,false);events.GOSSIP_SHOW();count=2;flush();assertStock();count=1
+-- Secret/unverified native focus fails open, no game action.
+current=model(2,false,false);events.GOSSIP_SHOW();activeFrame=secret;flush();assertStock();activeFrame=GossipFrame
+-- Keyboard retains old mouse-owned presentation; transition returns stock.
+mode=false;open();assert(P.IsParked() and d.presentationShown and not F:GetAudit().active and bindingsCount()==0)
+mode=true;events.INPUT_DEVICE_INTERFACE_TRANSITION();assertStock()
+-- Combat secure state clears the model binding and existing parking owner
+-- retains its deferred restoration, then actual regen callback restores stock.
+open();assertActive();combat=true;bindings={};F.events.scripts.OnEvent(F.events,"PLAYER_REGEN_DISABLED")
+assert(not F:GetAudit().active and F.pending and P.IsParked());combat=false
+F.events.scripts.OnEvent(F.events,"PLAYER_REGEN_ENABLED");assert(not F.pending)
+-- Existing parking regen handler is created before first activation; here
+-- its explicit Restore + OnStockRestored models that exact deferred exit.
+assert(P.Restore("regen-restoration"));L.OnStockRestored();assertStock()
+-- Native effective priority may beat successful override installation.
+open();assertActive();competingKey=GAMEPAD_FACE_BOTTOM
+F.events.scripts.OnEvent(F.events,"UPDATE_BINDINGS");assertStock();assert(F.reason=="effective-binding-lost")
+competingKey=nil;open();assertActive();competingKey=GAMEPAD_DPAD_RIGHT
+press(GAMEPAD_DPAD_LEFT);assertStock();assert(F.reason=="effective-binding-lost")
+competingKey=GAMEPAD_FACE_BOTTOM;open();assertStock();assert(F.blocked=="focus-acquire-refused")
+-- Simulate a new session for the independent partial-install failure case.
+F.blocked=nil;competingKey=nil
+-- In-flight binding refusal rolls back partial owner, retains stock fallback,
+-- and latches for session rather than retrying native input automatically.
+failKey=GAMEPAD_DPAD_LEFT;open();assertStock();assert(F.blocked=="focus-acquire-refused")
+failKey=nil;open();assertStock();assert(F.blocked=="focus-acquire-refused")
+print("P0628 actual-source focus PASS: directional/confirm/Back, stale selection, quest link, narrative/options pages, modal restore, stale callback, secret/refusal, keyboard transition, combat cleanup, effective binding conflict and loss, partial binding rollback")

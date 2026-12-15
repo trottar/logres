@@ -1284,3 +1284,371 @@ function Back:Close()
 end
 end
 -- End P0624 chart Back owner.
+
+-- Begin P0628 shared panel focus owner.
+-- Production controller input for addon-owned controls. The adapter supplies
+-- validated current targets and stock restoration; no native transaction is
+-- implemented here. Separate owner from the chart Back lease.
+do
+local Focus={reason="not-attempted",moves=0,confirms=0,backs=0,failures=0,visuals={}}
+Logres.ControllerPanelFocus=Focus
+local function ordinary(v)
+    if type(issecretvalue)~="function" then return false end
+    local ok,secret=pcall(issecretvalue,v)
+    return ok and secret==false
+end
+local function read(fn,...)
+    if not ordinary(fn) or type(fn)~="function" then return nil end
+    local ok,v=pcall(fn,...)
+    if ok and ordinary(v) then return v end
+end
+local function field(owner,key)
+    if not ordinary(owner) or owner==nil then return nil end
+    return read(function() return owner[key] end)
+end
+local function call(owner,key,...)
+    return read(field(owner,key),owner,...)
+end
+local function write(fn,...)
+    if not ordinary(fn) or type(fn)~="function" then return false end
+    local ok,v=pcall(fn,...)
+    return ok and ordinary(v) and v~=false
+end
+local function unlocked() return read(InCombatLockdown)==false end
+function Focus:Mode()
+    return read(field(InputUtil,"IsGamepadUIEnabled"))
+end
+-- An exact native focus owner (the parked source for the first adapter) is
+-- required; a merely shown native panel is not proof of exclusive focus.
+local function eligible(token)
+    if not unlocked() or Focus:Mode()~=true
+        or Logres:GetPreference("immersionEnabled")~=true
+        or not token or not token.spec or read(token.spec.buildReady)~=true
+        or call(token.spec.root,"IsVisible")~=true
+        or read(token.spec.ready)~=true or read(IsAnyBagOpen)~=false then return false end
+    local back=Logres.ControllerChartBack
+    if back and (back.lease or back.pending) then return false end
+    local manager=field(GamepadMode,"FrameControlsManager")
+    local active=call(manager,"GetActiveFrame")
+    return ordinary(token.spec.nativeRoot) and token.spec.nativeRoot~=nil
+        and active==token.spec.nativeRoot and field(manager,"isUIFocused")==true
+        and call(manager,"GetShownFrameCount")==1
+        and call(GamepadRadial,"IsShown")==false
+end
+-- Native and addon priority overrides may compete. Never advertise owned
+-- selection until ordinary effective bindings identify all six owned buttons.
+local function bindingsOwned(self)
+    if not self.defs then return false end
+    for _,d in ipairs(self.defs) do
+        if read(GetBindingAction,d[2],true)~=("CLICK "..d[3]..":LeftButton") then return false end
+    end
+    return true
+end
+local EVENTS={"Gamepad.ShowMainMenu","WorldMapOnShow","UIParentPanelManager.ShowUIPanel",
+    "ContainerFrame.OpenBag","MenuProxy.OnShow"}
+local CANCEL={"PLAYER_REGEN_DISABLED","PLAYER_LOGOUT","PLAYER_ENTERING_WORLD",
+    "INPUT_DEVICE_INTERFACE_TRANSITION","GAME_PAD_DISCONNECTED",
+    "PLAYER_INTERACTION_MANAGER_FRAME_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
+    "ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"}
+function Focus:Trace(reason)
+    self.reason=reason
+    if type(Logres.TraceEvent)=="function" then
+        pcall(Logres.TraceEvent,Logres,"controller-panel-focus","state",{reason=reason,result=self.confirms})
+    end
+end
+function Focus:GetAudit()
+    local t=self.token
+    return {active=t~=nil and t.bound==true,pending=(t~=nil and not t.bound) or self.pending==true,
+        owner=t and t.spec.kind or "none",selected=t and t.selected or "none",reason=self.reason,
+        moves=self.moves,confirms=self.confirms,backs=self.backs,failures=self.failures,
+        blocked=self.blocked or "none"}
+end
+function Focus:ClearVisual(token)
+    local visual=token and self.visuals[token.spec.root]
+    if visual then
+        for _,name in ipairs({"mark","nav","actions"}) do
+            local region=visual[name]
+            if region then pcall(region.Hide,region) end
+        end
+        for _,edge in ipairs(visual.edges) do pcall(edge.Hide,edge) end
+    end
+end
+function Focus:End(reason)
+    local t=self.token
+    self.token=nil -- invalidate old callbacks before any native restoration
+    if t then
+        self:ClearVisual(t)
+        if t.registry then
+            for _,event in ipairs(EVENTS) do
+                pcall(t.registry.UnregisterCallback,t.registry,event,t)
+            end
+        end
+    end
+    if self.bindingAttempted or self.pending then
+        if t and t.inFlight then t.cancelled=true;self.pending=true;return false end
+        if not unlocked() then self.pending=true;self:Trace("release-deferred");return false end
+        if not write(ClearOverrideBindings,self.owner) then
+            self.pending=true;self.blocked="binding-release-refused";self.failures=self.failures+1
+            self:Trace(self.blocked);return false
+        end
+        self.bindingAttempted=false;self.pending=false
+    end
+    if t then self:Trace(reason or "released") end
+    return true
+end
+function Focus:EndFor(root,reason)
+    if self.token and self.token.spec.root==root then return self:End(reason) end
+    return not self.pending
+end
+function Focus:Abort(token,reason)
+    if self.token~=token or token.aborting then return end
+    token.aborting=true
+    -- Restore the source via the adapter before dismissing owned interaction.
+    -- Combat restoration can defer via the existing native parking owner.
+    local ok,result=pcall(token.spec.fallback,reason)
+    if not ok or result~=true then self.failures=self.failures+1 end
+    if self.token==token then self:End(reason) end
+    self:Trace(reason)
+end
+function Focus:EnsureOwner()
+    if self.ownerReady then return true end
+    if self.setupAttempted or not unlocked() then return false end
+    self.setupAttempted=true
+    local defs={{"up",GAMEPAD_DPAD_TOP},{"down",GAMEPAD_DPAD_BOTTOM},
+        {"left",GAMEPAD_DPAD_LEFT},{"right",GAMEPAD_DPAD_RIGHT},
+        {"confirm",GAMEPAD_FACE_BOTTOM},{"back",GAMEPAD_FACE_RIGHT}}
+    local seen={}
+    for _,d in ipairs(defs) do
+        local name="LogresControllerPanelFocus_"..d[1]
+        if not ordinary(d[2]) or type(d[2])~="string" or d[2]=="" or seen[d[2]]
+            or not ordinary(_G[name]) or _G[name]~=nil then return false end
+        seen[d[2]]=true;d[3]=name
+    end
+    self.defs=defs
+    local ok=pcall(function()
+        local owner=CreateFrame("Frame",nil,UIParent,"SecureHandlerStateTemplate")
+        self.owner=owner
+        owner:SetAttribute("_onstate-logrespanelfocus",[[
+            if newstate=="combat" then self:ClearBindings() end
+        ]])
+        if not write(RegisterStateDriver,owner,"logrespanelfocus","[combat] combat; rest") then error("driver") end
+        for _,d in ipairs(defs) do
+            local button=CreateFrame("Button",d[3],UIParent)
+            local command=d[1]
+            button:EnableMouse(false) -- no geometry or pointer hit region
+            button:RegisterForClicks("LeftButtonDown")
+            button:SetScript("OnClick",function() self:Dispatch(command) end)
+        end
+        local events=CreateFrame("Frame")
+        self.events=events
+        events:SetScript("OnEvent",function(_,event,kind)
+            if event=="PLAYER_REGEN_ENABLED" then
+                if self.pending then self:End("regen-cleanup") end
+                return
+            end
+            local t=self.token
+            if t then
+                if event=="UPDATE_BINDINGS" then
+                    if t.bound and not t.inFlight and not bindingsOwned(self) then self:Abort(t,"effective-binding-lost") end
+                    return
+                end
+                if event=="PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and ordinary(kind)
+                    and kind==t.spec.interactionType then return end
+                if event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then
+                    self.blocked=event;self.failures=self.failures+1
+                end
+                self:Abort(t,event)
+            end
+        end)
+        for _,event in ipairs(CANCEL) do
+            if not write(events.RegisterEvent,events,event) then error("event") end
+        end
+        if not write(events.RegisterEvent,events,"PLAYER_REGEN_ENABLED") then error("regen") end
+        if not write(events.RegisterEvent,events,"UPDATE_BINDINGS") then error("binding-event") end
+    end)
+    if not ok then
+        if self.events then pcall(self.events.UnregisterAllEvents,self.events) end
+        self.blocked="owner-setup-refused";self.failures=self.failures+1;return false
+    end
+    self.ownerReady=true;return true
+end
+local function bindingLabel(key,fallback)
+    local label=read(GetBindingText,key,1)
+    if type(label)=="string" and label~="" then return label end
+    return fallback
+end
+function Focus:EnsureVisual(root)
+    if self.visuals[root] then return self.visuals[root] end
+    local visual={edges={}}
+    self.visuals[root]=visual -- partial allocation is never used after failure
+    local ok=pcall(function()
+        visual.mark=root:CreateTexture(nil,"OVERLAY",nil,7)
+        local chevron=Logres.Theme and Logres.Theme.questDialogue
+            and Logres.Theme.questDialogue.assets.pageChevron
+        if type(chevron)=="string" and chevron~="" then
+            visual.mark:SetTexture(chevron);visual.mark:SetSize(10,18)
+        else
+            visual.mark:SetTexture("Interface\\Buttons\\WHITE8x8")
+            visual.mark:SetSize(7,7);visual.mark:SetRotation(math.pi/4)
+        end
+        visual.mark:SetVertexColor(1,0.78,0.26,1);visual.mark:Hide()
+        for i=1,4 do
+            local edge=root:CreateTexture(nil,"OVERLAY",nil,6)
+            visual.edges[i]=edge;edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+            edge:SetVertexColor(0.95,0.72,0.26,0.85);edge:Hide()
+            if i<=2 then
+                local y=i==1 and "TOP" or "BOTTOM"
+                edge:SetHeight(1.5);edge:SetPoint(y.."LEFT",root,y.."LEFT",3,0)
+                edge:SetPoint(y.."RIGHT",root,y.."RIGHT",-3,0)
+            else
+                local x=i==3 and "LEFT" or "RIGHT"
+                edge:SetWidth(1.5);edge:SetPoint("TOP"..x,root,"TOP"..x,0,-3)
+                edge:SetPoint("BOTTOM"..x,root,"BOTTOM"..x,0,3)
+            end
+        end
+        visual.nav=root:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        visual.nav:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",46,17)
+        visual.nav:SetTextColor(0.97,0.78,0.44,1);visual.nav:SetText("D-pad  Navigate");visual.nav:Hide()
+        visual.actions=root:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        visual.actions:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-46,17)
+        visual.actions:SetTextColor(0.97,0.78,0.44,1);visual.actions:Hide()
+        root:HookScript("OnHide",function()
+            local t=self.token
+            if t and t.spec.root==root then self:Abort(t,"owned-root-hidden") end
+        end)
+    end)
+    if not ok then
+        self.blocked="visual-setup-refused";self.failures=self.failures+1
+        -- All partially created regions were hidden immediately after setup.
+        for _,region in pairs(visual) do if region~=visual.edges then pcall(function() region:Hide() end) end end
+        for _,edge in ipairs(visual.edges) do pcall(edge.Hide,edge) end
+        return nil
+    end
+    return visual
+end
+function Focus:Refresh(token)
+    if self.token~=token or not token.bound then return false end
+    local ok,nodes=pcall(token.spec.targets)
+    if not ok or type(nodes)~="table" or #nodes>32 then return false end
+    local chosen,clean,seen=nil,{},{}
+    for _,node in ipairs(nodes) do
+        if type(node.id)~="string" or seen[node.id] or type(node.x)~="number"
+            or type(node.y)~="number" or type(node.run)~="function" then return false end
+        seen[node.id]=true
+        -- Only addon-owned, visible targets supplied by the adapter.
+        if call(node.button,"IsVisible")==true then
+            clean[#clean+1]=node
+            if node.id==token.selected then chosen=node end
+        end
+    end
+    chosen=chosen or clean[1]
+    if not chosen then return false end
+    token.nodes=clean;token.selected=chosen.id;token.current=chosen
+    local v=self.visuals[token.spec.root]
+    if not v then return false end
+    local painted=pcall(function()
+        v.mark:ClearAllPoints();v.mark:SetPoint("RIGHT",chosen.button,"LEFT",-4,0);v.mark:Show()
+        v.nav:Show();v.actions:Show()
+        for _,edge in ipairs(v.edges) do edge:Show() end
+    end)
+    return painted
+end
+function Focus:RefreshFor(root)
+    local token=self.token
+    if token and token.spec.root==root and token.bound then
+        if not eligible(token) or not self:Refresh(token) then self:ClearVisual(token) end
+    end
+end
+function Focus:Dispatch(command)
+    local t=self.token
+    if not t or not t.bound or t.dispatching then return end
+    local selected,button=t.selected,t.current and t.current.button
+    if not eligible(t) or not self:Refresh(t) then self:Abort(t,"input-context-refused");return end
+    if not bindingsOwned(self) then self:Abort(t,"effective-binding-lost");return end
+    -- Never confirm a replacement row when the visible selection went stale.
+    if command=="confirm" and (t.selected~=selected or t.current.button~=button) then
+        self:Trace("stale-selection-refused");return
+    end
+    if command=="confirm" or command=="back" then
+        local fn=command=="confirm" and t.current.run or t.spec.back
+        t.dispatching=true
+        local ok,result=pcall(fn)
+        t.dispatching=false
+        if ok and result==true then
+            if command=="confirm" then self.confirms=self.confirms+1 else self.backs=self.backs+1 end
+            self:Trace(command=="confirm" and "confirmed" or "back-requested")
+            if self.token==t and not self:Refresh(t) then self:Abort(t,"target-refresh-refused") end
+        elseif self.token==t then self:Abort(t,"action-refused") end
+        return
+    end
+    local dx,dy=0,0
+    if command=="left" then dx=-1 elseif command=="right" then dx=1
+    elseif command=="up" then dy=-1 elseif command=="down" then dy=1 else return end
+    local origin=t.current
+    local best,cost
+    for _,node in ipairs(t.nodes) do
+        local x,y=node.x-origin.x,node.y-origin.y
+        local forward=x*dx+y*dy
+        if forward>0 then
+            local score=forward+2*math.abs(x*dy-y*dx)
+            if not cost or score<cost then best,cost=node,score end
+        end
+    end
+    if best then
+        t.selected=best.id;self.moves=self.moves+1
+        if self:Refresh(t) then self:Trace("moved") else self:Abort(t,"target-refresh-refused") end
+    end
+end
+function Focus:Acquire(token)
+    if self.token~=token then return end
+    if self.blocked or self.pending or not eligible(token) then self:Abort(token,"focus-context-refused");return end
+    local v=self:EnsureVisual(token.spec.root)
+    if not v then self:Abort(token,"focus-visual-refused");return end
+    local ok=pcall(function()
+        v.actions:SetText(bindingLabel(GAMEPAD_FACE_BOTTOM,"A / Cross").."  Select   "..
+            bindingLabel(GAMEPAD_FACE_RIGHT,"B / Circle").."  Back")
+        self.bindingAttempted=true;token.inFlight=true
+        for _,d in ipairs(self.defs) do
+            if self.token~=token or not eligible(token)
+                or not write(SetOverrideBindingClick,self.owner,true,d[2],d[3],"LeftButton") then error("binding") end
+        end
+        token.inFlight=false
+        if token.cancelled or self.token~=token then error("cancelled") end
+        if not bindingsOwned(self) then error("effective-binding") end
+        token.bound=true
+        if not self:Refresh(token) then error("targets") end
+    end)
+    token.inFlight=false
+    if not ok then
+        self.blocked="focus-acquire-refused";self.failures=self.failures+1
+        if self.token==token then self:Abort(token,self.blocked) else self:End(self.blocked) end
+        return
+    end
+    self:Trace("focus-acquired")
+end
+function Focus:Begin(spec)
+    if self:Mode()==false then return true,"keyboard" end
+    if self:Mode()~=true or not unlocked() or read(spec.buildReady)~=true or self.blocked or self.pending
+        or not self:EnsureOwner() then self:Trace("focus-capability-refused");return false end
+    if self.token then self:Trace("focus-owner-already-active");return false end
+    local registry=EventRegistry
+    local token={spec=spec,registry=registry,bound=false}
+    self.token=token
+    local ok=pcall(function()
+        for _,event in ipairs(EVENTS) do
+            local name=event
+            if not write(field(registry,"RegisterCallback"),registry,name,function(_,frame)
+                if self.token~=token then return end
+                if name=="UIParentPanelManager.ShowUIPanel" and ordinary(frame) and frame==spec.nativeRoot then return end
+                self:Abort(token,name)
+            end,token) then error("registry") end
+        end
+        -- One event-derived, generation-owned check after native show/focus
+        -- ordering has settled. No polling, retry loop or native stack writes.
+        if not write(field(C_Timer,"After"),0,function() self:Acquire(token) end) then error("scheduler") end
+    end)
+    if not ok then self.failures=self.failures+1;self:Abort(token,"focus-schedule-refused");return false end
+    self:Trace("focus-requested");return true
+end
+end
+-- End P0628 shared panel focus owner.

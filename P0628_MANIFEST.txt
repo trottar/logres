@@ -1,0 +1,30 @@
+P0628 Shared controller panel focus for live gossip
+Verified baseline: f6168074dcb1e4eaf8ed623d2a723b2e79c27daf
+Candidate runtime version: 0.0.484-dev
+PREWRITE: 464/464 STATIC PASS
+POSTWRITE: 464/464 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Quest/NPCGossipPresentation.lua
+Logres/Quest/OptionSession.lua
+Logres/UI/OptionList.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0628_NPC_CONTROLLER_FOCUS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0628_panel_focus_contract.py
+tools/test_p0628_panel_focus.lua
+P0628_MANIFEST.txt

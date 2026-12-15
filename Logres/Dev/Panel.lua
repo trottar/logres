@@ -562,6 +562,9 @@ function Logres:CaptureBugIncident()
         return self.NPCGossipPresentation.GetAudit()
     end), {"enabled", "pending", "active", "opens", "deferrals", "closes",
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
+    incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
+        return self.ControllerPanelFocus:GetAudit()
+    end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
     incident.snapshot.parking = pickTraceStatus(ownedTraceStatus(function()
         return self.NPCGossipStockParking.GetAudit()
     end), {"enabled", "parked", "pending", "attempts", "parks", "restores",

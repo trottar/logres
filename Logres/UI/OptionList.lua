@@ -247,4 +247,28 @@ function Visual:SetPageVisible(show)
     self.back:SetShown(self.canBack == true)
     self.frame:Show()
 end
+-- P0628: a view adapter exposes only currently enabled owned targets.
+-- Coordinates are authored navigation positions, not native frame geometry.
+function Visual:ControllerTargets()
+    local nodes={}
+    if not self.active then return nodes end
+    for i,slot in ipairs(self.slots) do
+        if slot.optionEnabled==true and slot.optionVisible==true and slot:IsShown() then
+            local index=slot.optionIndex
+            nodes[#nodes+1]={id="option-"..index,button=slot,x=(i-1)%2*278,y=ROW_TOP+math.floor((i-1)/2)*ROW_PITCH,
+                run=function()
+                    if self.active and slot.optionEnabled and slot.optionVisible and slot:IsShown()
+                        and slot.optionIndex==index and self.onChoose then return self.onChoose(index) end
+                    return false
+                end}
+        end
+    end
+    local function append(id,button,x,y,run)
+        if button:IsShown() then nodes[#nodes+1]={id=id,button=button,x=x,y=y,run=run} end
+    end
+    append("option-previous",self.previous,-20,NAV_TOP,function() return self.onPage and self.onPage(-1) end)
+    append("option-next",self.next,298,NAV_TOP,function() return self.onPage and self.onPage(1) end)
+    append("option-back",self.back,-20,12,function() return self.onBack and self.onBack() end)
+    return nodes
+end
 return Visual

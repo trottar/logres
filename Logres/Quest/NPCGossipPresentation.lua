@@ -25,6 +25,20 @@ local function dialogue()
     return Logres:GetModule("QuestDialogue")
 end
 
+-- P0628: only this adapter knows the live gossip model, exact supported
+-- client build and parking owner.
+local function buildReady()
+    if not ordinary(GetBuildInfo) or type(GetBuildInfo)~="function" then return false end
+    local ok,v,b,_,i=pcall(GetBuildInfo)
+    return ok and ordinary(v) and v=="1.60.1" and ordinary(b) and b=="71346"
+        and ordinary(i) and i==16001
+end
+local function endFocus(reason)
+    local focus=Logres.ControllerPanelFocus
+    if focus then return focus:EndFor(dialogue().root,reason) end
+    return true
+end
+
 local function hide(reason)
     choiceTicket = nil
     local restored = Logres.NPCGossipStockParking.RequestExit(reason or "gossip-closed")
@@ -32,6 +46,7 @@ local function hide(reason)
         last = "stock-restoration-pending"
         return false
     end
+    endFocus(reason or "gossip-closed") -- stock restored first
     pending = false
     local d = dialogue()
     if d.optionSession and d.optionSession.liveReadOnly == true
@@ -76,6 +91,10 @@ function Live.TryShow(reason)
         last = "no-displayable-gossip-stage"
         return false, last
     end
+    if not endFocus("gossip-stage-replaced") then
+        hide("gossip-focus-release-refused")
+        return false,"gossip-focus-release-refused"
+    end
     local ok, state = d:ShowReadOnlyGossip(model)
     if not ok then
         last = state
@@ -98,6 +117,45 @@ function Live.TryShow(reason)
     end
     active = true
     opens = opens + 1
+    local focus=Logres.ControllerPanelFocus
+    if focus then
+        local session=d.optionSession
+        local nativeRoot=GossipFrame
+        local function ready()
+            local state=Logres:GetState()
+            return active and choiceTicket==nil and enabled and d.optionSession==session
+                and session.model==model and session.liveReadOnly==true and session.questGreeting~=true
+                and session:Gate() and Logres.NPCGossipStockParking.IsParked()
+                and state and state.interacting==true and ordinary(state.interactionType) and state.interactionType==3
+                and ordinary(GossipFrame) and GossipFrame==nativeRoot
+        end
+        local function targets()
+            local nodes=d.optionView:ControllerTargets()
+            local function append(id,button,x,y,run)
+                if button and button:IsShown() then nodes[#nodes+1]={id=id,button=button,x=x,y=y,run=run} end
+            end
+            append("narrative-previous",d.previousButton,65,450,function() return d:SetPage(d.currentPage-1) end)
+            append("narrative-next",d.nextButton,215,450,function() return d:SetPage(d.currentPage+1) end)
+            append("goodbye",d.goodbyeButton,460,12,function() return d:Goodbye() end)
+            -- On a non-final narrative page, prefer the forward page over Goodbye.
+            if d.currentPage<#d.pages and #nodes>1 then
+                for i,node in ipairs(nodes) do
+                    if node.id=="narrative-next" then table.remove(nodes,i);table.insert(nodes,1,node);break end
+                end
+            end
+            return nodes
+        end
+        local begun=focus:Begin({kind="npc-gossip",root=d.root,nativeRoot=nativeRoot,interactionType=3,
+            buildReady=buildReady,ready=ready,targets=targets,back=function() return d:Goodbye() end,
+            fallback=function(why)
+                if active and d.optionSession==session and session.model==model then return hide(why) end
+                return true
+            end})
+        if not begun then
+            hide("gossip-controller-focus-refused")
+            return false,"gossip-controller-focus-refused"
+        end
+    end
     last = "live-parked-read-only-" .. (reason or "gossip")
     Logres:TraceEvent("gossip", "shown", {kind = lastKind,
         parked = parked, result = parkingReason})
@@ -130,6 +188,12 @@ end
 -- Unsupported/unscheduled calls always restore stock before native dispatch.
 function Live.BeforeNativeChoice(kind)
     if choiceTicket ~= nil then return false, "choice-handoff-pending" end
+    -- The validated explicit choice transfers input before invoking the native
+    -- selector; the existing bounded parking ticket still owns source restore.
+    if not endFocus("native-choice-handoff") then
+        hide("gossip-focus-release-refused")
+        return false,"gossip-focus-release-refused"
+    end
     if (kind == "gossip-option" or kind == "quest-link") and active
         and Logres.NPCGossipStockParking.IsParked() then
         local d = dialogue()
@@ -231,6 +295,11 @@ Logres:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function()
         end
     end
     if pending and not active then Live.TryShow("interaction-show") end
+end)
+-- Switching input interface mid-gossip returns to native rather than leaving
+-- a previously keyboard-parked window without controller interaction.
+Logres:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION", function()
+    if active and Logres.ControllerPanelFocus then hide("gossip-input-interface-transition") end
 end)
 Logres:RegisterEvent("GOSSIP_CLOSED", function()
     if choiceTicket ~= nil then
