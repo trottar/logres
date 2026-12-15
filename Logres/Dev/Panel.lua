@@ -2518,18 +2518,18 @@ local function controllerLayoutPlan(width,height,style,positions)
         setPosition(g,ox+cx*size,oy+cy*size)
     end
     -- Rigid left assembly: x [-1.5,6.5], y [-1.5,7.5] in tile units.
-    -- Prefer the previously fitted primary centre, while leaving the pet
-    -- radial in its former lane wherever it fits. Never shrink aura size.
+    -- P0653: prefer the lower-left corner before pet displacement.
+    -- Preserve the lattice, tile size and pet clearance.
     local loX,hiX=3+1.5*size,width*.48-6.5*size
     local loY,hiY=3+1.5*size,height-3-7.5*size
     local pet=byKey.pet;local pw,ph=pet.w/2,pet.h/2
     local pl,pr=3+pw,width*.48-pw
     local pt,pb=height*.20+ph,height-3-ph
     if loX>hiX or loY>hiY or pl>pr or pt>pb then return nil,"touch-layout-no-space" end
-    local wantX,wantY=byKey.primary.x-2.5*size,byKey.primary.y-6*size
+    local wantX,wantY=loX,hiY
     local xs={clamp(wantX,loX,hiX),loX,hiX,clamp(pet.x-pw-3-6.5*size,loX,hiX),clamp(pet.x+pw+3+1.5*size,loX,hiX)}
     local ys={clamp(wantY,loY,hiY),loY,hiY,clamp(pet.y-ph-3-7.5*size,loY,hiY),clamp(pet.y+ph+3+1.5*size,loY,hiY)}
-    local bx,by,bpx,bpy,cost
+    local bx,by,bpx,bpy,cost,cornerCost
     for _,x in ipairs(xs) do for _,y in ipairs(ys) do
         local left,right=x-1.5*size,x+6.5*size
         local top,bottom=y-1.5*size,y+7.5*size
@@ -2537,8 +2537,11 @@ local function controllerLayoutPlan(width,height,style,positions)
         local pys={clamp(pet.y,pt,pb),pt,pb,clamp(top-ph-3,pt,pb),clamp(bottom+ph+3,pt,pb)}
         for _,px in ipairs(pxs) do for _,py in ipairs(pys) do
             if px+pw<=left-2.99 or px-pw>=right+2.99 or py+ph<=top-2.99 or py-ph>=bottom+2.99 then
-                local score=(x-wantX)^2+(y-wantY)^2+(px-pet.x)^2+(py-pet.y)^2
-                if not cost or score<cost then bx,by,bpx,bpy,cost=x,y,px,py,score end
+                local corner=(x-wantX)^2+(y-wantY)^2
+                local score=(px-pet.x)^2+(py-pet.y)^2
+                if not cost or corner<cornerCost or (corner==cornerCost and score<cost) then
+                    bx,by,bpx,bpy,cost,cornerCost=x,y,px,py,score,corner
+                end
             end
         end end
     end end

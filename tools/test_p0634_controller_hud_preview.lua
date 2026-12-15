@@ -170,6 +170,8 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},
     contact("bar4",4,"bar4",5)
     local function centre(key,i) local g=map[key];return g.x+g.centres[i].x,g.y+g.centres[i].y end
     local x,y=centre("secondary",1)
+    assert(math.abs(x-1.5*reference-3)<.001,"P0653 left edge")
+    assert(math.abs(y+7.5*reference-(h-3))<.001,"P0653 bottom edge")
     for _,row in ipairs({{"secondary",2,0,3},{"bar4",1,3,1},{"bar4",2,5,3},{"primary",1,1,6},{"primary",2,4,6}}) do
         local cx,cy=centre(row[1],row[2]);assert(math.abs(cx-x-row[3]*reference)<.001 and math.abs(cy-y-row[4]*reference)<.001,"P0652 fixed sketch lattice")
     end

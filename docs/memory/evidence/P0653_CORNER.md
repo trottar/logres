@@ -1,0 +1,5 @@
+# P0653 — Controller corner placement
+
+P0652 `5adc6113` verified; user approves touching geometry but requests keyboard-like corner placement. P0653 prioritizes lower-left bounds before pet displacement, preserving size, contacts, slot identity, right utility and native behavior. L-098 OPEN; client UNVERIFIED. Evidence: docs/memory/evidence/P0653_CORNER.md.
+
+Screenshot shows accepted touching groups above and inward from the lower-left corner. P0652 minimized combined displacement of pet and action groups; that trades away the intended corner. Use lexicographic priority: minimize action assembly distance from the 3-unit viewport inset first, then pet movement. Preserve the prior bounded candidate enumeration, clearance refusal and all lattice dimensions; no changes to native ownership, controls, binding, events, aura layout, keyboard anchors or right utility. Validate actual shared plan at eight existing viewports for corner edges, unchanged contact/size/index, no overlap and pet clearance. In-game appearance and safety remain UNVERIFIED.

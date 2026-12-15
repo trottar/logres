@@ -1,0 +1,24 @@
+P0653 Anchor touching controller groups to lower-left corner
+Verified baseline: 5adc6113e873f9ab98fde12eb24f4335950a5be6
+Candidate runtime version: 0.0.508-dev
+PREWRITE: 484/484 STATIC PASS
+POSTWRITE: 484/484 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0653_CORNER.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/test_p0634_controller_hud_preview.lua
+P0653_MANIFEST.txt

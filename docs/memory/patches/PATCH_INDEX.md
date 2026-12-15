@@ -2120,3 +2120,6 @@ P0650 `c4daef6` verified; Forever71427 0.0.505-dev session483 #59169/#59203: arm
 
 ## P0652 — Touching controller layout (2026-12-15)
 P0652 user supersedes P0639 placement with sketch and reference: left L2/R2 pairs above horizontal primary, right horizontal L2+R2 pair. Primary touches both upper groups at exact corners. Uniform P0639 tile size and P0647 aura parity retained; four cross pairs use zero inter-tile gap/overscan and empty centres, native binding indices unchanged. Rigid left layout and pet clearance fit; utility strip unchanged. P0651 prepared, not pushed at author time; its pet handoff runtime/tests are included in this cumulative candidate on verified P0650 `c4daef6`, no separate P0651 runtime PASS. L-098 OPEN; client UNVERIFIED. Evidence: docs/memory/evidence/P0652_CONTROLLER_TOUCH_LAYOUT.md.
+
+## P0653 — Controller corner placement (2026-12-15)
+P0652 `5adc6113` verified; user approves touching geometry but requests keyboard-like corner placement. P0653 prioritizes lower-left bounds before pet displacement, preserving size, contacts, slot identity, right utility and native behavior. L-098 OPEN; client UNVERIFIED. Evidence: docs/memory/evidence/P0653_CORNER.md.
