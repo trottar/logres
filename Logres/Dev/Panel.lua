@@ -2070,6 +2070,10 @@ function Panel:RunCommand(command)
             RadialTrial:ArmControllerRadialTrial(native,function(line) self:AddResult(line,run) end,command~="controllerradialtrial",repeatDirect)
         else self:AddResult("Radial trial unavailable.",run) end
         return
+    elseif command=="controllerlayoutpreview" then
+        local ok,reason=self:OpenControllerLayoutPreview()
+        self:AddResult("Controller layout: "..reason,run)
+        return
     elseif command=="controllerpreview" then
         local ok,reason=self:OpenControllerPreview(run)
         self:AddResult("Controller preview: "..reason,run)
@@ -2298,6 +2302,205 @@ function Panel:OpenControllerPreview(run)
     return true,"inert-preview"
 end
 
+-- P0634: inert controller action layout preview. Reuse approved keyboard
+-- centres, theme art and safe envelope geometry; no live action owner changes.
+local CONTROLLER_LAYOUT_RECIPES = {
+    {key="secondary",caption="L2",shape="stack",alpha=.85},
+    {key="primary",caption="Primary",shape="pair",alpha=1},
+    {key="bar4",caption="R2",shape="pair",alpha=.85},
+    {key="utility",caption="L2 + R2",shape="pair",alpha=.75},
+    {key="bar5",caption="Other utility",shape="strip",alpha=.75},
+}
+local function controllerLayoutPlan(width,height,style)
+    if type(width)~="number" or type(height)~="number" or width~=width or height~=height
+        or width<640 or height<480 or width>10000 or height>10000 then return nil,"viewport-unavailable" end
+    local size,gap,art=style.buttonSize,style.buttonGap,style.artOverscan
+    local result,byKey={},{}
+    for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+        local spec=Logres.Layout.GetActionBarSpec(recipe.key)
+        if not spec then return nil,"anchor-unavailable" end
+        local x,y=width*spec.xPercent/100,height*spec.yPercent/100
+        local keyboardW=spec.columns*size+(spec.columns-1)*gap
+        local keyboardH=spec.rows*size+(spec.rows-1)*gap
+        local cols,rows=6,3
+        if recipe.shape=="stack" then cols,rows=3,6 elseif recipe.shape=="strip" then cols,rows=6,1 end
+        -- Only the preview's primary envelope may widen inward, as far as
+        -- the already fitted secondary cluster permits. Centres never move.
+        local maxW,maxH=keyboardW+2*art,keyboardH+2*art
+        if recipe.key=="primary" then
+            local left=byKey.secondary
+            maxW=math.min(cols*size+(cols-1)*gap+2*art,2*(x-left.x-left.w/2-6))
+        end
+        maxW=math.min(maxW,2*(x-3),2*(width-x-3))
+        maxH=math.min(maxH,2*(y-3),2*(height-y-3))
+        local scale=math.min(1.25,maxW/(cols*size+(cols-1)*gap+2*art),maxH/(rows*size+(rows-1)*gap+2*art))
+        if scale*size<16 then return nil,"insufficient-space:"..recipe.key end
+        local s,g,a=size*scale,gap*scale,art*scale
+        local group={key=recipe.key,caption=recipe.caption,shape=recipe.shape,alpha=recipe.alpha,
+            x=x,y=y,w=cols*s+(cols-1)*g+2*a,h=rows*s+(rows-1)*g+2*a,
+            keyboardW=keyboardW,keyboardH=keyboardH,size=s,gap=g,art=a,tiles={},centres={}}
+        local function point(col,row)
+            return (col-(cols-1)/2)*(s+g),(row-(rows-1)/2)*(s+g)
+        end
+        if recipe.shape=="strip" then
+            for i=0,5 do local px,py=point(i,0);group.tiles[#group.tiles+1]={x=px,y=py,index=i+1} end
+        else
+            for side=0,1 do
+                local cx,cy=1+(recipe.shape=="pair" and side*3 or 0),1+(recipe.shape=="stack" and side*3 or 0)
+                local px,py=point(cx,cy);group.centres[#group.centres+1]={x=px,y=py}
+                for index,delta in ipairs({{-1,0},{0,-1},{1,0},{0,1}}) do
+                    local dx,dy=point(cx+delta[1],cy+delta[2]);group.tiles[#group.tiles+1]={x=dx,y=dy,index=side*4+index}
+                end
+            end
+        end
+        for _,other in ipairs(result) do
+            if math.abs(x-other.x)<(group.w+other.w)/2+2 and math.abs(y-other.y)<(group.h+other.h)/2+2 then
+                return nil,"preview-overlap:"..recipe.key..":"..other.key
+            end
+        end
+        byKey[recipe.key]=group;result[#result+1]=group
+    end
+    return result,"ready"
+end
+
+local CONTROLLER_SAMPLE_ICONS={
+    "Spell_Nature_Lightning","Spell_Fire_FlameBolt","Spell_Shadow_ShadowBolt","Spell_Nature_HealingTouch",
+    "Ability_Warrior_Charge","Spell_Nature_EarthBind","INV_Potion_54","Spell_Nature_LightningShield",
+}
+local CONTROLLER_CORE_LABELS={"Use","Inspect","Back","Jump"}
+local CONTROLLER_OTHER_LABELS={"Target","Party","Radial","Page","Focus","Menu"}
+local CONTROLLER_SAMPLE_KEYS={"L","U","R","D","X","Y","B","A"}
+
+function Panel:CloseControllerLayoutPreview()
+    local view=self.controllerLayoutPreview
+    if not view then return end
+    local unsubscribe=self.controllerLayoutUnsubscribe;self.controllerLayoutUnsubscribe=nil
+    if unsubscribe then pcall(unsubscribe) end
+    view:UnregisterAllEvents();view:Hide()
+end
+
+function Panel:OpenControllerLayoutPreview()
+    if not Logres.ControllerFoundation:CanPreview() or self.activePhase~="H" or self.h2MapMode
+        or not self.frame:IsShown() then return false,"preview-context-refused" end
+    if self.controllerLayoutBlocked then return false,"preview-setup-refused-until-reload" end
+    local style=Logres.Theme.action
+    local ok,w,h=pcall(function() return UIParent:GetWidth(),UIParent:GetHeight() end)
+    if not ok or not mapOrdinary(w) or not mapOrdinary(h) then return false,"viewport-unavailable" end
+    local plan,reason=controllerLayoutPlan(w,h,style)
+    if not plan then return false,reason end
+    self:CloseControllerPreview("layout-preview")
+    self:CloseControllerLayoutPreview()
+    local built=pcall(function()
+        if not self.controllerLayoutPreview then
+            local view=CreateFrame("Frame",nil,self.frame)
+            self.controllerLayoutPreview=view;view:Hide();view:SetAllPoints(UIParent)
+            view:SetFrameStrata("FULLSCREEN_DIALOG");view:EnableMouse(true)
+            local bg=view:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints(view);bg:SetColorTexture(.055,.043,.028,1)
+            local title=view:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+            title:SetPoint("TOP",view,"TOP",0,-22);title:SetText("Logres — controller action layout")
+            local note=view:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+            note:SetPoint("TOP",title,"BOTTOM",0,-10)
+            note:SetText("Inert preview • Same keyboard centres • Mock icons and prompts")
+            local compass=view:CreateFontString(nil,"OVERLAY","GameFontDisable")
+            compass:SetPoint("TOP",note,"BOTTOM",0,-84);compass:SetText("N     •     NE     •     E")
+            local centre=view:CreateFontString(nil,"OVERLAY","GameFontDisable")
+            centre:SetPoint("CENTER",view,"CENTER",0,0);centre:SetText("World view — unchanged")
+            local status=view:CreateFontString(nil,"OVERLAY","GameFontDisable")
+            status:SetText("Player status — unchanged");view.status=status
+            view.groups={};view.guides={}
+            for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+                local group=CreateFrame("Frame",nil,view);group:EnableMouse(false);group.tiles={};group.labels={}
+                view.groups[recipe.key]=group
+                local guide=CreateFrame("Frame",nil,view);guide:EnableMouse(false);guide:SetFrameLevel(view:GetFrameLevel()+1)
+                local fill=guide:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints(guide);fill:SetColorTexture(.30,.23,.12,.25)
+                view.guides[recipe.key]=guide
+                group:SetFrameLevel(view:GetFrameLevel()+2)
+                for i=1,(recipe.shape=="strip" and 6 or 8) do
+                    local tile=CreateFrame("Frame",nil,group);tile:EnableMouse(false)
+                    local border=tile:CreateTexture(nil,"BACKGROUND");border:SetAllPoints(tile);border:SetColorTexture(.13,.11,.085,.98)
+                    tile.icon=tile:CreateTexture(nil,"ARTWORK");tile.icon:SetTexCoord(.08,.92,.08,.92)
+                    tile.art=tile:CreateTexture(nil,"OVERLAY");tile.art:SetTexture(style.assets.frame)
+                    tile.key=tile:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");tile.key:SetPoint("TOPRIGHT",tile,"TOPRIGHT",-1,-1)
+                    tile.label=tile:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");tile.label:SetPoint("CENTER",tile,"CENTER",0,0)
+                    local core=recipe.key=="primary" and i>4
+                    if core or recipe.shape=="strip" then
+                        tile.icon:SetColorTexture(.05,.037,.025,1)
+                        tile.label:SetText(core and CONTROLLER_CORE_LABELS[i-4] or CONTROLLER_OTHER_LABELS[i])
+                    else tile.icon:SetTexture("Interface\\Icons\\"..CONTROLLER_SAMPLE_ICONS[i]) end
+                    if recipe.shape~="strip" then tile.key:SetText(CONTROLLER_SAMPLE_KEYS[i]) end
+                    group.tiles[i]=tile
+                end
+                for i=1,2 do
+                    local label=group:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+                    label:SetTextColor(.98,.80,.49,1);group.labels[i]=label
+                end
+            end
+            local controls=CreateFrame("Frame",nil,view);controls:SetSize(600,50);controls:SetPoint("TOP",note,"BOTTOM",0,-12)
+            local stateText=controls:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");stateText:SetPoint("TOP",controls,"TOP",0,0)
+            local function showState(state)
+                stateText:SetText(state=="rest" and "Rest sample — actions faded" or ("Combat sample — "..state))
+                for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+                    local active=(state=="L2" and recipe.key=="secondary") or (state=="R2" and recipe.key=="bar4")
+                        or (state=="Both" and recipe.key=="utility")
+                    view.groups[recipe.key]:SetAlpha(state=="rest" and 0 or (active and 1 or recipe.alpha))
+                end
+            end
+            view.showState=showState
+            local choices={"Combat","L2","R2","Both","Rest","Boxes","Close"}
+            for i,text in ipairs(choices) do
+                local button=CreateFrame("Button",nil,controls,"UIPanelButtonTemplate");button:SetSize(80,22)
+                button:SetPoint("BOTTOMLEFT",controls,"BOTTOMLEFT",(i-1)*85,0);button:SetText(text)
+                button:SetScript("OnClick",function()
+                    if text=="Close" then self:CloseControllerLayoutPreview()
+                    elseif text=="Boxes" then
+                        view.guidesVisible=not view.guidesVisible
+                        for _,guide in pairs(view.guides) do guide:SetShown(view.guidesVisible) end
+                    else showState(text=="Rest" and "rest" or text) end
+                end)
+            end
+            view:SetScript("OnHide",function() self:CloseControllerLayoutPreview() end)
+            view:SetScript("OnEvent",function() self:CloseControllerLayoutPreview() end)
+        end
+        local view=self.controllerLayoutPreview
+        view.status:ClearAllPoints();view.status:SetPoint("CENTER",view,"BOTTOM",0,h*.10)
+        for _,item in ipairs(plan) do
+            local group=view.groups[item.key];group:SetSize(item.w,item.h);group:ClearAllPoints()
+            group:SetPoint("CENTER",view,"TOPLEFT",item.x,-item.y)
+            local guide=view.guides[item.key];guide:SetSize(item.keyboardW,item.keyboardH);guide:ClearAllPoints()
+            guide:SetPoint("CENTER",view,"TOPLEFT",item.x,-item.y);guide:Hide()
+            for i,node in ipairs(item.tiles) do
+                local tile=group.tiles[i];tile:SetSize(item.size,item.size);tile:ClearAllPoints();tile:SetPoint("CENTER",group,"CENTER",node.x,-node.y)
+                local inset=style.iconInset*item.size/style.buttonSize
+                tile.icon:ClearAllPoints();tile.icon:SetPoint("TOPLEFT",tile,"TOPLEFT",inset,-inset);tile.icon:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",-inset,inset)
+                tile.art:ClearAllPoints();tile.art:SetPoint("TOPLEFT",tile,"TOPLEFT",-item.art,item.art);tile.art:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",item.art,-item.art)
+                tile.label:SetWidth(item.size-2);tile.label:SetWordWrap(false)
+                -- Font size scales with the compact visual tile, not native UI.
+                local font=tile.label:GetFont();tile.label:SetFont(font,math.max(6,math.min(11,item.size*.27)),"")
+                local keyFont=tile.key:GetFont();tile.key:SetFont(keyFont,math.max(7,math.min(11,item.size*.3)),"OUTLINE")
+            end
+            for i,label in ipairs(group.labels) do
+                label:ClearAllPoints()
+                if item.centres[i] then
+                    label:SetPoint("CENTER",group,"CENTER",item.centres[i].x,-item.centres[i].y)
+                    label:SetText(item.key=="primary" and (i==1 and "D-pad" or "Face") or (item.key=="utility" and (i==1 and "L2" or "R2") or item.caption));label:Show()
+                    local font=label:GetFont();label:SetFont(font,math.max(7,math.min(12,item.size*.32)),"OUTLINE")
+                else label:Hide() end
+            end
+        end
+        view.guidesVisible=false;view.showState("Combat")
+        for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","GAME_PAD_DISCONNECTED"}) do view:RegisterEvent(event) end
+        self.controllerLayoutUnsubscribe=Logres:SubscribePreferences(function(current)
+            if current.immersionEnabled~=true then self:CloseControllerLayoutPreview() end
+        end)
+        view:Show()
+    end)
+    if not built then
+        self.controllerLayoutBlocked=true;self:CloseControllerLayoutPreview();return false,"preview-setup-refused"
+    end
+    return true,"inert-layout-preview"
+end
+-- End P0634 controller action layout preview.
+
 -- Native-control labels report only addon-owned manual intent, never
 -- Blizzard frame presentation or secret-capable native state.
 function Panel:UpdateNativeAccessLabels()
@@ -2460,6 +2663,7 @@ function Panel:RefreshMappingButtons()
 end
 
 function Panel:RefreshActionButtons()
+    self:CloseControllerLayoutPreview()
     if self.controllerPreview then self:CloseControllerPreview("panel-refresh") end
     local actions = Logres:GetDevPanelActions()
     local visible = {}
@@ -2531,6 +2735,7 @@ function Panel:RefreshActionButtons()
         end
         visible[#visible + 1] = {label="Controller Check",command="controllercheck"}
         visible[#visible + 1] = {label="Controller Preview",command="controllerpreview"}
+        visible[#visible + 1] = {label="Controller HUD Preview",command="controllerlayoutpreview"}
         visible[#visible + 1] = {label="Radial Map Trial",command="controllerradialtrial"}
         visible[#visible + 1] = {label="Radial Direct Trial",command="controllerradialdirect"}
         visible[#visible + 1] = {label="Radial Repeat Trial",command="controllerradialrepeat"}
@@ -2660,6 +2865,7 @@ function Panel:RefreshH2Map()
 end
 
 function Panel:SetH2MapMode(visible)
+    if visible then self:CloseControllerLayoutPreview() end
     if visible and self.controllerPreview then self:CloseControllerPreview("mapping-opened") end
     self.h2MapMode = visible == true and self.activePhase == "H"
     local view = self.h2MapMode

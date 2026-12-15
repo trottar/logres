@@ -3035,3 +3035,6 @@ P0631 `c42a9e7` verified. User reports selector looks good and works, but Blizza
 
 ## P0633 — Same-dispatch radial closure (2026-12-14)
 P0632 `5db3976` verified. L-095 flash FAIL; exact 71427 source reveals EndSelection runs after native radial Hide and focus restoration. P0633 optional secure posthook consumes the already qualified one-use direct-close ticket within the same dispatch, preserving public registered-panel closure, original deferred fallback, old manual paths and controller focus. No native handler/binding/visual masking; internal stock action still executes. New timing hypothesis, runtime UNVERIFIED; L-095 OPEN, L-097 scoped PASS. Evidence: docs/memory/evidence/P0633_RADIAL.md.
+
+## P0634 — Controller HUD layout preview (2026-12-14)
+P0633 `b8e9fd5` verified; user reports works great, scoped visible flash PASS; native pre-action still blocked. L-098 controller HUD design: approved keyboard anchors, base D-pad/face primary, L2/R2 secondary, others utility. H Controller HUD Preview uses existing Theme action artwork and anchor copies, bounded geometry, inert sample groups/opacity; no live native or keyboard changes. Client preview UNVERIFIED; review before capability-gated presentation work. L-094 remains OPEN. Evidence: docs/memory/evidence/P0634_HUD.md.

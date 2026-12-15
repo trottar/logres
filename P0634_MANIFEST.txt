@@ -1,0 +1,26 @@
+P0634 Preview controller HUD at keyboard anchors
+Verified baseline: b8e9fd5a39c7f463d2ace7c0b5ab91f4b2394e13
+Candidate runtime version: 0.0.489-dev
+PREWRITE: 468/468 STATIC PASS
+POSTWRITE: 468/468 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0634_HUD.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0634_controller_hud_preview_contract.py
+tools/test_p0634_controller_hud_preview.lua
+P0634_MANIFEST.txt
