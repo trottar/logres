@@ -1,0 +1,27 @@
+P0635 Correct controller preview anchors and include pet radial
+Verified baseline: a8edb4fa14ccf747ed2e66ee149eafc44f6042db
+Candidate runtime version: 0.0.490-dev
+PREWRITE: 469/469 STATIC PASS
+POSTWRITE: 469/469 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0635_HUD_ANCHORS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0634_controller_hud_preview_contract.py
+tools/check_p0635_controller_preview_anchors_contract.py
+tools/test_p0634_controller_hud_preview.lua
+P0635_MANIFEST.txt

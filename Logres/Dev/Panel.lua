@@ -2310,20 +2310,45 @@ local CONTROLLER_LAYOUT_RECIPES = {
     {key="bar4",caption="R2",shape="pair",alpha=.85},
     {key="utility",caption="L2 + R2",shape="pair",alpha=.75},
     {key="bar5",caption="Other utility",shape="strip",alpha=.75},
+    {key="pet",caption="Pet",shape="radial",alpha=.85},
 }
-local function controllerLayoutPlan(width,height,style)
+-- P0635: the full-screen preview must not inherit the developer panel's
+-- P0620 controller scale. Measure only Logres-owned layout anchors in the
+-- UIParent coordinate space, including the real keyboard fallback if active.
+local CONTROLLER_LAYOUT_ANCHORS={secondary="secondaryActions",primary="primaryActions",
+    bar4="bar4Actions",utility="utilityActions",bar5="bar5Actions",pet="classPet"}
+local function layoutNumber(v)
+    return mapOrdinary(v) and type(v)=="number" and v==v and math.abs(v)<10000000
+end
+local function controllerLayoutPositions()
+    local ok,left,top,scale=pcall(function() return UIParent:GetLeft(),UIParent:GetTop(),UIParent:GetEffectiveScale() end)
+    if not ok or not layoutNumber(left) or not layoutNumber(top) or not layoutNumber(scale) or scale<=0 then return nil end
+    local positions={}
+    for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+        local anchor=Logres.Layout.GetAnchor(CONTROLLER_LAYOUT_ANCHORS[recipe.key])
+        if not anchor then return nil end
+        local good,x,y,a=pcall(function() local cx,cy=anchor:GetCenter();return cx,cy,anchor:GetEffectiveScale() end)
+        if not good or not layoutNumber(x) or not layoutNumber(y) or not layoutNumber(a) or a<=0 then return nil end
+        positions[recipe.key]={x=x*a/scale-left,y=top-y*a/scale,anchor=anchor}
+    end
+    return positions
+end
+local function controllerLayoutPlan(width,height,style,positions)
     if type(width)~="number" or type(height)~="number" or width~=width or height~=height
         or width<640 or height<480 or width>10000 or height>10000 then return nil,"viewport-unavailable" end
     local size,gap,art=style.buttonSize,style.buttonGap,style.artOverscan
     local result,byKey={},{}
     for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
-        local spec=Logres.Layout.GetActionBarSpec(recipe.key)
-        if not spec then return nil,"anchor-unavailable" end
-        local x,y=width*spec.xPercent/100,height*spec.yPercent/100
+        -- Pet keyboard grid is the established 5x2 PetActionExecutionProbe
+        -- footprint; only the mock radial changes shape.
+        local spec=recipe.key=="pet" and {columns=5,rows=2} or Logres.Layout.GetActionBarSpec(recipe.key)
+        local position=positions and positions[recipe.key]
+        if not spec or not position or not layoutNumber(position.x) or not layoutNumber(position.y) then return nil,"anchor-unavailable" end
+        local x,y=position.x,position.y
         local keyboardW=spec.columns*size+(spec.columns-1)*gap
         local keyboardH=spec.rows*size+(spec.rows-1)*gap
         local cols,rows=6,3
-        if recipe.shape=="stack" then cols,rows=3,6 elseif recipe.shape=="strip" then cols,rows=6,1 end
+        if recipe.shape=="stack" then cols,rows=3,6 elseif recipe.shape=="strip" then cols,rows=6,1 elseif recipe.shape=="radial" then cols,rows=3,3 end
         -- Only the preview's primary envelope may widen inward, as far as
         -- the already fitted secondary cluster permits. Centres never move.
         local maxW,maxH=keyboardW+2*art,keyboardH+2*art
@@ -2337,13 +2362,22 @@ local function controllerLayoutPlan(width,height,style)
         if scale*size<16 then return nil,"insufficient-space:"..recipe.key end
         local s,g,a=size*scale,gap*scale,art*scale
         local group={key=recipe.key,caption=recipe.caption,shape=recipe.shape,alpha=recipe.alpha,
-            x=x,y=y,w=cols*s+(cols-1)*g+2*a,h=rows*s+(rows-1)*g+2*a,
+            x=x,y=y,anchor=position.anchor,w=cols*s+(cols-1)*g+2*a,h=rows*s+(rows-1)*g+2*a,
             keyboardW=keyboardW,keyboardH=keyboardH,size=s,gap=g,art=a,tiles={},centres={}}
         local function point(col,row)
             return (col-(cols-1)/2)*(s+g),(row-(rows-1)/2)*(s+g)
         end
         if recipe.shape=="strip" then
             for i=0,5 do local px,py=point(i,0);group.tiles[#group.tiles+1]={x=px,y=py,index=i+1} end
+        elseif recipe.shape=="radial" then
+            -- Exact native PetClassFlyouts.xml layout order: N, NE, E,
+            -- S, SW, W; leave the two intentionally vacant slots vacant.
+            -- Square tile spacing is a compact mock, not native geometry.
+            local ring={{1,0},{2,0},{2,1},{1,2},{0,2},{0,1}}
+            group.centres[1]={x=0,y=0}
+            for i,cell in ipairs(ring) do
+                local px,py=point(cell[1],cell[2]);group.tiles[#group.tiles+1]={x=px,y=py,index=i}
+            end
         else
             for side=0,1 do
                 local cx,cy=1+(recipe.shape=="pair" and side*3 or 0),1+(recipe.shape=="stack" and side*3 or 0)
@@ -2367,6 +2401,8 @@ local CONTROLLER_SAMPLE_ICONS={
     "Spell_Nature_Lightning","Spell_Fire_FlameBolt","Spell_Shadow_ShadowBolt","Spell_Nature_HealingTouch",
     "Ability_Warrior_Charge","Spell_Nature_EarthBind","INV_Potion_54","Spell_Nature_LightningShield",
 }
+local CONTROLLER_PET_ICONS={"Ability_GhoulFrenzy","Ability_Hunter_BeastCall","Ability_Hunter_Pet_Bear",
+    "Ability_Hunter_BeastTaming","Ability_Defend","Ability_Hunter_Pet_Wolf"}
 local CONTROLLER_CORE_LABELS={"Use","Inspect","Back","Jump"}
 local CONTROLLER_OTHER_LABELS={"Target","Party","Radial","Page","Focus","Menu"}
 local CONTROLLER_SAMPLE_KEYS={"L","U","R","D","X","Y","B","A"}
@@ -2386,21 +2422,26 @@ function Panel:OpenControllerLayoutPreview()
     local style=Logres.Theme.action
     local ok,w,h=pcall(function() return UIParent:GetWidth(),UIParent:GetHeight() end)
     if not ok or not mapOrdinary(w) or not mapOrdinary(h) then return false,"viewport-unavailable" end
-    local plan,reason=controllerLayoutPlan(w,h,style)
+    local positions=controllerLayoutPositions()
+    if not positions then return false,"anchor-geometry-unavailable" end
+    local plan,reason=controllerLayoutPlan(w,h,style,positions)
     if not plan then return false,reason end
     self:CloseControllerPreview("layout-preview")
     self:CloseControllerLayoutPreview()
     local built=pcall(function()
         if not self.controllerLayoutPreview then
-            local view=CreateFrame("Frame",nil,self.frame)
+            -- This canvas is intentionally UIParent-owned, not a scaled
+            -- child of LogresDevPanel. Preserve panel lifecycle explicitly.
+            local view=CreateFrame("Frame",nil,UIParent)
             self.controllerLayoutPreview=view;view:Hide();view:SetAllPoints(UIParent)
+            self.frame:HookScript("OnHide",function() self:CloseControllerLayoutPreview() end)
             view:SetFrameStrata("FULLSCREEN_DIALOG");view:EnableMouse(true)
             local bg=view:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints(view);bg:SetColorTexture(.055,.043,.028,1)
             local title=view:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
             title:SetPoint("TOP",view,"TOP",0,-22);title:SetText("Logres — controller action layout")
             local note=view:CreateFontString(nil,"OVERLAY","GameFontHighlight")
             note:SetPoint("TOP",title,"BOTTOM",0,-10)
-            note:SetText("Inert preview • Same keyboard centres • Mock icons and prompts")
+            note:SetText("Inert preview • Live keyboard anchors • Mock icons and prompts")
             local compass=view:CreateFontString(nil,"OVERLAY","GameFontDisable")
             compass:SetPoint("TOP",note,"BOTTOM",0,-84);compass:SetText("N     •     NE     •     E")
             local centre=view:CreateFontString(nil,"OVERLAY","GameFontDisable")
@@ -2415,7 +2456,7 @@ function Panel:OpenControllerLayoutPreview()
                 local fill=guide:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints(guide);fill:SetColorTexture(.30,.23,.12,.25)
                 view.guides[recipe.key]=guide
                 group:SetFrameLevel(view:GetFrameLevel()+2)
-                for i=1,(recipe.shape=="strip" and 6 or 8) do
+                for i=1,((recipe.shape=="strip" or recipe.shape=="radial") and 6 or 8) do
                     local tile=CreateFrame("Frame",nil,group);tile:EnableMouse(false)
                     local border=tile:CreateTexture(nil,"BACKGROUND");border:SetAllPoints(tile);border:SetColorTexture(.13,.11,.085,.98)
                     tile.icon=tile:CreateTexture(nil,"ARTWORK");tile.icon:SetTexCoord(.08,.92,.08,.92)
@@ -2426,8 +2467,8 @@ function Panel:OpenControllerLayoutPreview()
                     if core or recipe.shape=="strip" then
                         tile.icon:SetColorTexture(.05,.037,.025,1)
                         tile.label:SetText(core and CONTROLLER_CORE_LABELS[i-4] or CONTROLLER_OTHER_LABELS[i])
-                    else tile.icon:SetTexture("Interface\\Icons\\"..CONTROLLER_SAMPLE_ICONS[i]) end
-                    if recipe.shape~="strip" then tile.key:SetText(CONTROLLER_SAMPLE_KEYS[i]) end
+                    else tile.icon:SetTexture("Interface\\Icons\\"..(recipe.shape=="radial" and CONTROLLER_PET_ICONS[i] or CONTROLLER_SAMPLE_ICONS[i])) end
+                    if recipe.shape~="strip" and recipe.shape~="radial" then tile.key:SetText(CONTROLLER_SAMPLE_KEYS[i]) end
                     group.tiles[i]=tile
                 end
                 for i=1,2 do
@@ -2465,9 +2506,9 @@ function Panel:OpenControllerLayoutPreview()
         view.status:ClearAllPoints();view.status:SetPoint("CENTER",view,"BOTTOM",0,h*.10)
         for _,item in ipairs(plan) do
             local group=view.groups[item.key];group:SetSize(item.w,item.h);group:ClearAllPoints()
-            group:SetPoint("CENTER",view,"TOPLEFT",item.x,-item.y)
+            group:SetPoint("CENTER",item.anchor,"CENTER",0,0)
             local guide=view.guides[item.key];guide:SetSize(item.keyboardW,item.keyboardH);guide:ClearAllPoints()
-            guide:SetPoint("CENTER",view,"TOPLEFT",item.x,-item.y);guide:Hide()
+            guide:SetPoint("CENTER",item.anchor,"CENTER",0,0);guide:Hide()
             for i,node in ipairs(item.tiles) do
                 local tile=group.tiles[i];tile:SetSize(item.size,item.size);tile:ClearAllPoints();tile:SetPoint("CENTER",group,"CENTER",node.x,-node.y)
                 local inset=style.iconInset*item.size/style.buttonSize

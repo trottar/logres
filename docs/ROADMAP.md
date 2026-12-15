@@ -2830,3 +2830,6 @@ P0632 `5db3976` verified. L-095 flash FAIL; exact 71427 source reveals EndSelect
 
 ## P0634 — Controller HUD layout preview (2026-12-14)
 P0633 `b8e9fd5` verified; user reports works great, scoped visible flash PASS; native pre-action still blocked. L-098 controller HUD design: approved keyboard anchors, base D-pad/face primary, L2/R2 secondary, others utility. H Controller HUD Preview uses existing Theme action artwork and anchor copies, bounded geometry, inert sample groups/opacity; no live native or keyboard changes. Client preview UNVERIFIED; review before capability-gated presentation work. L-094 remains OPEN. Evidence: docs/memory/evidence/P0634_HUD.md.
+
+## P0635 — Controller preview anchor correction and pet radial (2026-12-14)
+P0634 `a8edb4f` verified; screenshot lower-left clipping and offscreen right clusters, user requests actual keyboard anchors and pet radial. L-098 preview visual FAIL. P0635 isolates inert canvas from scaled DevPanel, uses six exact owned anchor centres/zero offsets, keeps bounds and lifecycle, adds native-source six-direction mock pet radial at classPet anchor. No live action/anchor/binding changes. Visual client UNVERIFIED. Evidence: docs/memory/evidence/P0635_HUD_ANCHORS.md.

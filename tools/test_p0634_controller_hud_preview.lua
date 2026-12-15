@@ -24,6 +24,13 @@ local function frame(kind,parent,template)
     function m:SetSize(w,h) self.w=w;self.h=h end
     function m:GetWidth() return self.w end
     function m:GetHeight() return self.h end
+    function m:GetLeft() return self.left or 0 end
+    function m:GetTop() return self.top or self.h end
+    function m:GetCenter() return self.cx,self.cy end
+    function m:GetEffectiveScale() return (self.scale or 1)*(self.parent and self.parent:GetEffectiveScale() or 1) end
+    function m:HookScript(k,fn)
+        local prior=self.scripts[k];self.scripts[k]=function(...) if prior then prior(...) end;fn(...) end
+    end
     function m:SetText(s) self.text=s end
     function m:SetAlpha(a) self.alpha=a end
     function m:IsShown() return self.shown end
@@ -39,18 +46,38 @@ local function frame(kind,parent,template)
     function m:CreateFontString() return frame("FontString",self) end
     return setmetatable(o,{__index=m})
 end
-Panel.frame=frame("Frame");local root=frame("UIParent");root.w,root.h=1920,1080
+local root=frame("UIParent");root.w,root.h=1920,1080;root.scale=.8
+Panel.frame=frame("Frame",root);Panel.frame.scale=1.25
+local anchorKeys={secondary="secondaryActions",primary="primaryActions",bar4="bar4Actions",utility="utilityActions",bar5="bar5Actions",pet="classPet"}
+local anchors={}
+for _,key in pairs(anchorKeys) do anchors[key]=frame("Frame",root) end
+function Layout.GetAnchor(key) return anchors[key] end
+local function configure(w,h)
+    root.w,root.h=w,h;root.left,root.top=17,h+23
+    for key,name in pairs(anchorKeys) do
+        local spec=key=="pet" and {xPercent=9,yPercent=50} or Layout.GetActionBarSpec(key)
+        local a=anchors[name];a.cx=root.left+w*spec.xPercent/100;a.cy=root.top-h*spec.yPercent/100
+    end
+end
 local p=file("Logres/Dev/Panel.lua")
 local body=assert(p:match("(%-%- P0634: inert controller action layout preview.-)%-%- End P0634 controller action layout preview%."))
-local plan=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
+local plan,positions=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan,controllerLayoutPositions"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
 for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1280,720},{2560,1440},{3440,1440}}) do
-    local w,h=table.unpack(dims);local groups,why=plan(w,h,style);assert(groups,why);assert(#groups==5)
+    local w,h=table.unpack(dims);configure(w,h);local pos=assert(positions());local groups,why=plan(w,h,style,pos);assert(groups,why);assert(#groups==6)
     local prior={}
     for _,g in ipairs(groups) do
-        local spec=Layout.GetActionBarSpec(g.key)
-        assert(g.x==w*spec.xPercent/100 and g.y==h*spec.yPercent/100,"centre drift")
+        local spec=g.key=="pet" and {xPercent=9,yPercent=50} or Layout.GetActionBarSpec(g.key)
+        assert(math.abs(g.x-w*spec.xPercent/100)<.001 and math.abs(g.y-h*spec.yPercent/100)<.001,"centre drift")
+        assert(g.anchor==anchors[anchorKeys[g.key]])
         assert(g.x-g.w/2>=2.99 and g.y-g.h/2>=2.99 and g.x+g.w/2<=w-2.99 and g.y+g.h/2<=h-2.99,"bounds")
-        assert(#g.tiles==(g.key=="bar5" and 6 or 8));assert(g.size>=16)
+        assert(#g.tiles==((g.key=="bar5" or g.key=="pet") and 6 or 8));assert(g.size>=16)
+        if g.key=="pet" then
+            local wanted={{0,-1},{1,-1},{1,0},{0,1},{-1,1},{-1,0}}
+            for i,t in ipairs(g.tiles) do
+                assert(math.abs(t.x-wanted[i][1]*(g.size+g.gap))<.001 and math.abs(t.y-wanted[i][2]*(g.size+g.gap))<.001,"pet sector order")
+            end
+            assert(g.centres[1].x==0 and g.centres[1].y==0)
+        end
         local pts={};for _,t in ipairs(g.tiles) do
             assert(math.abs(t.x)+g.size/2+g.art<=g.w/2+.001 and math.abs(t.y)+g.size/2+g.art<=g.h/2+.001)
             for _,q in ipairs(pts) do assert(math.abs(t.x-q.x)>=g.size-.001 or math.abs(t.y-q.y)>=g.size-.001,"tile overlap") end
@@ -60,12 +87,30 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1280,720},{2560,1440},
         prior[#prior+1]=g
     end
 end
-assert(not plan(640,480,style));assert(not plan(0,0,style));assert(not plan(0/0,1080,style))
+configure(640,480);assert(not plan(640,480,style,assert(positions())));assert(not plan(0,0,style));assert(not plan(0/0,1080,style))
+configure(1920,1080)
+-- Move an actual owned anchor independently of its authored percent;
+-- preview must follow it, not a second nominal-coordinate table.
+local a=anchors.primaryActions;a.cy=a.cy+15
+local pos=assert(positions());local g=assert(plan(1920,1080,style,pos));assert(math.abs(g[2].y-795)<.001)
+configure(1920,1080)
+a.cx=secret;assert(not positions());configure(1920,1080)
+a.scale=0;assert(not positions());a.scale=nil
+local save=anchors.classPet;anchors.classPet=nil;assert(not positions());anchors.classPet=save
 ready=false;assert(not Panel:OpenControllerLayoutPreview());ready=true
 Panel.activePhase="P";assert(not Panel:OpenControllerLayoutPreview());Panel.activePhase="H"
 root.w=secret;assert(not Panel:OpenControllerLayoutPreview());root.w=1920
 assert(Panel:OpenControllerLayoutPreview());local v=Panel.controllerLayoutPreview;assert(v.shown and events==6 and subscribed==1)
-assert(v.groups.primary.alpha==1 and v.groups.secondary.alpha==.85 and v.groups.bar4.alpha==.85)
+assert(v.groups.primary.alpha==1 and v.groups.secondary.alpha==.85 and v.groups.bar4.alpha==.85 and v.groups.pet.alpha==.85)
+-- Regression: panel has the real 1.25x P0620 scale; canvas must use root
+-- scale, and every group/guide must bind to the exact live anchor at zero.
+assert(v.parent==root and v:GetEffectiveScale()==root:GetEffectiveScale())
+assert(Panel.frame:GetEffectiveScale()~=v:GetEffectiveScale())
+for key,group in pairs(v.groups) do
+    local anchor=anchors[anchorKeys[key]]
+    for _,f in ipairs({group,v.guides[key]}) do local pt=f.points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==0 and pt[5]==0) end
+end
+assert(#v.groups.pet.tiles==6 and v.groups.pet.labels[1].text=="Pet")
 local controls={};for _,f in ipairs(objects) do if f.kind=="Button" then controls[f.text]=f end end
 controls.L2.scripts.OnClick();assert(v.groups.secondary.alpha==1 and v.groups.bar4.alpha==.85)
 controls.R2.scripts.OnClick();assert(v.groups.bar4.alpha==1 and v.groups.secondary.alpha==.85)
@@ -76,4 +121,6 @@ controls.Close.scripts.OnClick();assert(not v.shown and events==0 and subscribed
 local count=#objects;assert(Panel:OpenControllerLayoutPreview());assert(#objects==count and events==6 and subscribed==1)
 v.scripts.OnEvent(v,"PLAYER_REGEN_DISABLED");assert(not v.shown and events==0 and subscribed==0)
 assert(Panel:OpenControllerLayoutPreview());Logres.listener({immersionEnabled=false});assert(not v.shown and events==0 and subscribed==0)
-print("P0634 actual-source controller preview geometry/lifecycle PASS")
+assert(Panel:OpenControllerLayoutPreview());Panel.frame:Hide();assert(not v.shown and events==0 and subscribed==0)
+Panel.frame:Show();assert(Panel:OpenControllerLayoutPreview());Panel:CloseControllerLayoutPreview();assert(not v.shown and events==0 and subscribed==0)
+print("P0634/P0635 actual-source controller preview geometry/lifecycle/scale/pet PASS")
