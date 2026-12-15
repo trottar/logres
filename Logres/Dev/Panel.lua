@@ -1142,6 +1142,9 @@ local function radialContext(owner)
     return ok and mapOrdinary(v) and v=="1.60.1" and mapOrdinary(b) and (b=="71346" or b=="71427")
         and mapOrdinary(i) and i==16001
 end
+function RadialTrial:IsChartFocusContext(native)
+    return radialContext(native)
+end
 function RadialTrial:IsChartBackContext(trial)
     return self.controllerRadialTrial==trial and radialContext(trial.native)
 end

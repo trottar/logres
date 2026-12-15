@@ -1222,6 +1222,7 @@ function Back:Release(reason)
     return true
 end
 function Back:ReleaseFor(native,reason)
+    if Logres.ControllerChartFocus then Logres.ControllerChartFocus:EndFor(native,reason) end
     local radial=Logres.ControllerRadialTrial
     if radial and type(radial.CancelAutomaticBagBack)=="function" then
         radial:CancelAutomaticBagBack(native)
@@ -1230,6 +1231,7 @@ function Back:ReleaseFor(native,reason)
     return true
 end
 function Back:ReleaseShell(root)
+    if Logres.ControllerChartFocus then Logres.ControllerChartFocus:EndShell(root) end
     local radial=Logres.ControllerRadialTrial
     if radial and type(radial.CancelAutomaticBagBack)=="function" then
         radial:CancelAutomaticBagBack(nil,root)
@@ -1237,8 +1239,13 @@ function Back:ReleaseShell(root)
     if self.lease and self.lease.root==root then return self:Release("shell-hidden") end
     return true
 end
-function Back:Arm(native,trial)
+function Back:Arm(native,trial,backOnly)
     if self.pending or self.lease or not eligible(native,trial) then self:Trace("context-refused");return false end
+    -- P0630: full chart focus and the old Back lease are mutually exclusive.
+    local chart=Logres.ControllerChartFocus
+    if trial.automatic and chart and not backOnly and chart:Begin(native,trial) then return true end
+    local focus=Logres.ControllerPanelFocus
+    if focus and (focus.token or focus.pending) then return false end
     if not self:EnsureOwner() then return false end
     -- The exact addon-owned shell has already passed CanUsePreparedMap.
     -- Install only once; the hook is inert without the matching live lease.
@@ -1329,6 +1336,12 @@ local function eligible(token)
     local back=Logres.ControllerChartBack
     if back and (back.lease or back.pending) then return false end
     local manager=field(GamepadMode,"FrameControlsManager")
+    if token.spec.kind=="chart" then
+        -- An owned chart is not a parked Blizzard panel. Require no managed
+        -- native panel and the adapter's independent native core-only proof.
+        return token.spec.nativeRoot==nil and call(manager,"GetShownFrameCount")==0
+            and call(GamepadRadial,"IsShown")==false
+    end
     local active=call(manager,"GetActiveFrame")
     return ordinary(token.spec.nativeRoot) and token.spec.nativeRoot~=nil
         and active==token.spec.nativeRoot and field(manager,"isUIFocused")==true
@@ -1407,8 +1420,10 @@ function Focus:Abort(token,reason)
     -- Combat restoration can defer via the existing native parking owner.
     local ok,result=pcall(token.spec.fallback,reason)
     if not ok or result~=true then self.failures=self.failures+1 end
-    if self.token==token then self:End(reason) end
+    local released=self.token~=token and not self.pending
+    if self.token==token then released=self:End(reason) end
     self:Trace(reason)
+    if released and token.spec.afterRelease then pcall(token.spec.afterRelease,reason) end
 end
 function Focus:EnsureOwner()
     if self.ownerReady then return true end
@@ -1477,12 +1492,18 @@ local function bindingLabel(key,fallback)
     if type(label)=="string" and label~="" then return label end
     return fallback
 end
-function Focus:EnsureVisual(root)
+function Focus:EnsureVisual(root,chart)
     if self.visuals[root] then return self.visuals[root] end
     local visual={edges={}}
     self.visuals[root]=visual -- partial allocation is never used after failure
     local ok=pcall(function()
-        visual.mark=root:CreateTexture(nil,"OVERLAY",nil,7)
+        local host=root
+        if chart then
+            host=CreateFrame("Frame",nil,root)
+            host:SetAllPoints(root);host:SetFrameStrata("DIALOG")
+            host:EnableMouse(false);host:EnableMouseWheel(false)
+        end
+        visual.mark=host:CreateTexture(nil,"OVERLAY",nil,7)
         local chevron=Logres.Theme and Logres.Theme.questDialogue
             and Logres.Theme.questDialogue.assets.pageChevron
         if type(chevron)=="string" and chevron~="" then
@@ -1493,7 +1514,7 @@ function Focus:EnsureVisual(root)
         end
         visual.mark:SetVertexColor(1,0.78,0.26,1);visual.mark:Hide()
         for i=1,4 do
-            local edge=root:CreateTexture(nil,"OVERLAY",nil,6)
+            local edge=host:CreateTexture(nil,"OVERLAY",nil,6)
             visual.edges[i]=edge;edge:SetTexture("Interface\\Buttons\\WHITE8x8")
             edge:SetVertexColor(0.95,0.72,0.26,0.85);edge:Hide()
             if i<=2 then
@@ -1506,11 +1527,13 @@ function Focus:EnsureVisual(root)
                 edge:SetPoint("BOTTOM"..x,root,"BOTTOM"..x,0,3)
             end
         end
-        visual.nav=root:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        visual.nav:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",46,17)
+        visual.nav=host:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        if chart then visual.nav:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-13,51)
+        else visual.nav:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",46,17) end
         visual.nav:SetTextColor(0.97,0.78,0.44,1);visual.nav:SetText("D-pad  Navigate");visual.nav:Hide()
-        visual.actions=root:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        visual.actions:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-46,17)
+        visual.actions=host:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        if chart then visual.actions:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-13,37)
+        else visual.actions:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",-46,17) end
         visual.actions:SetTextColor(0.97,0.78,0.44,1);visual.actions:Hide()
         root:HookScript("OnHide",function()
             local t=self.token
@@ -1529,7 +1552,7 @@ end
 function Focus:Refresh(token)
     if self.token~=token or not token.bound then return false end
     local ok,nodes=pcall(token.spec.targets)
-    if not ok or type(nodes)~="table" or #nodes>32 then return false end
+    if not ok or type(nodes)~="table" or #nodes>(token.spec.kind=="chart" and 288 or 32) then return false end
     local chosen,clean,seen=nil,{},{}
     for _,node in ipairs(nodes) do
         if type(node.id)~="string" or seen[node.id] or type(node.x)~="number"
@@ -1563,10 +1586,11 @@ function Focus:Dispatch(command)
     local t=self.token
     if not t or not t.bound or t.dispatching then return end
     local selected,button=t.selected,t.current and t.current.button
+    local invalidated=t.invalidated;t.invalidated=nil
     if not eligible(t) or not self:Refresh(t) then self:Abort(t,"input-context-refused");return end
     if not bindingsOwned(self) then self:Abort(t,"effective-binding-lost");return end
     -- Never confirm a replacement row when the visible selection went stale.
-    if command=="confirm" and (t.selected~=selected or t.current.button~=button) then
+    if command=="confirm" and (invalidated or t.selected~=selected or t.current.button~=button) then
         self:Trace("stale-selection-refused");return
     end
     if command=="confirm" or command=="back" then
@@ -1581,10 +1605,19 @@ function Focus:Dispatch(command)
         elseif self.token==t then self:Abort(t,"action-refused") end
         return
     end
+    if t.spec.onMove then pcall(t.spec.onMove) end
     local dx,dy=0,0
     if command=="left" then dx=-1 elseif command=="right" then dx=1
     elseif command=="up" then dy=-1 elseif command=="down" then dy=1 else return end
     local origin=t.current
+    if t.spec.edge then
+        local ok,id=pcall(t.spec.edge,command,origin)
+        if ok and type(id)=="string" then
+            t.selected=id;t.invalidated=nil;self.moves=self.moves+1
+            if self:Refresh(t) then self:Trace("moved-page") else self:Abort(t,"target-refresh-refused") end
+            return
+        end
+    end
     local best,cost
     for _,node in ipairs(t.nodes) do
         local x,y=node.x-origin.x,node.y-origin.y
@@ -1602,7 +1635,7 @@ end
 function Focus:Acquire(token)
     if self.token~=token then return end
     if self.blocked or self.pending or not eligible(token) then self:Abort(token,"focus-context-refused");return end
-    local v=self:EnsureVisual(token.spec.root)
+    local v=self:EnsureVisual(token.spec.root,token.spec.kind=="chart")
     if not v then self:Abort(token,"focus-visual-refused");return end
     local ok=pcall(function()
         v.actions:SetText(bindingLabel(GAMEPAD_FACE_BOTTOM,"A / Cross").."  Select   "..
@@ -1652,3 +1685,326 @@ function Focus:Begin(spec)
 end
 end
 -- End P0628 shared panel focus owner.
+
+-- Begin P0630 chart focus adapter.
+-- One shared focus owner; no native focus-stack mutations. Only the confirmed
+-- automatic chart handoff (or a matching controller-initiated modal return)
+-- can enter this adapter. Native controls remain native and mouse paths intact.
+do
+local Chart={reason="not-attempted"}
+Logres.ControllerChartFocus=Chart
+local function ordinary(v)
+    if type(issecretvalue)~="function" then return false end
+    local ok,secret=pcall(issecretvalue,v)
+    return ok and secret==false
+end
+local function read(fn,...)
+    if not ordinary(fn) or type(fn)~="function" then return nil end
+    local ok,v=pcall(fn,...)
+    if ok and ordinary(v) then return v end
+end
+local function field(o,k)
+    if not ordinary(o) or o==nil then return nil end
+    return read(function() return o[k] end)
+end
+local function call(o,k,...) return read(field(o,k),o,...) end
+local function visible(f) return call(f,"IsVisible")==true end
+local function finite(v) return ordinary(v) and type(v)=="number" and v==v and math.abs(v)<10000000 end
+local function buildReady(native)
+    local radial=Logres.ControllerRadialTrial
+    return radial and read(radial.IsChartFocusContext,radial,native)==true
+end
+function Chart:Ready(native,root,trial)
+    local shell=native and native.liveMapShell
+    if not shell or shell.root~=root or not visible(root) or not buildReady(native)
+        or not Logres:NativeControllerActionsReady() or not native.worldMapPriorityRegistered or native.worldMapPriorityOpen
+        or native.worldMapPriorityPending or native.worldMapResume or native.liveMapClosePending
+        or native.liveMapCombatStock or native.liveMapPrepared~=true or native.liveMapPreparedInvalid
+        or native.liveMapVisible~=true or native.liveMapRequested~=true or shell.dragging
+        or (shell.moveOverlay and visible(shell.moveOverlay)) or not native:CanUsePreparedMap() then return false end
+    if trial and (Logres.ControllerRadialTrial.controllerRadialTrial~=trial or trial.stage~="armed") then return false end
+    local input=field(GamepadSharedUtility,"InputBindingManager")
+    local manager=field(GamepadMode,"FrameControlsManager")
+    return call(input,"IsOnlyCoreBindingSetActive")==true and call(manager,"GetShownFrameCount")==0
+        and read(IsAnyBagOpen)==false and call(GamepadRadial,"IsShown")==false
+end
+function Chart:ClearTip()
+    local f=self.tip;self.tip=nil
+    if f and call(GameTooltip,"IsOwned",f)==true then
+        pcall(function() GameTooltip:Hide() end)
+    end
+end
+function Chart:Hover(f)
+    self:ClearTip()
+    if not visible(f) then return false end
+    local enter=call(f,"GetScript","OnEnter")
+    if type(enter)~="function" then return false end
+    local ok=pcall(enter,f)
+    if ok and call(GameTooltip,"IsOwned",f)==true then self.tip=f end
+    return ok
+end
+function Chart:TextTip(f,title,lines)
+    self:ClearTip()
+    if not visible(f) or not GameTooltip then return false end
+    local ok=pcall(function()
+        GameTooltip:SetOwner(f,"ANCHOR_TOP");GameTooltip:SetText(title)
+        for _,line in ipairs(lines) do GameTooltip:AddLine(line,.94,.84,.62,true) end
+        GameTooltip:Show()
+    end)
+    if ok and call(GameTooltip,"IsOwned",f)==true then self.tip=f end
+    return ok
+end
+local function click(f)
+    if not visible(f) or call(f,"IsEnabled")==false then return false end
+    local fn=call(f,"GetScript","OnClick") -- authored Logres handlers only
+    if type(fn)~="function" then return false end
+    return pcall(fn,f,"LeftButton",false)
+end
+local function center(f)
+    if not visible(f) then return end
+    local ok,x,y=pcall(function() return f:GetCenter() end)
+    local scale=call(f,"GetEffectiveScale")
+    if ok and finite(x) and finite(y) and finite(scale) and scale>0 then return x*scale,-y*scale end
+end
+local function pinIdentity(f)
+    if not f.choices or #f.choices==0 then return nil end
+    local parts={}
+    for _,choice in ipairs(f.choices) do parts[#parts+1]=tostring(choice.questID) end
+    return table.concat(parts,":")
+end
+local function detailIdentity(f)
+    local row=f.detailRow
+    if not row then return nil end
+    local id=row.kind..":"..row.label..":"..(row.name or "")..":"..tostring(row.mapID)
+    if row.kind=="service" or row.kind=="waypoint" then id=id..":"..tostring(row.sourceX)..":"..tostring(row.sourceY) end
+    return id
+end
+function Chart:Targets(native)
+    local shell=native.liveMapShell
+    local nodes={}
+    local function add(id,f,run,valid)
+        if not f or not visible(f) or (valid and not valid()) then return end
+        local x,y=center(f)
+        if not x then return end
+        nodes[#nodes+1]={id=id,button=f,x=x,y=y,run=function()
+            self:ClearTip()
+            if not visible(f) or (valid and not valid()) then return false end
+            return run()
+        end,valid=function() return visible(f) and (not valid or valid()) end}
+    end
+    local function button(id,f,valid) add(id,f,function() return click(f) end,valid) end
+    local function hover(id,f,valid) add(id,f,function() return self:Hover(f) end,valid) end
+    local menu=shell.chartTrackingMenu
+    local craft,quest=shell.craftJournal,shell.questJournal
+    -- Nested surface is exclusive; no chart activation through its submenu.
+    if visible(menu) then
+        for i,f in ipairs(shell.chartTrackingRows or {}) do button("tracking:"..i,f) end
+        return nodes
+    end
+    if quest and quest.open and visible(quest.panel) then
+        button("quest:auto",quest.auto,function() return Logres.QuestFocus and Logres.QuestFocus.eventsReady==true and Logres.QuestFocus:Active() end)
+        for _,row in ipairs(quest.rows) do
+            local id=row.id
+            if id then
+                add("quest:"..id,row.frame,function() return Logres.QuestJournal:ControllerChoose(shell,row,id) end,
+                    function() return quest.open and row.id==id and Logres.QuestFocus and Logres.QuestFocus:Active() end)
+            end
+        end
+        if #nodes==0 then button("quests",quest.button) end
+        return nodes
+    end
+    if craft and craft.open and visible(craft.panel) then
+        for i,row in ipairs(craft.rows) do
+            local model=craft.model and craft.model.rows[i]
+            if model then
+                local title,action=model.title,model.action
+                add("craft:"..i..":"..title,row.frame,function() return self:TextTip(row.frame,title,{action}) end,
+                    function() local v=craft.model and craft.model.rows[i];return craft.open and v and v.title==title and v.action==action end)
+            end
+        end
+        if #nodes==0 then button("professions",craft.button) end
+        return nodes
+    end
+    add("location",shell.locationHeader,function() return self:NativeModal(native,"world-map",function() shell:OpenWorldMap() end) end)
+    button("tracking",shell.chartTrackingButton)
+    hover("experience",shell.progressionXPPlate)
+    hover("camp",shell.progressionHearthPlate)
+    if craft and craft.running then button("professions",craft.button) end
+    if quest and quest.running then button("quests",quest.button) end
+    local calendar=native:ChartControllerUtility("calendar")
+    add("calendar",calendar,function()
+        return self:NativeModal(native,"calendar",function()
+            local fn=field(calendar,"Click");if type(fn)~="function" then error("calendar-click-unavailable") end
+            fn(calendar,"LeftButton")
+        end)
+    end,function() return native:ChartControllerUtility("calendar")==calendar end)
+    local mail=native:ChartControllerUtility("mail")
+    add("mail",mail,function()
+        local pending=read(HasNewMail)
+        return self:TextTip(mail,"Mail",{pending==true and "New mail awaits at a mailbox." or "Mail notification"})
+    end,function() return native:ChartControllerUtility("mail")==mail end)
+    button("zoom-out",shell.minus,function() return call(shell.minus,"IsEnabled")==true end)
+    for i,f in ipairs(shell.zoomStops or {}) do button("zoom:"..i,f) end
+    button("zoom-in",shell.plus,function() return call(shell.plus,"IsEnabled")==true end)
+    hover("player",shell.cleanBlipCue,function() return shell.cleanBlipCue.chartHoverReady==true end)
+    local overlay=Logres.LiveMinimapQuests
+    if overlay and overlay.shellRoot==shell.root and overlay.presented then
+        for i,f in ipairs(overlay.buttons or {}) do
+            local id=pinIdentity(f)
+            if id then hover("pin:"..i..":"..id,f,function() return pinIdentity(f)==id end) end
+        end
+        for i,f in ipairs(overlay.detailPins or {}) do
+            local id=detailIdentity(f)
+            if id and f.chartHoverReady then hover("detail:"..i..":"..id,f,function() return detailIdentity(f)==id end) end
+        end
+        -- One navigable representation of each identical objective region;
+        -- all distinct displayed semantic descriptions remain available.
+        local seen={}
+        for i,f in ipairs(overlay.territoryHoverFrames or {}) do
+            local id=f.hatchSignature
+            if id and not seen[id] and visible(f) and f.chartHoverReady then
+                seen[id]=true;hover("territory:"..i..":"..id,f,function() return f.hatchSignature==id end)
+            end
+        end
+    end
+    button("close",shell.close)
+    return nodes
+end
+function Chart:ValidateSelection()
+    local focus=Logres.ControllerPanelFocus
+    local t=focus and focus.token
+    if not t or t.spec.kind~="chart" or not t.bound or t.dispatching or t.invalidated or not t.current then return end
+    if t.current.valid and read(t.current.valid)~=true then
+        t.invalidated=true;self:ClearTip()
+        local v=focus.visuals[t.spec.root]
+        if v and v.mark then v.mark:Hide() end
+    end
+end
+function Chart:Edge(native,command,node)
+    local shell=native.liveMapShell
+    local q=shell.questJournal
+    if not q or not q.open or not q.visibleRows then return nil end
+    local row=command=="down" and q.rows[q.visibleRows] or command=="up" and q.rows[1]
+    if not row or not row.id or node.button~=row.frame then return nil end
+    local id=Logres.QuestJournal:ControllerScroll(shell,command=="down" and 1 or -1)
+    return id and ("quest:"..id) or nil
+end
+function Chart:Back(native)
+    local focus=Logres.ControllerPanelFocus
+    local shell=native.liveMapShell
+    if self.tip then
+        local shown=call(GameTooltip,"IsOwned",self.tip)==true and call(GameTooltip,"IsShown")==true
+        self:ClearTip();if shown then return true end
+    end
+    if visible(shell.chartTrackingMenu) then shell.chartTrackingMenu:Hide();return true end
+    if shell.questJournal and shell.questJournal.open then Logres.QuestJournal:Close(shell);return true end
+    if shell.craftJournal and shell.craftJournal.open then Logres.CraftJournal:Close(shell);return true end
+    if not focus:EndFor(shell.root,"chart-back") then return false end
+    self.native=nil
+    local ok,result=pcall(native.RequestLiveMinimap,native,false,"close-button")
+    return ok and result==true and native.liveMapVisible==false
+end
+function Chart:EndFor(native,reason)
+    if self.native~=native then return end
+    self:ClearTip();self.native=nil
+    local root=native.liveMapShell and native.liveMapShell.root
+    if root then Logres.ControllerPanelFocus:EndFor(root,reason) end
+end
+function Chart:EndShell(root)
+    local native=self.native
+    if native and native.liveMapShell and native.liveMapShell.root==root then self:EndFor(native,"chart-shell-hidden") end
+end
+function Chart:Begin(native,trial)
+    local focus,back=Logres.ControllerPanelFocus,Logres.ControllerChartBack
+    local root=native.liveMapShell and native.liveMapShell.root
+    if not root or not buildReady(native) or not visible(root) or back.lease or back.pending then return false end
+    if focus.token then return self.native==native and focus.token.spec.kind=="chart" and focus.token.spec.root==root end
+    if focus.pending or focus.blocked then return false end
+    self.native=native
+    local ok=focus:Begin({kind="chart",root=root,
+        buildReady=function() return buildReady(native)==true end,
+        ready=function() return self.native==native and self:Ready(native,root,trial) end,
+        targets=function() return self:Targets(native) end,
+        back=function() return self:Back(native) end,
+        onMove=function() self:ClearTip() end,
+        edge=function(command,node) return self:Edge(native,command,node) end,
+        fallback=function(reason) self:ClearTip();self.native=nil;self.reason=reason;return true end,
+        afterRelease=function(reason)
+            -- Only an initial admission/setup failure may fall back to the
+            -- established Back-only route. Never reacquire after a modal,
+            -- combat event, binding loss, or an already-active input failure.
+            if trial and (reason=="focus-context-refused" or reason=="focus-visual-refused" or reason=="focus-acquire-refused")
+                and not focus.pending and self:Ready(native,root,trial) then back:Arm(native,trial,true) end
+        end})
+    if not ok then self.native=nil;return false end
+    self.reason="requested";return true
+end
+-- Controller-initiated native modals get an exact, single-use return ticket.
+-- The native calendar owns its ordinary click action; world map uses the
+-- existing chart header and existing native priority/resume path.
+local MODAL_EVENTS={"WorldMapOnShow","UIParentPanelManager.ShowUIPanel","UIParentPanelManager.HideUIPanel",
+    "UIParentPanelManager.ForcePanelHide","Gamepad.ShowMainMenu","ContainerFrame.OpenBag","MenuProxy.OnShow"}
+local MODAL_CANCEL={"PLAYER_REGEN_DISABLED","PLAYER_LOGOUT","PLAYER_ENTERING_WORLD","INPUT_DEVICE_INTERFACE_TRANSITION",
+    "GAME_PAD_DISCONNECTED","PLAYER_INTERACTION_MANAGER_FRAME_SHOW","ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"}
+function Chart:CancelReturn(native)
+    local t=self.returnTicket
+    if not t or (native and t.native~=native) then return end
+    self.returnTicket=nil
+    for _,event in ipairs(MODAL_EVENTS) do pcall(t.registry.UnregisterCallback,t.registry,event,t) end
+    if self.returnEvents then pcall(self.returnEvents.UnregisterAllEvents,self.returnEvents) end
+end
+function Chart:ReturnWorldMap(native)
+    local t=self.returnTicket
+    if not t or t.native~=native or t.kind~="world-map" or not t.seen then return end
+    self:CancelReturn(native)
+    if native.liveMapShell and native.liveMapShell.root==t.root then self:Begin(native,nil) end
+end
+function Chart:NativeModal(native,kind,action)
+    local root=native.liveMapShell.root
+    local focus=Logres.ControllerPanelFocus
+    if self.native~=native or not self:Ready(native,root,nil) or not focus:EndFor(root,"chart-native-handoff") then return false end
+    self.native=nil;self:CancelReturn()
+    local registry=EventRegistry
+    local t={kind=kind,native=native,root=root,registry=registry}
+    self.returnTicket=t
+    local ok=pcall(function()
+        if not self.returnEvents then
+            self.returnEvents=CreateFrame("Frame")
+            self.returnEvents:SetScript("OnEvent",function() self:CancelReturn() end)
+        end
+        for _,event in ipairs(MODAL_CANCEL) do
+            local v=self.returnEvents:RegisterEvent(event)
+            if not ordinary(v) or v==false then error("modal-event") end
+        end
+        for _,event in ipairs(MODAL_EVENTS) do
+            local name=event
+            local registered=registry:RegisterCallback(name,function(_,frame)
+                if self.returnTicket~=t then return end
+                if name=="WorldMapOnShow" and kind=="world-map" then t.seen=true;return end
+                if name=="UIParentPanelManager.ShowUIPanel" and ordinary(frame) then
+                    if kind=="calendar" and ordinary(CalendarFrame) and CalendarFrame~=nil and frame==CalendarFrame then t.seen=true;return end
+                    if kind=="world-map" and ordinary(WorldMapFrame) and WorldMapFrame~=nil and frame==WorldMapFrame then return end
+                end
+                if (name=="UIParentPanelManager.HideUIPanel" or name=="UIParentPanelManager.ForcePanelHide") then
+                    if kind=="calendar" and t.seen and ordinary(frame) and ordinary(CalendarFrame) and frame==CalendarFrame then
+                        self:CancelReturn(native)
+                        if native.liveMapShell and native.liveMapShell.root==root then self:Begin(native,nil) end
+                    end
+                    return
+                end
+                self:CancelReturn(native)
+            end,t)
+            if not ordinary(registered) or registered==false then error("modal-callback") end
+        end
+    end)
+    if not ok then self:CancelReturn(native);self:Begin(native,nil);return false end
+    local invoked=pcall(action)
+    if self.returnTicket==t and (not invoked or not t.seen) then
+        self:CancelReturn(native)
+        -- Refused synchronous native open: one explicit return, no polling.
+        self:Begin(native,nil)
+    end
+    return invoked
+end
+end
+-- End P0630 chart focus adapter.

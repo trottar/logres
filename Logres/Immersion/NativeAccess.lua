@@ -2448,6 +2448,7 @@ function NativeAccess:PrepareLiveMinimap()
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
+    if Logres.ControllerChartFocus then Logres.ControllerChartFocus:CancelReturn(self) end
     if Logres.ControllerChartBack then Logres.ControllerChartBack:ReleaseFor(self,"chart-lease-release") end
     -- A visibility close is not a release. Actual invalidation/stock/OFF
     -- restores the captured layout OOC, including its originally shown root.
@@ -2884,7 +2885,22 @@ function NativeAccess:RequestCombatStockMap(wanted)
     return true,self.liveMapReason
 end
 
+-- P0630: exact visible captured utility controls, not native child enumeration.
+function NativeAccess:ChartControllerUtility(kind)
+    local l=self.liveMapLease
+    if not l or not self.liveMapVisible or not mapUnlocked() then return nil end
+    for _,t in ipairs(l.utilityArt or {}) do
+        if t.key==kind and t.touched and mapLeaseParentSafe(t.frame,t.parent) then
+            local ok,shown=pcall(t.frame.IsVisible,t.frame)
+            if ok and mapOrdinary(shown) and shown==true then return t.frame end
+        end
+    end
+end
+
 function NativeAccess:RequestLiveMinimap(wanted, source)
+    if not wanted and source~="world-map-priority" and Logres.ControllerChartFocus then
+        Logres.ControllerChartFocus:CancelReturn(self)
+    end
     if not wanted and Logres.ControllerChartBack then Logres.ControllerChartBack:ReleaseFor(self,"chart-close-requested") end
     if not self:IsEnabled() or Logres:GetPreference("immersionEnabled") ~= true then
         return false, "immersion-off-or-disabled"
@@ -3021,6 +3037,7 @@ function NativeAccess:OnWorldMapPriority(open)
         if resume then
             local ok,reason=self:RequestLiveMinimap(true,"world-map-resume")
             self.worldMapPriorityReason=ok and "chart-resumed" or reason
+            if ok and Logres.ControllerChartFocus then Logres.ControllerChartFocus:ReturnWorldMap(self) end
             if not ok then self.worldMapPriorityFailures=(self.worldMapPriorityFailures or 0)+1 end
         elseif self.liveMapRequested or self.liveMapCombatStock or (self.liveMapPrepared and self.liveMapVisible) then
             local ok,reason=self:RequestLiveMinimap(false,"world-map-priority")

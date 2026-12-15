@@ -797,15 +797,17 @@ function Preview:BuildCleanBlipControls(owner)
             row.label:SetText((Logres:GetPreference(row.key) and "[x] " or "[ ] ") .. row.title)
         end
     end
-    addControl(menu, "Uncheck All", 182, "TOP", menu, "TOP", 0, -4,
+    self.chartTrackingRows={}
+    self.chartTrackingRows[1]=addControl(menu, "Uncheck All", 182, "TOP", menu, "TOP", 0, -4,
         function() Logres:UncheckChartTracking("minimap-tracking-all-off");refresh() end)
     for index, category in ipairs(categories) do
         local key,title=category[1],category[2]
-        local _, caption = addControl(menu, title, 182, "TOP", menu, "TOP", 0, -4-index*24,
+        local rowButton, caption = addControl(menu, title, 182, "TOP", menu, "TOP", 0, -4-index*24,
             function() Logres:SetPreference(key, not Logres:GetPreference(key), "minimap-tracking");refresh() end)
         rows[index] = {key=key, title=title, label=caption}
+        self.chartTrackingRows[index+1]=rowButton
     end
-    addControl(menu, "Close", 182, "TOP", menu, "TOP", 0, -4-(#categories+1)*24, function() menu:Hide() end)
+    self.chartTrackingRows[#categories+2]=addControl(menu, "Close", 182, "TOP", menu, "TOP", 0, -4-(#categories+1)*24, function() menu:Hide() end)
     button:SetScript("OnClick",function()
         hideChartMarkerTooltip(button)
         if menu:IsShown() then menu:Hide() else refresh();menu:Show() end
@@ -2504,6 +2506,7 @@ do
         self.markers,self.overlapGroups=#groups,overlaps
         self.renderCount=(self.renderCount or 0)+1
         self.reason=view.surfaceScope;self.root:Show()
+        if Logres.ControllerChartFocus then Logres.ControllerChartFocus:ValidateSelection() end
     end
     function Overlay:Tick()
         self.ordinaryIndoor=false
@@ -3164,7 +3167,7 @@ do
                 local dx,dy=(row.x-view.playerX)*view.mapWidth,(row.y-view.playerY)*view.mapHeight
                 distance=math.sqrt(dx*dx+dy*dy)
             end
-            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge,name=name,distance=distance,edgeConflict=edgeConflict}
+            result[#result+1]={kind=kind,label=label,x=x,y=y,ax=ax,ay=ay,edge=edge,name=name,distance=distance,edgeConflict=edgeConflict,sourceX=row.x,sourceY=row.y,mapID=view.mapID}
             if kind=="service" then serviceCount=serviceCount+1 else liveCount=liveCount+1 end
             if edge then edges=edges+1 end
             return true
@@ -3211,7 +3214,8 @@ do
                 local row=plan[i]
                 local prior=pin.detailRow
                 if row and (not prior or prior.kind~=row.kind or prior.label~=row.label or prior.x~=row.x or prior.y~=row.y
-                    or prior.ax~=row.ax or prior.ay~=row.ay or prior.edge~=row.edge or prior.name~=row.name or prior.distance~=row.distance) then
+                    or prior.ax~=row.ax or prior.ay~=row.ay or prior.edge~=row.edge or prior.name~=row.name or prior.distance~=row.distance
+                    or prior.sourceX~=row.sourceX or prior.sourceY~=row.sourceY or prior.mapID~=row.mapID) then
                     if prior and (prior.kind~=row.kind or prior.label~=row.label or prior.name~=row.name or prior.edge~=row.edge) then
                         hideChartMarkerTooltip(pin)
                     end
@@ -3261,6 +3265,7 @@ do
                 if row.ax~=row.x or row.ay~=row.y then self.detailMailboxOffsetCount=self.detailMailboxOffsetCount+1 end
             end
         end
+        if Logres.ControllerChartFocus then Logres.ControllerChartFocus:ValidateSelection() end
         self.detailReason="ordinary-live-details"
         return true,self.detailReason
     end

@@ -304,6 +304,9 @@ local function close(s)
     if s.panel then s.panel:Hide() end
     hideTooltip(s)
 end
+function Journal:Close(shell)
+    if shell.craftJournal then close(shell.craftJournal) end
+end
 function Journal:Refresh(shell,reason)
     local s=shell.craftJournal
     if not s or not s.running then return end
@@ -345,6 +348,7 @@ function Journal:Refresh(shell,reason)
     s.empty:SetText(count==0 and model.lines[1] or "")
     s.warning:SetText(model.unknownSlots>0 and "Some skill data is unavailable." or "")
     s.panel:Show()
+    if Logres.ControllerChartFocus then Logres.ControllerChartFocus:ValidateSelection() end
 end
 function Journal:Build(shell)
     if shell.craftJournal then return shell.craftJournal.built and shell.craftJournal or nil end
@@ -719,6 +723,29 @@ function QuestJournal:Refresh(shell)
     else s.scroll:Hide() end
     s.syncScroll=false
     s.panel:Show()
+    if Logres.ControllerChartFocus then Logres.ControllerChartFocus:ValidateSelection() end
+end
+function QuestJournal:ControllerChoose(shell,entry,expected)
+    local s=shell.questJournal
+    if not s or not s.running or not s.open or not entry or not expected or entry.id~=expected
+        or not questInput() then return false end
+    local found=false
+    for _,row in ipairs(s.rows) do if row==entry then found=true;break end end
+    if not found or not entry.frame:IsVisible() then return false end
+    local active=Logres:GetModule("ActiveQuest")
+    if not active or type(active.FocusQuestID)~="function" then return false end
+    local ok=pcall(active.FocusQuestID,active,entry.id)
+    QuestJournal:Refresh(shell)
+    return ok
+end
+function QuestJournal:ControllerScroll(shell,delta)
+    local s=shell.questJournal
+    if not s or not s.running or not s.open or not s.model or not questInput() then return nil end
+    local prior=s.offset
+    scrollTo(shell,s,prior+delta)
+    if s.offset==prior or not s.open then return nil end
+    local row=s.rows[delta>0 and s.visibleRows or 1]
+    return row and row.id
 end
 function QuestJournal:Build(shell)
     if shell.questJournal then return shell.questJournal.built and shell.questJournal or nil end

@@ -1,0 +1,30 @@
+P0630 Controller chart focus
+Verified baseline: c2309685c8f877f4273e3f030c39cf40d2c3ff5d
+Candidate runtime version: 0.0.486-dev
+PREWRITE: 465/465 STATIC PASS
+POSTWRITE: 465/465 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Navigation/CraftJournal.lua
+Logres/Navigation/MinimapPreview.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0630_CHART_CONTROLLER_FOCUS.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0630_chart_controller_focus_contract.py
+tools/test_p0630_chart_focus.lua
+P0630_MANIFEST.txt
