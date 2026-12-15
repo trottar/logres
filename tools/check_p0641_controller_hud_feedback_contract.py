@@ -12,7 +12,7 @@ assert 'ACTION_LABELS' not in s and 'GetBindingText' not in s
 for token in ('tile.glyph.SetAtlas','tile.glyph:Hide()','tile.layerFocus','local function controllerHighlightLayer','Highlight=controllerHighlightLayer','selected==recipe.key','tile.cooldown:GetFrameLevel()+1'):
     assert token in v,token
 lease=p.split('function Probe:RequestControllerPresentation(wanted)',1)[1].split('function Probe:GetResultState()',1)[0]
-assert lease.index('if InCombatLockdown()')<lease.index('trial.ReleaseControllerActionBar')<lease.index('self:HideProbe()')
+assert lease.index('ordinaryBoolean(rawLock)~=false')<lease.index('trial.ReleaseControllerActionBar')<lease.index('self:HideProbe()')
 for token in ('self.controllerPetYieldInProgress=true','self.controllerPetYielded=true','self.controllerPetYielded=false','self:Arm()','button.activationFeedbackFrame:Hide()'):
     assert token in lease,token
 assert 'self.controllerPetYielded == true or self.controllerPetYieldInProgress == true' in p

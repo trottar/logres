@@ -2217,13 +2217,20 @@ end
 -- restricted auxiliary field cannot discard an ordinary command token.
 -- Localized names / exact icon tokens are visual-only evidence: they do
 -- not prove that the native command flyout can execute the slot.
+-- P0150/P0151 observed six numeric isToken values on Forever.
+-- Exact 71427 native PetActionFlyout uses Lua truthiness, not == true.
+-- Only ordinary boolean/numeric tokens can qualify the exact name map;
+-- a numeric token alone is never route evidence.
+local function petToken(token)
+    return controllerOrdinary(token) and (token==true or type(token)=="number")
+end
 local function petCommandIndex(name,token,spell,icon)
     local nameKnown=controllerOrdinary(name)
     if nameKnown and type(name)=="string" then
         if PET_INDEX[name] then
-            return PET_INDEX[name],bool(token)==true and name or nil
+            return PET_INDEX[name],petToken(token) and name or nil
         end
-        if name=="PET_MODE_DEFENSIVE" and bool(token)==true then return 5 end
+        if name=="PET_MODE_DEFENSIVE" and petToken(token) then return 5 end
     end
     -- A readable spell ID is not a command. Do not infer a command from
     -- its localized spell name or a shared spell texture.
@@ -2243,16 +2250,35 @@ local function petCommandIndex(name,token,spell,icon)
     -- The native token flag + literal native texture token is independent
     -- presentation evidence even when the name/spell field is restricted.
     -- Do not match arbitrary icon paths or spell texture IDs to commands.
-    if bool(token)==true and controllerOrdinary(icon) and type(icon)=="string" then
+    if petToken(token) and controllerOrdinary(icon) and type(icon)=="string" then
         for i,key in ipairs(PET_ICON_GLOBALS) do if icon==key then return i end end
     end
+end
+-- Fixed codes only. T/N/F/E/R/X token; C/M/O/E/R/X name (C mapped,
+-- M canonical but map absent); I/E/R/X icon; P/Z/E/R/X spell.
+-- This distinguishes the remaining U without logging native strings/IDs.
+local function petSlotEvidence(name,icon,token,spell,nativeCommands)
+    local t,n,i,p="X","X","X","X"
+    if not controllerOrdinary(token) then t="R"
+    elseif token==true then t="T" elseif type(token)=="number" then t="N"
+    elseif token==false then t="F" elseif token==nil then t="E" end
+    if not controllerOrdinary(name) then n="R"
+    elseif type(name)=="string" and #name>0 then
+        if PET_INDEX[name] then n=field(nativeCommands,name) and "C" or "M" else n="O" end
+    elseif name==nil or name=="" then n="E" end
+    if not controllerOrdinary(icon) then i="R"
+    elseif texture(icon) then i="I" elseif icon==nil or icon=="" then i="E" end
+    if not controllerOrdinary(spell) then p="R"
+    elseif integer(spell,1,2147483647) then p="P"
+    elseif spell==0 then p="Z" elseif spell==nil then p="E" end
+    return t..n..i..p
 end
 local function petModel(unit)
     if read(PetHasActionBar)~=true then return nil,0,false,"pet-bar-unavailable","-" end
     local class=petClass()
     local n=read(function() return NUM_PET_ACTION_SLOTS end)
     if not integer(n,1,16) or not controllerOrdinary(GetPetActionInfo) or type(GetPetActionInfo)~="function" then return nil,0,false,"pet-source-unavailable","-" end
-    local rows,count,covered,states={},0,true,{}
+    local rows,count,covered,states,evidence={},0,true,{},{}
     -- Class capability determines native execution coverage, not whether
     -- independently readable pet commands may be presented.
     local left,right=field(unit,"LeftClassAction"),field(unit,"RightClassAction")
@@ -2263,8 +2289,9 @@ local function petModel(unit)
     covered=owners
     for slot=1,n do
         local ok,name,icon,token,active,_,_,spell=pcall(GetPetActionInfo,slot)
-        if not ok then covered=false;states[slot]="F"
+        if not ok then covered=false;states[slot]="F";evidence[slot]="XXXX"
         else
+            evidence[slot]=petSlotEvidence(name,icon,token,spell,nativeCommands)
             local i,canonical=petCommandIndex(name,token,spell,icon)
             if i then
                 local resolved=petTexture(icon,i)
@@ -2286,7 +2313,7 @@ local function petModel(unit)
     end
     local reason=count==0 and "pet-no-readable-commands" or (covered and "pet-native-coverage" or "pet-partial-coverage")
     -- Fixed classification codes only, never raw or restricted payloads.
-    return count>0 and rows or nil,count,covered and count>0,reason,table.concat(states),owners
+    return count>0 and rows or nil,count,covered and count>0,reason,table.concat(states),owners,table.concat(evidence)
 end
 function HUD:Source()
     if not nativeBuild() or Logres:GetPreference("immersionEnabled")~=true
@@ -2335,8 +2362,8 @@ function HUD:Model(source)
     -- Native page cycling uses a contextual chord; display the verified
     -- page number, not an invented binding. Actual chord remains stock.
     utility[6]={label="Page "..source.page}
-    local pet,petCount,petCovered,petReason,petSlots,petOwners=petModel(source.unit);model.pet=pet
-    return model,nil,slots,populated,petCount,petCovered,petReason,petSlots,petOwners
+    local pet,petCount,petCovered,petReason,petSlots,petOwners,petEvidence=petModel(source.unit);model.pet=pet
+    return model,nil,slots,populated,petCount,petCovered,petReason,petSlots,petOwners,petEvidence
 end
 -- Only release the existing owned keyboard pet presentation when the
 -- normal native controller class actions cover every populated pet slot.
@@ -2386,26 +2413,26 @@ function HUD:Refresh(reason)
     -- combat. Unknown state fails open; no new native execution ownership.
     local locked=read(InCombatLockdown)
     if (locked~=true and locked~=false) or (reason=="PLAYER_REGEN_DISABLED" and locked~=true) then
-        self:Hide("combat-state-unverified");return
+        self:PetYield(false);self:Hide("combat-state-unverified");return
     end
     -- Preserve the prepared geometry during ordinary combat. A real layout
     -- invalidation must wait for the existing unlocked refresh, not reflow.
-    if locked and self.geometryDirty then self:Hide("layout-combat-deferred");return end
+    if locked and self.geometryDirty then self:PetYield(false);self:Hide("layout-combat-deferred");return end
     self.refreshing=true;self.refreshStage="source"
     local ok,result=pcall(function()
         local source,refused=self:Source();if not self.armed then return true end
         if not source then
-            if refused=="native-interface-unavailable" or refused=="page-owner-unavailable" or refused=="native-binding-layout-unverified" then self:PetYield(false) end
+            if refused~="native-modal" and refused~="logres-panel-focus" then self:PetYield(false) end
             self:Hide(refused);return true
         end
         if self.geometryDirty then
             self.refreshStage="geometry"
-            if read(InCombatLockdown)~=false then self:Hide("layout-combat-deferred");return true end
-            local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:Hide(why);return true end
+            if read(InCombatLockdown)~=false then self:PetYield(false);self:Hide("layout-combat-deferred");return true end
+            local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:PetYield(false);self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
         end
         self.refreshStage="model"
-        local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners= self:Model(source)
+        local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners,petEvidence= self:Model(source)
         if not self.armed then return true end
         if not model then self:PetYield(false);self:Hide(why);return true end
         if self.page~=source.page or self.layer~=source.layer then self:ClearPresses() end
@@ -2415,7 +2442,7 @@ function HUD:Refresh(reason)
         self.refreshStage="highlight"
         Logres.ControllerHUDVisual.Highlight(self.view,source.layer)
         local combat=read(InCombatLockdown)
-        if combat==nil then self:Hide("combat-state-unverified");return true end
+        if combat==nil then self:PetYield(false);self:Hide("combat-state-unverified");return true end
         if reason=="PLAYER_REGEN_DISABLED" then combat=true elseif reason=="PLAYER_REGEN_ENABLED" then combat=false end
         for _,recipe in ipairs(Logres.ControllerHUDVisual.Recipes) do
             local selected=source.layer==recipe.key and source.layer~="primary"
@@ -2425,10 +2452,15 @@ function HUD:Refresh(reason)
         self.view:Show();if not self.armed then self.view:Hide();return true end
         self.shown=true;self.reason="live-comparison";self.page=source.page;self.layer=source.layer
         self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
-        self.petReason=petReason;self.petSlotClasses=petSlots;self.petNativeOwners=petOwners==true
+        self.petReason=petReason;self.petSlotClasses=petSlots;self.petNativeOwners=petOwners==true;self.petSlotEvidence=petEvidence
         self.refreshStage="pet-handoff"
-        -- Keep the stock pet presentation during this safety isolation.
-        self:PetYield(false)
+        -- P0651: resume the existing stock-first handoff only after full
+        -- ordinary route coverage, visible model and positively OOC.
+        -- During combat retain a previously admitted lease; a refusal can
+        -- request its existing deferred release, never acquire a new one.
+        if not locked and combat==false and read(InCombatLockdown)==false then
+            self:PetYield(petCovered==true)
+        elseif not petCovered then self:PetYield(false) end
         return true
     end)
     self.refreshing=false;self.refreshStage=nil
@@ -2512,7 +2544,7 @@ function HUD:GetAudit()
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,
-        petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true,
+        petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true,petSlotEvidence=self.petSlotEvidence,
         pressReason=self.pressReason,pressHooks=0,pressDowns=0,pressUps=0,
         blockedAddon=self.blockedAddon,blockedOperation=self.blockedOperation,
         blockedStage=self.blockedStage,blockedWidget=self.blockedWidget}

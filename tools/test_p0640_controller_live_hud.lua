@@ -71,12 +71,16 @@ local pet=true;local class="HUNTER";local unknownClass=false;function UnitExists
 NUM_PET_ACTION_SLOTS=10
 local petNames={"PET_ACTION_ATTACK","PET_ACTION_FOLLOW","PET_ACTION_MOVE_TO","PET_MODE_PASSIVE","PET_MODE_DEFENSIVEASSIST","PET_MODE_ASSIST","spell"}
 local restrictedPet,restrictedSpell,restrictedCommandIcon,iconOnly=false,false,false,false
+local numericTokens,unknownSlot,secretToken=false,false,false
 PET_FOLLOW_TEXTURE="Interface\\Icons\\Ability_Tracking"
 PET_ATTACK_TEXTURE="Interface\\Icons\\Ability_GhoulFrenzy"
 PET_MODE_DEFENSIVEASSIST="Defensive"
 local alternateName=false
 function GetPetActionInfo(i)
+    if unknownSlot and i==8 then return "unqualified",4999,nil,false,nil,nil,0 end
     local n=petNames[i];if not n then return end
+    if secretToken and i==1 then return n,4001,secret,true end
+    if numericTokens and i<=6 then return n,4000+i,1,i==1 end
     if restrictedPet and i==1 then return secret,4001,true,true end
     if iconOnly and i==1 then return secret,"PET_ATTACK_TEXTURE",true,true,nil,nil,secret end
     if restrictedSpell and i==1 then return n,4001,true,true,nil,nil,secret end
@@ -92,10 +96,11 @@ local glyphStyle="ps"
 InputIconTextureSetUtility={GetNormalActiveInputIconButtonTexture=function(key) return "gamepad-"..glyphStyle.."-"..key:lower().."-normal" end}
 C_Timer=setmetatable({}, {__index=function() error("no timer allowed") end})
 local Logres={controllerKeyboardYielded=true,Theme={action={}},ControllerHUDVisual={}}
-local probe={controllerPetYielded=false}
+local probe={controllerPetYielded=false,acquisitions=0}
 function probe:RequestControllerPresentation(want)
     self.wanted=want
-    if combat then return false,"pet-yield-combat-deferred" end
+    if combat then assert(not want,"no acquisition during lockdown");return false,"pet-yield-combat-deferred" end
+    if want and not self.controllerPetYielded then self.acquisitions= self.acquisitions+1 end
     self.controllerPetYielded=want;return true,"mock-pet-yield"
 end
 function Logres:GetModule(k) assert(k=="PetActionExecutionProbe");return probe end
@@ -127,15 +132,19 @@ page=2;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.page==2)
 EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.shown)
 EventRegistry:emit("Gamepad.HideMainMenu");page=1;active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="primary")
 assert(h.view.highlight=="primary" and h.view.model.primary[1].key==nil and h.view.model.primary[5].glyph=="gamepad-ps-pad3-normal" and h.view.model.bar5[1].glyph=="gamepad-ps-padlshoulder-normal")
-assert(not h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[2].texture==PET_FOLLOW_TEXTURE)
+assert(h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[2].texture==PET_FOLLOW_TEXTURE)
 alternateName=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petReason=="pet-partial-coverage")
 alternateName=false;restrictedPet=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==5 and not h.petYielded)
-restrictedPet=false;class=nil;h:OnEvent("PET_UI_UPDATE");assert(h.petCommands==6 and not h.petYielded);class="HUNTER"
-restrictedSpell=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petSlotClasses=="CCCCCCSEEE" and h.petNativeOwners);restrictedSpell=false
-restrictedCommandIcon=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);restrictedCommandIcon=false
+restrictedPet=false;class=nil;h:OnEvent("PET_UI_UPDATE");assert(h.petCommands==6 and h.petYielded);class="HUNTER"
+restrictedSpell=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and h.petYielded and h.petSlotClasses=="CCCCCCSEEE" and h.petNativeOwners);restrictedSpell=false
+restrictedCommandIcon=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and h.petYielded and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);restrictedCommandIcon=false
 iconOnly=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petSlotClasses=="PCCCCCSEEE" and h.view.model.pet[1].texture==PET_ATTACK_TEXTURE);iconOnly=false
 unknownClass=true;class=secret;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and not h.petNativeOwners and h.petSlotClasses=="PPPPPPUEEE");unknownClass=false;class="HUNTER"
-h:OnEvent("PET_BAR_UPDATE");assert(not h.petYielded and h.petSlotClasses=="CCCCCCSEEE")
+h:OnEvent("PET_BAR_UPDATE");assert(h.petYielded and h.petSlotClasses=="CCCCCCSEEE")
+numericTokens=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petYielded and h.petSlotClasses=="CCCCCCSEEE" and h.petSlotEvidence:sub(1,4)=="NCIE")
+unknownSlot=true;h:OnEvent("PET_BAR_UPDATE");assert(not h.petYielded and h.petSlotClasses=="CCCCCCSUEE" and h.petSlotEvidence:sub(29,32)=="EOIZ")
+unknownSlot=false;secretToken=true;h:OnEvent("PET_BAR_UPDATE");assert(not h.petYielded and h.petSlotClasses=="PCCCCCSEEE" and h.petSlotEvidence:sub(1,4)=="RCIE")
+secretToken=false;h:OnEvent("PET_BAR_UPDATE");assert(h.petYielded);numericTokens=false;h:OnEvent("PET_BAR_UPDATE")
 glyphStyle="xbox1";h:OnEvent("GAME_PAD_CONNECTED");assert(h.view.model.primary[5].glyph=="gamepad-xbox1-pad3-normal")
 active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.layer=="bar4" and h.view.highlight=="bar4" and h.view.groups.bar4.alpha==1)
 active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.highlight=="primary")
@@ -145,7 +154,7 @@ assert(h.view.model.primary[2].duration==duration and h.view.model.primary[2].co
 page=2;active=unit.LeftCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
 assert(h.page==2 and h.layer=="secondary" and h.view.model.secondary[1].slot==1032 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
 assert(h:ToggleFade()=="contextual-opacity" and h.view.groups.primary.alpha==0 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
-local beforeCombat=#queried;local beforePlan=planWrites
+local beforeCombat=#queried;local beforePlan=planWrites;local beforeAcquisitions=probe.acquisitions
 combat=true;h:OnEvent("PLAYER_REGEN_DISABLED")
 assert(h.armed and h.view.shown and h.reason=="live-comparison" and h.layer=="secondary")
 assert(next(unit.callbacks) and next(EventRegistry.callbacks) and next(h.events.events))
@@ -153,9 +162,11 @@ assert(h.view.groups.primary.alpha==1 and h.view.groups.secondary.alpha==1)
 assert(#queried==beforeCombat+28 and planWrites==beforePlan and h.view.model.primary[2].duration==nil)
 page=3;active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
 assert(h.armed and h.view.shown and h.page==3 and h.layer=="bar4" and h.view.highlight=="bar4")
-assert(h.view.model.bar4[1].slot==1068 and h.view.groups.bar4.alpha==1 and not h.petYielded)
+assert(h.view.model.bar4[1].slot==1068 and h.view.groups.bar4.alpha==1 and h.petYielded and probe.acquisitions==beforeAcquisitions)
 assert(h.view.model.bar4[1].duration==nil and h.view.model.primary[2].count=="2")
 local beforeState=#queried;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(#queried==beforeState+28 and h.view.shown)
+unknownSlot=true;h:OnEvent("PET_BAR_UPDATE");assert(h.armed and h.view.shown and not probe.wanted and probe.controllerPetYielded and probe.acquisitions==beforeAcquisitions)
+unknownSlot=false;h:OnEvent("PET_BAR_UPDATE");assert(not probe.wanted and probe.acquisitions==beforeAcquisitions)
 restrictedCount=true;h:OnEvent("ACTIONBAR_UPDATE_COOLDOWN");assert(h.view.shown and h.view.model.primary[2].count==nil);restrictedCount=false
 restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(h.armed and not h.view.shown and h.reason=="slot-usability-unverified");restrictedUsability=false
 h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(h.view.shown)

@@ -6,6 +6,8 @@ local request=assert(p:match("(function Probe:RequestControllerPresentation.-)\n
 local release=assert(t:match("(function Trial:ReleaseControllerActionBar.-)\nfunction Trial:Release%(reason%)"))
 local reconcile=assert(t:match("(function Trial:Reconcile.-)\nfunction Trial:Request%(enabled%)"))
 local combat,immersion,failRelease,failHide=false,true,false,false
+local secret={};function issecretvalue(v) return rawequal(v,secret) end
+local classifier=assert(p:match("(local function hasSecretChecker.-)\nlocal function safePetHasActionBar"))
 local onRelease
 function InCombatLockdown() return combat end
 local trace={};local function mark(s) trace[#trace+1]=s end
@@ -29,7 +31,8 @@ function Probe:Arm() assert(not combat and not self.controllerPetYielded);mark("
 function Trial:Arm() assert(Probe.armed and not Probe.controllerPetYielded);mark("stock-reacquire");self.barDriver=true;self.armed=true end
 function Trial:Release() mark("full-release");self.barDriver=false;self.unitDriver=false;self.armed=false;return true end
 assert(load("local Trial,Logres,getProbe,getNative=...\nlocal NATIVE_SHOW='show'\n"..release.."\n"..reconcile))(Trial,Logres,function() return Probe end,function() return native end)
-assert(load("local Probe,Logres=...\n"..request))(Probe,Logres)
+assert(load("local Probe,Logres=...\n"..classifier.."\n"..request))(Probe,Logres)
+combat=secret;assert(not Probe:RequestControllerPresentation(true));assert(#trace==0 and Probe.armed and Trial.barDriver)
 combat=true;assert(not Probe:RequestControllerPresentation(true));assert(#trace==0 and Probe.armed and Trial.barDriver)
 combat=false;failRelease=true;assert(not Probe:RequestControllerPresentation(true));assert(Probe.armed and not Probe.controllerPetYielded and Trial.barDriver and Trial.unitDriver)
 failRelease=false;trace={};onRelease=function() Probe:RequestControllerPresentation(false);Trial:Reconcile("PET_BAR_UPDATE") end

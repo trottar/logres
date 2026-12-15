@@ -530,7 +530,8 @@ end
 function Probe:RequestControllerPresentation(wanted)
     self.controllerPetWanted=wanted==true
     if self.controllerPetYieldInProgress then return false,"pet-yield-in-progress" end
-    if InCombatLockdown() then return false,"pet-yield-combat-deferred" end
+    local okLock,rawLock=pcall(InCombatLockdown)
+    if not okLock or ordinaryBoolean(rawLock)~=false then return false,"pet-yield-combat-deferred" end
     if wanted then
         if self.controllerPetYielded then return true,"native-controller-pet-owned" end
         if not self.moduleEnabled or not self.armed or not self.configured
@@ -540,7 +541,8 @@ function Probe:RequestControllerPresentation(wanted)
         self.controllerPetYieldInProgress=true
         local released,ready=pcall(trial.ReleaseControllerActionBar,trial)
         if not released or ready~=true then self.controllerPetYieldInProgress=false;return false,"pet-stock-release-refused" end
-        if not self.controllerPetWanted or Logres.controllerKeyboardYielded~=true or Logres:GetPreference("immersionEnabled")~=true or InCombatLockdown() then
+        local okAfter,rawAfter=pcall(InCombatLockdown)
+        if not self.controllerPetWanted or Logres.controllerKeyboardYielded~=true or Logres:GetPreference("immersionEnabled")~=true or not okAfter or ordinaryBoolean(rawAfter)~=false then
             self.controllerPetYieldInProgress=false;return false,"pet-yield-cancelled"
         end
         -- Stock action controls have been restored. Only now hide our

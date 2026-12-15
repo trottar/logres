@@ -6,7 +6,7 @@ c=(R/'Logres/Actions/Context.lua').read_text()
 s=c.split('-- Begin P0640 live controller HUD adapter.',1)[1].split('-- End P0640 live controller HUD adapter.',1)[0]
 r=s.split('function HUD:Refresh(reason)',1)[1].split('function HUD:Modal(event)',1)[0]
 assert 'combat-comparison-withdrawn' not in s
-for fragment in ('local locked=read(InCombatLockdown)','locked~=true and locked~=false','self:Hide("combat-state-unverified")','if locked and self.geometryDirty then self:Hide("layout-combat-deferred")','self:Hide(why)','self:PetYield(false)','self:Stop("live-render-refused")'):
+for fragment in ('local locked=read(InCombatLockdown)','locked~=true and locked~=false','self:Hide("combat-state-unverified")','if locked and self.geometryDirty then self:PetYield(false);self:Hide("layout-combat-deferred")','self:Hide(why)','self:PetYield(false)','self:Stop("live-render-refused")'):
     assert fragment in r,fragment
 assert r.index('self:Hide("combat-state-unverified")') < r.index('self:Source()')
 assert r.index('self:Hide("layout-combat-deferred")') < r.index('self:Source()')
