@@ -56,12 +56,34 @@ C_ActionBar={HasAction=function(id) if restrictedSlot then return secret end;ret
     GetActionDisplayCount=function() return restrictedCount and secret or "2" end,
     GetActionCooldownDuration=function() return duration end}
 for _,key in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do C_ActionBar[key]=function() return special end end
-local pet=true;local class="HUNTER";function UnitExists() return pet end;function UnitClassBase() return class end
+local pet=true;local class="HUNTER";function UnitExists() return pet end;function PetHasActionBar() return pet end;function UnitClassBase() return class end;function UnitClass() return "Localized", "HUNTER" end
 NUM_PET_ACTION_SLOTS=10
 local petNames={"PET_ACTION_ATTACK","PET_ACTION_FOLLOW","PET_ACTION_MOVE_TO","PET_MODE_PASSIVE","PET_MODE_DEFENSIVEASSIST","PET_MODE_ASSIST","spell"}
-function GetPetActionInfo(i) local n=petNames[i];if n then return n,4000+i,i<=6,i==1 end end
+local restrictedPet=false
+PET_FOLLOW_TEXTURE="Interface\\Icons\\Ability_Tracking"
+PET_MODE_DEFENSIVEASSIST="Defensive"
+local alternateName=false
+function GetPetActionInfo(i)
+    local n=petNames[i];if not n then return end
+    if restrictedPet and i==1 then return secret,4001,true,true end
+    if i==2 then return n,PET_FOLLOW_TEXTURE,true,false end
+    if alternateName and i==5 then return "Defensive",4005,false,false end
+    return n,4000+i,i<=6,i==1,nil,nil,i==7 and 101 or nil
+end
+unit.LeftClassAction={HasAvailablePetActions=function() return true end};unit.RightClassAction={PET_BAR_UPDATE=function() end}
+GamepadPetActionFlyout={buttonFromAction={}};GamepadPetSpellFlyout={}
+for i=1,6 do GamepadPetActionFlyout.buttonFromAction[petNames[i]]={} end
+local glyphStyle="ps"
+InputIconTextureSetUtility={GetNormalActiveInputIconButtonTexture=function(key) return "gamepad-"..glyphStyle.."-"..key:lower().."-normal" end}
 C_Timer=setmetatable({}, {__index=function() error("no timer allowed") end})
 local Logres={controllerKeyboardYielded=true,Theme={action={}},ControllerHUDVisual={}}
+local probe={controllerPetYielded=false}
+function probe:RequestControllerPresentation(want)
+    self.wanted=want
+    if combat then return false,"pet-yield-combat-deferred" end
+    self.controllerPetYielded=want;return true,"mock-pet-yield"
+end
+function Logres:GetModule(k) assert(k=="PetActionExecutionProbe");return probe end
 function Logres:GetPreference() return immersion end
 function Logres:NativeControllerActionsReady() return not combat and mode and core end
 function Logres:SubscribePreferences(cb) self.pref=cb;return function() self.pref=nil end end
@@ -71,17 +93,26 @@ local plan={};function Visual.Plan() return plan,"ready" end
 function Visual.Build(view) for _,r in ipairs(Visual.Recipes) do view.groups[r.key]={SetAlpha=function(self,v) self.alpha=v end} end end
 function Visual.ApplyPlan(view,p) assert(p==plan);view.plan=p end
 local cancelDuringPaint=false
+function Visual.Highlight(view,layer) view.highlight=layer end
 function Visual.Paint(view,model) view.model=model;if cancelDuringPaint then Logres.ControllerHUDLive:OnEvent("ADDON_ACTION_BLOCKED") end end
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres)
 local h=Logres.ControllerHUDLive
 local ok,reason=h:Toggle();assert(ok,reason);assert(h.armed and h.view.shown and h.compare and h.slots==28 and h.petCommands==6)
 assert(#queried==28 and h.view.model.primary[5].label=="Use" and h.view.model.primary[8].label=="Jump")
+assert(h.view.highlight=="primary" and h.view.model.primary[1].key==nil and h.view.model.primary[5].glyph=="gamepad-ps-pad3-normal" and h.view.model.bar5[1].glyph=="gamepad-ps-padlshoulder-normal")
+assert(h.petYielded and h.petReason=="pet-native-coverage" and h.view.model.pet[2].texture==PET_FOLLOW_TEXTURE)
+alternateName=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==6 and not h.petYielded and h.petReason=="pet-partial-coverage")
+alternateName=false;restrictedPet=true;h:OnEvent("PET_BAR_UPDATE");assert(h.petCommands==5 and not h.petYielded)
+restrictedPet=false;class=nil;h:OnEvent("PET_UI_UPDATE");assert(h.petCommands==6 and h.petYielded);class="HUNTER"
+glyphStyle="xbox1";h:OnEvent("GAME_PAD_CONNECTED");assert(h.view.model.primary[5].glyph=="gamepad-xbox1-pad3-normal")
+active=unit.RightCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.layer=="bar4" and h.view.highlight=="bar4" and h.view.groups.bar4.alpha==1)
+active=unit.TopCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.highlight=="primary")
 assert(h.view.model.secondary[1].slot==1004 and h.view.model.bar4[1].slot==1012 and h.view.model.utility[1].slot==1020)
 assert(h.view.model.pet[1].active and h.view.model.pet[6].texture==4006 and h.view.model.bar5[6].label=="Page 1")
 assert(h.view.model.primary[2].duration==duration and h.view.model.primary[2].count=="2")
 page=2;active=unit.LeftCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT")
-assert(h.page==2 and h.layer=="secondary" and h.view.model.secondary[1].slot==1032 and h.view.groups.secondary.alpha==1)
-assert(h:ToggleFade()=="contextual-opacity" and h.view.groups.primary.alpha==0 and h.view.groups.secondary.alpha==1)
+assert(h.page==2 and h.layer=="secondary" and h.view.model.secondary[1].slot==1032 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
+assert(h:ToggleFade()=="contextual-opacity" and h.view.groups.primary.alpha==0 and h.view.groups.secondary.alpha==1 and h.view.highlight=="secondary")
 combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.groups.primary.alpha==1)
 restrictedCount=true;h:OnEvent("ACTIONBAR_UPDATE_COOLDOWN");assert(h.view.shown and h.view.model.primary[1].count==nil);restrictedCount=false
 -- Combat binding change invalidates the cache until OOC rather than reading.
@@ -93,17 +124,17 @@ restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(not h.view.
 h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(h.view.shown)
 combat=false;page=4;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown and h.reason=="native-special-or-unknown-page")
 page=3;active={};unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown and h.reason=="native-targeting-or-override-layer")
-active=unit.BottomCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="utility" and h.view.model.utility[8].slot==1083)
+active=unit.BottomCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="utility" and h.view.model.utility[8].slot==1083 and h.view.highlight=="utility")
 special=true;h:OnEvent("UPDATE_OVERRIDE_ACTIONBAR");assert(not h.view.shown);special=false
 wrongBinding=true;h:OnEvent("UPDATE_BINDINGS");assert(not h.view.shown and h.reason=="native-binding-layout-unverified");wrongBinding=false
-pet=false;h:OnEvent("UNIT_PET");assert(h.view.shown and not h.view.model.pet and h.petCommands==0)
+pet=false;h:OnEvent("UNIT_PET");assert(h.view.shown and not h.view.model.pet and h.petCommands==0 and not h.petYielded)
 EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.shown);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
 core=false;EventRegistry:emit("Gamepad.HideMainMenu");assert(not h.view.shown and h.reason=="native-core-inactive");core=true;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown)
 shown=1;EventRegistry:emit("UIParentPanelManager.ShowUIPanel");assert(not h.view.shown);shown=0;Logres.MinimapLiveActive=true;EventRegistry:emit("UIParentPanelManager.HideUIPanel")
 assert(not h.view.shown and h.reason=="logres-panel-focus");Logres.MinimapLiveActive=false
 h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.shown)
 combat=true;h:OnEvent("UI_SCALE_CHANGED");assert(not h.view.shown and h.reason=="layout-combat-deferred");combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown)
-EventRegistry:emit("WorldMapOnHide");h:Toggle();assert(not h.armed and not h.view.shown and not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events) and not Logres.pref);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
+EventRegistry:emit("WorldMapOnHide");h:Toggle();assert(not h.armed and not h.view.shown and not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events) and not Logres.pref and not probe.controllerPetYielded);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
 assert(h:Toggle());Logres.pref({immersionEnabled=false});assert(not h.armed and not h.view.shown)
 assert(h:Toggle());cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")
 assert(not h:Toggle());print("P0640 live source slot/page/layer/pet, ordinary/secret, lifecycle and fallback PASS")

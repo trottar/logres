@@ -392,6 +392,10 @@ function Probe:ApplyLayout()
 end
 
 function Probe:Arm()
+    if self.controllerPetYielded == true or self.controllerPetYieldInProgress == true then
+        self.lastArmReason="native-controller-pet-owned"
+        return false,self.lastArmReason
+    end
     -- P0209 R3: native stock buttons are now the only interactive pet bar.
     -- Protect against event-driven Probe re-arming after native acquisition.
     local nativeReuse = Logres:GetModule("PetBarVisibilityTrial")
@@ -450,6 +454,12 @@ function Probe:Arm()
     self.armed = true
     self.lastArmReason = "armed"
     self.cluster:Show()
+    if self.controllerPetFeedbackHidden then
+        for _,button in ipairs(self.buttons) do
+            if button.activationFeedbackFrame then button.activationFeedbackFrame:Show() end
+        end
+        self.controllerPetFeedbackHidden=false
+    end
     self:ApplyContextOpacity(self.contextAlpha)
     self:RefreshBindingLabels()
     -- P0211: signal the *actual* secure-probe readiness transition.
@@ -514,6 +524,52 @@ function Probe:HideProbe()
     return true, self.lastHideReason
 end
 
+-- P0641: a bounded OOC keyboard presentation handoff. The live HUD
+-- adapter supplies source-qualified native class coverage. This does not
+-- change any pet bindings/attributes or the native pet action flyouts.
+function Probe:RequestControllerPresentation(wanted)
+    self.controllerPetWanted=wanted==true
+    if self.controllerPetYieldInProgress then return false,"pet-yield-in-progress" end
+    if InCombatLockdown() then return false,"pet-yield-combat-deferred" end
+    if wanted then
+        if self.controllerPetYielded then return true,"native-controller-pet-owned" end
+        if not self.moduleEnabled or not self.armed or not self.configured
+            or Logres.controllerKeyboardYielded~=true then return false,"pet-keyboard-owner-unavailable" end
+        local trial=Logres:GetModule("PetBarVisibilityTrial")
+        if not trial or trial.manualOpen or trial.editModeSuspended then return false,"pet-stock-release-refused" end
+        self.controllerPetYieldInProgress=true
+        local released,ready=pcall(trial.ReleaseControllerActionBar,trial)
+        if not released or ready~=true then self.controllerPetYieldInProgress=false;return false,"pet-stock-release-refused" end
+        if not self.controllerPetWanted or Logres.controllerKeyboardYielded~=true or Logres:GetPreference("immersionEnabled")~=true or InCombatLockdown() then
+            self.controllerPetYieldInProgress=false;return false,"pet-yield-cancelled"
+        end
+        -- Stock action controls have been restored. Only now hide our
+        -- existing secure cluster and its noninteractive sibling feedback.
+        self.controllerPetYielded=true;self.controllerPetFeedbackHidden=true
+        local ok=pcall(function()
+            if self:HideProbe()~=true then error("pet-hide-refused") end
+            for _,button in ipairs(self.buttons) do
+                if button.activationAnimation then button.activationAnimation:Stop() end
+                if button.activationPressedOverlay then button.activationPressedOverlay:Hide() end
+                if button.activationFeedbackFrame then button.activationFeedbackFrame:Hide() end
+            end
+        end)
+        self.controllerPetYieldInProgress=false
+        if not ok then
+            self.controllerPetYielded=false;self:Arm();return false,"pet-keyboard-hide-refused"
+        end
+        if not self.controllerPetWanted then return self:RequestControllerPresentation(false) end
+        return true,"native-controller-pet-owned"
+    end
+    if not self.controllerPetYielded then return true,"pet-keyboard-retained" end
+    self.controllerPetYielded=false
+    if self.moduleEnabled and Logres:GetPreference("immersionEnabled")==true then
+        local restored=self:Arm()
+        return restored,restored and "pet-keyboard-restored" or "pet-stock-fallback-retained"
+    end
+    return true,"pet-stock-fallback-retained"
+end
+
 function Probe:GetResultState()
     if self.failureCount > 0 then
         return "FAIL"
@@ -539,6 +595,8 @@ end
 function Probe:GetDebugStatus()
     return {
         moduleEnabled = self.moduleEnabled,
+        controllerPetYielded = self.controllerPetYielded == true,
+        controllerPetWanted = self.controllerPetWanted == true,
         configured = self.configured,
         pendingConfigure = self.pendingConfigure,
         armed = self.armed,
@@ -683,6 +741,7 @@ Probe.OnInitialize = function(self)
             return
         end
         if event == "PLAYER_REGEN_ENABLED" then
+            if self.controllerPetYielded and not self.controllerPetWanted then self:RequestControllerPresentation(false) end
             if self.pendingConfigure then
                 self:ConfigureSecureButtons()
             end
@@ -749,6 +808,8 @@ end
 
 Probe.OnDisable = function(self)
     self.moduleEnabled = false
+    self.controllerPetWanted=false
+    if not InCombatLockdown() then self.controllerPetYielded=false end
 
     if not InCombatLockdown() then
         self.cluster:Hide()

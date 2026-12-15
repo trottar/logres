@@ -2087,3 +2087,6 @@ P0638 `c564125` verified; user approves uniform-size direction and requests 5% s
 
 ## P0640 — Live controller HUD source integration (2026-12-15)
 P0639 `9969c92` verified; user accepts final preview. P0640 shared approved geometry/renderer + actual 28 normal native action slots, core/utility and pet command presentation, page/modifier callbacks, owned comparison/fade; stock native controls and execution retained. H Controller HUD Live/Fade session trial, no native mutation; client UNVERIFIED, L-098 live OPEN. Evidence: docs/memory/evidence/P0640_CONTROLLER_LIVE_HUD.md.
+
+## P0641 — Controller glyphs, active layer and pet handoff (2026-12-15)
+P0640 `0ce4e36` screenshot live icons/count/cooldown visual scoped; user reports pet grid remains/radial absent/text keys and requests held-layer highlight. P0641 actual device glyphs, native active-layer gold outline, guarded pet token/path/class source and reversible OOC keyboard pet yield only with complete native coverage; stock action restore first, pet unit independent, native crossbar comparison retained. Client UNVERIFIED, L-098 OPEN. Evidence: docs/memory/evidence/P0641_CONTROLLER_FEEDBACK.md.

@@ -17,8 +17,9 @@ local function frame(kind,parent,template)
     local o={kind=kind,parent=parent,shown=true,scripts={},events={},points={},alpha=1}
     objects[#objects+1]=o
     local m={}
-    for _,k in ipairs({"SetAllPoints","SetFrameStrata","EnableMouse","SetColorTexture","SetTexCoord","SetTexture","SetTextColor","SetWidth","SetWordWrap","SetFont","SetVertexColor","SetDrawBling","SetDrawEdge","SetCooldownFromDurationObject"}) do m[k]=function() end end
+    for _,k in ipairs({"SetAllPoints","SetFrameStrata","EnableMouse","SetColorTexture","SetTexCoord","SetTexture","SetTextColor","SetWidth","SetHeight","SetWordWrap","SetFont","SetVertexColor","SetDrawBling","SetDrawEdge","SetCooldownFromDurationObject"}) do m[k]=function() end end
     function m:SetTexture(v) self.texture=v end
+    function m:SetAtlas(v) self.atlas=v end
     function m:SetVertexColor(...) self.color={...} end
     function m:SetCooldownFromDurationObject(v,clear) self.duration=v;assert(clear==true) end
     function m:GetFont() return "Fonts\\FRIZQT__.TTF",12,"" end
@@ -153,11 +154,14 @@ assert(#v.groups.pet.tiles==6 and v.groups.pet.labels[1].text=="Pet")
 -- Same view factory/painter accepts real model rows without mock residue.
 local visual=Logres.ControllerHUDVisual;local duration={}
 local live=frame("Frame",root);visual.Build(live,style);visual.ApplyPlan(live,assert(visual.Plan()),style)
-visual.Paint(live,{primary={{texture=123456,count="3",key="L",duration=duration,active=true,color={.95,.28,.24}},[5]={label="Use",key="X"}},pet={[6]={texture=654321,active=true}}})
+visual.Paint(live,{primary={{texture=123456,count="3",glyph="gamepad-ps-dpadleft-normal",duration=duration,active=true,color={.95,.28,.24}},[5]={label="Use",glyph="gamepad-ps-buttonsquare-normal"}},pet={[6]={texture=654321,active=true}}})
 local first=live.groups.primary.tiles[1];assert(first.w==v.groups.primary.tiles[1].w and first.icon.texture==123456 and first.count.text=="3" and first.cooldown.duration==duration and first.cooldown.shown and first.active.shown)
 assert(not live.groups.primary.tiles[2].shown and live.groups.primary.tiles[5].label.text=="Use")
 assert(not live.groups.utility.shown and not live.groups.pet.tiles[1].shown and live.groups.pet.tiles[6].icon.texture==654321)
-visual.Paint(live,{primary={{texture=123457}}});assert(first.icon.texture==123457 and first.count.text=="" and not first.cooldown.shown and not first.active.shown and not live.groups.pet.shown)
+assert(first.glyph.shown and first.glyph.atlas=="gamepad-ps-dpadleft-normal" and first.key.text=="")
+visual.Highlight(live,"bar4");assert(live.groups.bar4.tiles[1].layerFocus[1].shown and not first.layerFocus[1].shown)
+visual.Highlight(live,"primary");assert(first.layerFocus[1].shown and not live.groups.bar4.tiles[1].layerFocus[1].shown)
+visual.Paint(live,{primary={{texture=123457}}});assert(first.icon.texture==123457 and first.count.text=="" and not first.cooldown.shown and not first.active.shown and not first.glyph.shown and not live.groups.pet.shown)
 
 local controls={};for _,f in ipairs(objects) do if f.kind=="Button" then controls[f.text]=f end end
 controls.L2.scripts.OnClick();assert(v.groups.secondary.alpha==1 and v.groups.bar4.alpha==.85)

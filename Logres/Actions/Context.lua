@@ -2072,7 +2072,6 @@ local LAYERS={{key="primary",anchor="TopCenteredAnchor",first=1,count=4},
     {key="bar4",anchor="RightCenteredAnchor",first=17,count=8},
     {key="utility",anchor="BottomCenteredAnchor",first=25,count=8}}
 local ACTION_KEYS={"PADDLEFT","PADDUP","PADDRIGHT","PADDDOWN","PAD3","PAD4","PAD2","PAD1"}
-local ACTION_LABELS={"L","U","R","D","X","Y","B","A"}
 local CORE={"Use","Inspect","Back","Jump"}
 -- Only source-established core commands. Page remains native-owned until its
 -- actual contextual chord can be represented; do not invent a key for it.
@@ -2082,6 +2081,7 @@ local PET_INDEX={PET_ACTION_ATTACK=1,PET_ACTION_FOLLOW=2,PET_ACTION_MOVE_TO=3,
     PET_MODE_PASSIVE=4,PET_MODE_DEFENSIVEASSIST=5,PET_MODE_ASSIST=6}
 local EVENTS={"ACTIONBAR_SLOT_CHANGED","ACTIONBAR_UPDATE_COOLDOWN","ACTIONBAR_UPDATE_USABLE","ACTIONBAR_UPDATE_STATE",
     "ACTION_RANGE_CHECK_UPDATE","PLAYER_TARGET_CHANGED","UNIT_PET","PET_BAR_UPDATE","PET_BAR_UPDATE_COOLDOWN",
+    "PET_BAR_UPDATE_USABLE","PET_UI_UPDATE","GAME_PAD_CONNECTED",
     "UPDATE_BINDINGS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","INPUT_DEVICE_INTERFACE_TRANSITION",
     "DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","GAME_PAD_DISCONNECTED",
     "UPDATE_OVERRIDE_ACTIONBAR","UPDATE_VEHICLE_ACTIONBAR","UPDATE_POSSESS_BAR","UPDATE_BONUS_ACTIONBAR",
@@ -2128,14 +2128,12 @@ local function commandKey(command)
     for k in pairs(keys) do if not first or k<first then first=k end end
     return first
 end
-local function shortKey(k)
-    local known={PADLSHOULDER="L1",PADRSHOULDER="R1",PADLTRIGGER="L2",PADRTRIGGER="R2",
-        PADLSTICK="L3",PADRSTICK="R3",PADBACK="View",PADFORWARD="Menu"}
-    if known[k] then return known[k] end
-    for i,key in ipairs(ACTION_KEYS) do if key==k then return ACTION_LABELS[i] end end
-    local label=read(GetBindingText,k,1)
-    if type(label)=="string" and #label<=12 and not label:find("|",1,true) then return label end
-    return ""
+-- Exact-build device atlas utility: the native icon set tracks Shapes,
+-- Letters, Reverse and Generic. No keyboard-letter fallback on live tiles.
+local function glyphFor(key)
+    if type(key)~="string" then return nil end
+    local atlas=api(InputIconTextureSetUtility,"GetNormalActiveInputIconButtonTexture",key)
+    if type(atlas)=="string" and #atlas<=128 and atlas:match("^gamepad%-%w[%w%-_]*$") then return atlas end
 end
 local function expectedBindings()
     -- Capture ordinary physical bindings OOC only. No combat binding
@@ -2150,7 +2148,7 @@ local function expectedBindings()
     end
     local rows={}
     for i,entry in ipairs(UTILITIES) do
-        local k=commandKey(entry[1]);if k then rows[i]={label=entry[2],key=shortKey(k)} end
+        local k=commandKey(entry[1]);if k then rows[i]={label=entry[2],physicalKey=k} end
     end
     return rows
 end
@@ -2159,7 +2157,7 @@ local function sampleSlot(page,slot,index)
     if not integer(id,1,4096) or api(C_GamepadUI,"IsValidGamepadActionStorageSlotIndex",id)~=true then return nil,"slot-unverified" end
     local present=bool(api(C_ActionBar,"HasAction",id))
     if present==nil then return nil,"slot-presence-unverified" end
-    local row={key=ACTION_LABELS[index],slot=id,present=present}
+    local row={slot=id,present=present}
     if not present then return row end
     row.texture=texture(api(C_ActionBar,"GetActionTexture",id))
     if not row.texture then return nil,"slot-texture-unverified" end
@@ -2182,24 +2180,77 @@ local function sampleSlot(page,slot,index)
     if type(duration)=="table" or type(duration)=="userdata" then row.duration=duration end
     return row
 end
-local function petModel()
-    if read(UnitExists,"pet")~=true then return nil,0 end
+-- Native command tokens are the six sectors in Camelot/PetClassFlyouts.xml.
+-- Unlike the initial trial, accept ordinary resolved icon paths as well as
+-- global texture tokens and distinguish no pet from unreadable pet data.
+local PET_ICON_GLOBALS={"PET_ATTACK_TEXTURE","PET_FOLLOW_TEXTURE","PET_MOVE_TO_TEXTURE",
+    "PET_PASSIVE_TEXTURE","PET_DEFENSIVEASSIST_TEXTURE","PET_ASSIST_TEXTURE"}
+local function petTexture(icon,index)
+    local resolved=texture(icon)
+    if type(resolved)=="string" then
+        local path=resolved
+        resolved=texture(field(_G,path))
+        if not resolved and path:lower():match("^interface[\\/]icons[\\/]") then resolved=path end
+    end
+    return resolved or texture(field(_G,PET_ICON_GLOBALS[index]))
+end
+local function petClass()
     local class=read(UnitClassBase,"player")
-    if class~="HUNTER" and class~="WARLOCK" then return nil,0 end
-    local n=read(function() return NUM_PET_ACTION_SLOTS end)
-    if not integer(n,1,16) or not controllerOrdinary(GetPetActionInfo) or type(GetPetActionInfo)~="function" then return nil,0 end
-    local rows,count={},0
-    for slot=1,n do
-        local ok,name,icon,token,active=pcall(GetPetActionInfo,slot)
-        if ok and controllerOrdinary(name) and type(name)=="string" and PET_INDEX[name] and bool(token)==true then
-            local i=PET_INDEX[name]
-            if rows[i] then return nil,0 end
-            local resolved=texture(icon)
-            if type(resolved)=="string" then resolved=texture(read(function() return _G[resolved] end)) end
-            if resolved then rows[i]={texture=resolved,active=bool(active)==true};count=count+1 end
+    if class=="HUNTER" or class=="WARLOCK" then return class end
+    if controllerOrdinary(UnitClass) and type(UnitClass)=="function" then
+        local ok,_,token=pcall(UnitClass,"player")
+        if ok and controllerOrdinary(token) and (token=="HUNTER" or token=="WARLOCK") then return token end
+    end
+end
+-- A localized command is presentation evidence only, not native route
+-- coverage. Never classify a pet spell by its display name.
+local function petCommandIndex(name,token,spell)
+    if type(name)~="string" then return nil end
+    if PET_INDEX[name] and bool(token)==true then return PET_INDEX[name],name end
+    if spell~=nil then return nil end
+    if name=="PET_MODE_DEFENSIVE" and bool(token)==true then return 5 end
+    local index
+    for canonical,i in pairs(PET_INDEX) do
+        local label=field(_G,canonical)
+        if type(label)=="string" and name==label then
+            if index and index~=i then return nil end
+            index=i
         end
     end
-    return count>0 and rows or nil,count
+    return index
+end
+local function petModel(unit)
+    if read(PetHasActionBar)~=true then return nil,0,false,"pet-bar-unavailable" end
+    if not petClass() then return nil,0,false,"pet-class-unverified" end
+    local n=read(function() return NUM_PET_ACTION_SLOTS end)
+    if not integer(n,1,16) or not controllerOrdinary(GetPetActionInfo) or type(GetPetActionInfo)~="function" then return nil,0,false,"pet-source-unavailable" end
+    local rows,count,covered={},0,true
+    -- Native class-action methods exist only after the Hunter/Warlock
+    -- mixins initialize. Retain keyboard fallback for any uncovered slot.
+    local left,right=field(unit,"LeftClassAction"),field(unit,"RightClassAction")
+    local nativeCommands=field(field(_G,"GamepadPetActionFlyout"),"buttonFromAction")
+    local nativeSpells=field(_G,"GamepadPetSpellFlyout")
+    covered=type(field(left,"HasAvailablePetActions"))=="function" and type(field(right,"PET_BAR_UPDATE"))=="function"
+        and nativeCommands~=nil and nativeSpells~=nil
+    for slot=1,n do
+        local ok,name,icon,token,active,_,_,spell=pcall(GetPetActionInfo,slot)
+        if not ok or not controllerOrdinary(name) or not controllerOrdinary(icon) or not controllerOrdinary(spell) then
+            covered=false
+        else
+            local i,canonical=petCommandIndex(name,token,spell)
+            if i then
+                local resolved=petTexture(icon,i)
+                if rows[i] or not resolved then covered=false
+                else rows[i]={texture=resolved,active=bool(active)==true};count=count+1 end
+                if not canonical or not field(nativeCommands,canonical) then covered=false end
+            elseif name~=nil or icon~=nil or spell~=nil then
+                -- Native right class action handles pet spells; an unknown
+                -- command (including alternate stance tokens) is not proof.
+                if not integer(spell,1,2147483647) then covered=false end
+            end
+        end
+    end
+    return count>0 and rows or nil,count,covered and count>0,count==0 and "pet-no-readable-commands" or (covered and "pet-native-coverage" or "pet-partial-coverage")
 end
 function HUD:Source()
     if not nativeBuild() or Logres:GetPreference("immersionEnabled")~=true
@@ -2231,32 +2282,43 @@ function HUD:Source()
 end
 function HUD:Model(source)
     local model,slots,populated={},0,0
+    local glyphs={};for i,key in ipairs(ACTION_KEYS) do glyphs[i]=glyphFor(key) end
     for _,spec in ipairs(LAYERS) do
         local rows={};model[spec.key]=rows
         for i=1,spec.count do
             local row,reason=sampleSlot(source.page,spec.first+i-1,i)
             if not row then return nil,reason end
-            rows[i]=row;slots=slots+1;if row.present then populated=populated+1 end
+            row.glyph=glyphs[i];rows[i]=row;slots=slots+1;if row.present then populated=populated+1 end
         end
         if spec.key=="primary" then
-            for i,label in ipairs(CORE) do rows[4+i]={label=label,key=ACTION_LABELS[4+i]} end
+            for i,label in ipairs(CORE) do rows[4+i]={label=label,glyph=glyphs[4+i]} end
         end
     end
     local utility={};model.bar5=utility
-    for i,row in pairs(self.bindings) do utility[i]=row end
+    for i,row in pairs(self.bindings) do utility[i]={label=row.label,glyph=glyphFor(row.physicalKey)} end
     -- Native page cycling uses a contextual chord; display the verified
     -- page number, not an invented binding. Actual chord remains stock.
     utility[6]={label="Page "..source.page}
-    local pet,petCount=petModel();model.pet=pet
-    return model,nil,slots,populated,petCount
+    local pet,petCount,petCovered,petReason=petModel(source.unit);model.pet=pet
+    return model,nil,slots,populated,petCount,petCovered,petReason
+end
+-- Only release the existing owned keyboard pet presentation when the
+-- normal native controller class actions cover every populated pet slot.
+function HUD:PetYield(wanted)
+    local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
+    if not ok or not probe or type(probe.RequestControllerPresentation)~="function" then self.petYieldReason="pet-probe-unavailable";return end
+    local good,result,reason=pcall(probe.RequestControllerPresentation,probe,wanted)
+    self.petYieldReason=good and reason or "pet-yield-refused"
+    self.petYielded=probe.controllerPetYielded==true
 end
 function HUD:Hide(reason)
     if self.view then self.view:Hide() end
     self.shown=false;self.reason=reason;self.page=nil;self.layer=nil
-    self.slots=0;self.populated=0;self.petCommands=0
+    self.slots=0;self.populated=0;self.petCommands=0;self.glyphRequests=0
 end
 function HUD:Stop(reason)
     self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
+    self:PetYield(false)
     if self.events then self.events:UnregisterAllEvents() end
     local unit,registry=self.unit,self.registry;self.unit=nil;self.registry=nil
     if unit then pcall(unit.UnregisterCallback,unit,NATIVE_EVENT,self) end
@@ -2267,16 +2329,20 @@ function HUD:Refresh(reason)
     if not self.armed or self.refreshing then return end
     self.refreshing=true
     local ok,result=pcall(function()
-        local source,refused=self:Source();if not source then self:Hide(refused);return true end
+        local source,refused=self:Source();if not source then
+            if refused=="native-interface-unavailable" or refused=="page-owner-unavailable" or refused=="native-binding-layout-unverified" then self:PetYield(false) end
+            self:Hide(refused);return true
+        end
         if self.geometryDirty then
             if read(InCombatLockdown)~=false then self:Hide("layout-combat-deferred");return true end
             local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
         end
-        local model,why,slots,populated,pet= self:Model(source)
-        if not model then self:Hide(why);return true end
-        Logres.ControllerHUDVisual.Paint(self.view,model)
+        local model,why,slots,populated,pet,petCovered,petReason= self:Model(source)
+        if not model then self:PetYield(false);self:Hide(why);return true end
+        self.glyphRequests=Logres.ControllerHUDVisual.Paint(self.view,model) or 0
         if not self.armed then return true end -- blocked event may have cancelled during a setter
+        Logres.ControllerHUDVisual.Highlight(self.view,source.layer)
         local combat=read(InCombatLockdown)
         if combat==nil then self:Hide("combat-state-unverified");return true end
         if reason=="PLAYER_REGEN_DISABLED" then combat=true elseif reason=="PLAYER_REGEN_ENABLED" then combat=false end
@@ -2288,6 +2354,8 @@ function HUD:Refresh(reason)
         self.view:Show();if not self.armed then self.view:Hide();return true end
         self.shown=true;self.reason="live-comparison";self.page=source.page;self.layer=source.layer
         self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
+        self.petReason=petReason
+        self:PetYield(petCovered==true)
         return true
     end)
     self.refreshing=false
@@ -2359,9 +2427,11 @@ function HUD:Toggle()
     return self.armed==true,self.reason
 end
 function HUD:GetAudit()
+    local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     return {armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
-        reason=self.reason,refreshes=self.refreshes,failures=self.failures}
+        reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
+        petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0}
 end
 end
 -- End P0640 live controller HUD adapter.

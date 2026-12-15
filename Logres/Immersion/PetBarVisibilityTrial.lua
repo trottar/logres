@@ -143,6 +143,26 @@ end
 -- the secure "show" state, then remove our driver, then invoke the original
 -- Blizzard visibility predicate out of combat. We do not inspect native
 -- protected presentation values, only own registration flags.
+-- P0641: release just the existing action-bar driver before yielding
+-- the keyboard pet cluster. The independent pet unit interaction remains.
+function Trial:ReleaseControllerActionBar()
+    if InCombatLockdown() then return false end
+    if self.barDriver then
+        local bar=_G.PetActionBar
+        if not bar or not pcall(function()
+            RegisterStateDriver(bar, "visibility", NATIVE_SHOW)
+            UnregisterStateDriver(bar, "visibility")
+        end) then
+            self.failures=self.failures+1;self.lastError="petbar-controller-release-failed"
+            return false
+        end
+        self.barDriver=false
+        if type(bar.OnEvent)=="function" then pcall(bar.OnEvent,bar,"PET_BAR_UPDATE") end
+    end
+    self.armed=false;self.pending=false;self.lastReason="controller-pet-stock-bar-restored"
+    return true
+end
+
 function Trial:Release(reason)
     if InCombatLockdown() then
         self.pending = true
@@ -212,6 +232,18 @@ function Trial:Reconcile(reason)
             self.pending = true
             self.lastReason = "combat-deferred-policy-transition"
         end
+        return
+    end
+    local probe=getProbe()
+    if probe and probe.controllerPetYieldInProgress==true then return end
+    if want and probe and probe.controllerPetYielded==true then
+        -- Keep the already-qualified pet unit row/interaction, but never
+        -- reacquire the legacy stock action bar while the native class
+        -- controls own pet execution. Explicit stock access still wins.
+        local native=getNative()
+        if not native or not native:IsEnabled() or not native.petInteraction then
+            self:Release("controller-pet-unit-fallback")
+        else self:ReleaseControllerActionBar() end
         return
     end
     if not want then

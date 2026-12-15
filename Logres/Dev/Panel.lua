@@ -564,7 +564,7 @@ function Logres:CaptureBugIncident()
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
-    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","reason","refreshes","failures"})
+    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petYielded","petYieldReason","glyphRequests","reason","refreshes","failures"})
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
     end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
@@ -2514,6 +2514,21 @@ local function controllerBuildGroups(view,style)
             tile.count:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",-2,2);tile.count:SetTextColor(.98,.86,.63,1)
             tile.active=tile:CreateTexture(nil,"OVERLAY");tile.active:SetTexture(style.assets.checked)
             tile.active:SetAllPoints(tile);tile.active:Hide()
+            -- Native glyphs and held-layer outline are independent of
+            -- current-action/checked art and sit above the cooldown swipe.
+            local feedback=CreateFrame("Frame",nil,tile);feedback:SetAllPoints(tile)
+            feedback:SetFrameLevel(tile.cooldown:GetFrameLevel()+1);feedback:EnableMouse(false)
+            tile.glyph=feedback:CreateTexture(nil,"OVERLAY");tile.glyph:SetPoint("TOPRIGHT",tile,"TOPRIGHT",1,1);tile.glyph:Hide()
+            tile.layerFocus={}
+            for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+                local line=feedback:CreateTexture(nil,"OVERLAY");line:SetColorTexture(1,.79,.32,.96)
+                if edge=="TOP" or edge=="BOTTOM" then
+                    line:SetPoint(edge.."LEFT",tile,edge.."LEFT",0,0);line:SetPoint(edge.."RIGHT",tile,edge.."RIGHT",0,0);line:SetHeight(2)
+                else
+                    line:SetPoint("TOP"..edge,tile,"TOP"..edge,0,0);line:SetPoint("BOTTOM"..edge,tile,"BOTTOM"..edge,0,0);line:SetWidth(2)
+                end
+                line:Hide();tile.layerFocus[#tile.layerFocus+1]=line
+            end
             group.tiles[i]=tile
         end
         for i=1,2 do
@@ -2535,6 +2550,7 @@ local function controllerApplyPlan(view,plan,style)
             tile.art:ClearAllPoints();tile.art:SetPoint("TOPLEFT",tile,"TOPLEFT",-item.art,item.art);tile.art:SetPoint("BOTTOMRIGHT",tile,"BOTTOMRIGHT",item.art,-item.art)
             tile.label:SetWidth(item.size-2);tile.label:SetWordWrap(false)
             tile.count:SetWidth(item.size-2);tile.count:SetWordWrap(false)
+            tile.glyph:SetSize(item.size*.40,item.size*.40)
             -- Font size scales with the compact visual tile, not native UI.
             local font=tile.label:GetFont();tile.label:SetFont(font,math.max(6,math.min(11,item.size*.27)),"")
             local keyFont=tile.key:GetFont();tile.key:SetFont(keyFont,math.max(7,math.min(11,item.size*.3)),"OUTLINE")
@@ -2551,6 +2567,7 @@ local function controllerApplyPlan(view,plan,style)
     end
 end
 local function controllerPaintModel(view,model)
+    local glyphRequests=0
     for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
         local group=view.groups[recipe.key]
         local rows=model[recipe.key]
@@ -2559,7 +2576,12 @@ local function controllerPaintModel(view,model)
             local row=rows and rows[i]
             tile:SetShown(row~=nil)
             if row then
-                tile.key:SetText(row.key or "");tile.label:SetText(row.label or "")
+                tile.key:SetText(row.glyph and "" or (row.key or ""));tile.label:SetText(row.label or "")
+                if row.glyph then
+                    local ok=pcall(tile.glyph.SetAtlas,tile.glyph,row.glyph,false)
+                    tile.glyph:SetShown(ok)
+                    if ok then glyphRequests=glyphRequests+1 end
+                else tile.glyph:Hide() end
                 if row.texture then tile.icon:SetTexture(row.texture)
                 else tile.icon:SetColorTexture(.05,.037,.025,1) end
                 local color=row.color
@@ -2574,8 +2596,20 @@ local function controllerPaintModel(view,model)
                     tile.cooldown:Show()
                 else tile.cooldown:Hide() end
             else
-                tile.cooldown:Hide();tile.active:Hide();tile.count:SetText("")
+                tile.cooldown:Hide();tile.active:Hide();tile.count:SetText("");tile.glyph:Hide()
             end
+        end
+    end
+    return glyphRequests
+end
+local function controllerHighlightLayer(view,selected)
+    for _,recipe in ipairs(CONTROLLER_LAYOUT_RECIPES) do
+        local group=view.groups[recipe.key]
+        for _,tile in ipairs(group.tiles) do
+            for _,line in ipairs(tile.layerFocus) do line:SetShown(selected==recipe.key) end
+        end
+        for _,label in ipairs(group.labels) do
+            if selected==recipe.key then label:SetTextColor(1,.89,.56,1) else label:SetTextColor(.98,.80,.49,1) end
         end
     end
 end
@@ -2601,7 +2635,7 @@ Logres.ControllerHUDVisual={Build=controllerBuildGroups,ApplyPlan=controllerAppl
         if not positions then return nil,"anchor-geometry-unavailable" end
         return controllerLayoutPlan(w,h,Logres.Theme.action,positions)
     end,
-    Recipes=CONTROLLER_LAYOUT_RECIPES}
+    Recipes=CONTROLLER_LAYOUT_RECIPES,Highlight=controllerHighlightLayer}
 
 function Panel:CloseControllerLayoutPreview()
     local view=self.controllerLayoutPreview
@@ -2655,6 +2689,7 @@ function Panel:OpenControllerLayoutPreview()
                         or (state=="Both" and recipe.key=="utility")
                     view.groups[recipe.key]:SetAlpha(state=="rest" and 0 or (active and 1 or recipe.alpha))
                 end
+                controllerHighlightLayer(view,({Combat="primary",L2="secondary",R2="bar4",Both="utility"})[state])
             end
             view.showState=showState
             local choices={"Combat","L2","R2","Both","Rest","Boxes","Close"}

@@ -1,0 +1,31 @@
+P0641 Add controller glyphs, active layer highlight and pet handoff
+Verified baseline: 0ce4e36c531d1ab62ef26d909c0b948a5f2f6bea
+Candidate runtime version: 0.0.496-dev
+PREWRITE: 475/475 STATIC PASS
+POSTWRITE: 475/475 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/PetActionExecutionProbe.lua
+Logres/Immersion/PetBarVisibilityTrial.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0641_CONTROLLER_FEEDBACK.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0641_controller_hud_feedback_contract.py
+tools/test_p0634_controller_hud_preview.lua
+tools/test_p0640_controller_live_hud.lua
+tools/test_p0641_controller_pet_yield.lua
+P0641_MANIFEST.txt
