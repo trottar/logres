@@ -1,0 +1,30 @@
+P0647 Controller player aura box parity
+Verified baseline: 6ca388ecd62235f7cae00c29e363a83f6e0fb889
+Candidate runtime version: 0.0.502-dev
+PREWRITE: 479/479 STATIC PASS
+POSTWRITE: 479/479 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/NativeDebuffs.lua
+Logres/HUD/StatusAuras.lua
+Logres/Integration/Layout.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0647_PLAYER_AURA_SIZE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0647_player_aura_size_contract.py
+tools/test_p0634_controller_hud_preview.lua
+tools/test_p0647_player_aura_size.lua
+P0647_MANIFEST.txt

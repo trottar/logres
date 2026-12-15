@@ -425,6 +425,94 @@ local function placeStockPlayerHarmful(state, active, placementReason)
     state.stockPlacementReason = "stock-player-lane-requested"
 end
 
+-- P0647: separate reversible size lease for the already admitted stock
+-- player-debuff strip. Never inspect aura membership, text or visibility.
+-- Geometry is only read for eligibility/size selection, not write proof.
+local function stockScaleRead(fn,...)
+    if not ordinary(fn) or type(fn)~="function" then return nil end
+    local ok,v=pcall(fn,...)
+    if ok and ordinary(v) then return v end
+end
+local function stockScaleNumber(v)
+    return type(v)=="number" and v==v and v>0 and v<10000
+end
+local function stockScaleWrite(root,value)
+    if not styleSafe(root) or not ordinary(root.SetScale) or type(root.SetScale)~="function" then return false end
+    local ok,result=pcall(root.SetScale,root,value)
+    return ok and ordinary(result) and result~=false
+end
+function Native.ReconcileControllerStockScale(state,size)
+    if not state then return true end
+    if size~=nil and not stockScaleNumber(size) then return false end
+    state.controllerStockSize=size
+    if not size then state.controllerStockExternal=nil end
+    if stockScaleRead(InCombatLockdown)~=false then
+        state.controllerStockScaleReason="combat-deferred";return false
+    end
+    local root=Native.StockPlayerHarmful()
+    local eligible=size and root and state.stockPlacement and state.stockPlacement.root==root and styleSafe(root)
+    local token=state.controllerStockScale
+    if size and root and state.controllerStockExternal==root then return false end
+    if token then
+        if not styleSafe(token.root) then state.controllerStockScaleReason="restore-deferred";return false end
+        local current=stockScaleRead(token.root.GetScale,token.root)
+        if not stockScaleNumber(current) then state.controllerStockScaleReason="restore-deferred";return false end
+        if not token.pending and math.abs(current-token.applied)>.000001 then
+            -- External scale change is not ours to overwrite.
+            state.controllerStockScale=nil;state.controllerStockExternal=token.root;state.controllerStockScaleReason="external-scale";return false
+        end
+        if not token.pending and eligible and root==token.root and size==token.size then return true end
+        if not stockScaleWrite(token.root,token.base) then
+            token.pending=true;state.controllerStockScaleReason="restore-deferred";return false
+        end
+        state.controllerStockScale=nil
+    end
+    if not eligible then
+        state.controllerStockScaleReason=size and root and "stock-placement-unadmitted" or "stock-size-default"
+        return not size or not root
+    end
+    local base=stockScaleRead(root.GetScale,root)
+    local parentScale=stockScaleRead(UIParent and UIParent.GetEffectiveScale,UIParent)
+    local frames=stockScaleRead(function() return root.auraFrames end)
+    if not stockScaleNumber(base) or not stockScaleNumber(parentScale) or type(frames)~="table" then
+        state.controllerStockScaleReason="stock-geometry-unavailable";return false
+    end
+    local reference
+    -- Only preallocated structural aura buttons; no payload or private
+    -- anchor inspection. A nonuniform/unknown slot family refuses the lease.
+    for i=1,64 do
+        local read,button=pcall(function() return frames[i] end)
+        if not read or not ordinary(button) then state.controllerStockScaleReason="stock-slots-unavailable";return false end
+        if button~=nil then
+            if not styleSafe(button) or stockScaleRead(button.GetParent,button)~=root then
+                state.controllerStockScaleReason="stock-slot-unadmitted";return false
+            end
+            local w=stockScaleRead(button.GetWidth,button)
+            local h=stockScaleRead(button.GetHeight,button)
+            local effective=stockScaleRead(button.GetEffectiveScale,button)
+            if not stockScaleNumber(w) or not stockScaleNumber(h) or not stockScaleNumber(effective)
+                or math.abs(w-h)>.001 then state.controllerStockScaleReason="stock-slot-size-unavailable";return false end
+            local measured=w*effective/parentScale
+            if reference and math.abs(reference-measured)>.001 then
+                state.controllerStockScaleReason="stock-slot-size-nonuniform";return false
+            end
+            reference=measured
+        end
+    end
+    if not reference or size/reference<.5 or size/reference>2.5 then
+        state.controllerStockScaleReason="stock-size-unavailable";return false
+    end
+    local value=base*size/reference
+    token={root=root,base=base,applied=value,size=size}
+    state.controllerStockScale=token
+    if not stockScaleWrite(root,value) then
+        if stockScaleWrite(root,base) then state.controllerStockScale=nil else token.pending=true end
+        state.controllerStockScaleReason="stock-size-refused";return false
+    end
+    state.controllerStockScaleReason="stock-size-requested"
+    return true
+end
+
 -- P0463: native AuraContainer keeps membership and restricted payloads.
 -- Logres owns only reversible positions of positively unprotected lists.
 -- Point values are opaque restoration tokens, never compared or formatted.
@@ -786,6 +874,9 @@ function Native.SetActive(state, active, placementEvent)
     end
     local ok = pcall(function()
         if not active or placementEvent then placeStockPlayerHarmful(state, active, placementEvent) end
+        if (not active or placementEvent) and (state.controllerStockSize or state.controllerStockScale) then
+            Native.ReconcileControllerStockScale(state, active and state.controllerStockSize or nil)
+        end
         for unit, frame in pairs(state.frames) do
             local visible = active and (unit ~= "player" or Native.StockPlayerHarmful() == nil)
             if unit == "target" then visible = targetEnabled end

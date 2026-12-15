@@ -97,9 +97,10 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},
         assert(g.anchor==old.anchor and math.abs(g.x-old.x-g.dx)<.001 and math.abs(g.y-old.y-g.dy)<.001,"anchor or offset mismatch")
         if g.key=="utility" or g.key=="bar5" then
             assert(g.x-g.w/2>=w*.65-.001,"utility left approved lane")
-            -- 36px first icon plus 2px legacy overscan. All later rows grow up.
-            assert(h*buffY+20+8<=g.y-g.h/2,"helpful row overlaps controller utility envelope")
-            assert(w*buffX+4*36+3*7<=w,"helpful row offscreen")
+            -- P0647 full action-size row including scaled legacy overscan.
+            local factor=reference/36
+            assert(h*buffY+reference/2+2*factor+8<=g.y-g.h/2,"helpful row overlaps controller utility envelope")
+            assert(w*buffX+4*reference+3*7*factor+2*factor<=w,"helpful row offscreen")
         else assert(g.x+g.w/2<=w*.48+.001,"combat/pet left approved lane") end
         if math.abs(g.dx)+math.abs(g.dy)>.001 then moved=moved+1 end
         assert(g.keyboardW==old.keyboardW and g.keyboardH==old.keyboardH,"guide changed")

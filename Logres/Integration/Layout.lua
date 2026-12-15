@@ -547,6 +547,7 @@ function Layout.SetControllerResourceLane(wanted)
     end
     controllerResourceApplied = wanted
     controllerResourceReason = wanted and "controller-bottom-lane" or "keyboard-lane"
+    if Layout.ReconcileControllerScale then Layout.ReconcileControllerScale() end
     return true, controllerResourceReason
 end
 
@@ -569,6 +570,7 @@ local CONTROLLER_UI_SCALE = 1.25
 local scaleTokens = setmetatable({}, {__mode="k"})
 local scaleWanted, scaleApplied, scaleRefused = 1, 0, 0
 local scaleReason = "not-attempted"
+local auraTileSize, auraScaleReason = 0, "not-attempted"
 local trainerScaleRoot
 local scaleSuspended=false
 local function scaleOrdinary(value)
@@ -653,20 +655,55 @@ local function scaleGroup(frames,requested,maxW,maxH,extraW,extraH)
     end
     return true,count
 end
+-- P0647: size both player lanes from the exact admitted P0639 action plan.
+-- This reads only addon-owned geometry, never the native crossbar or aura data.
+local function controllerAuraSize(forceKeyboard,w,h)
+    if forceKeyboard or scaleSuspended or not controllerResourceApplied or not h2Placement.active
+        or scaleRead(function() return Logres:GetPreference("immersionEnabled") end)~=true
+        or scaleRead(function() return InputUtil and InputUtil.IsGamepadUIEnabled() end)~=true then
+        return nil,"keyboard-or-unadmitted-lane"
+    end
+    local visual=Logres.ControllerHUDVisual
+    local plan=visual and scaleRead(visual.Plan)
+    if type(plan)~="table" then return nil,"action-plan-unavailable" end
+    local size
+    for _,g in ipairs(plan) do
+        if not scaleNumber(g.size) or (size and math.abs(size-g.size)>.000001) then
+            return nil,"action-size-unavailable"
+        end
+        size=g.size
+    end
+    local theme=Logres.Theme or {}
+    local helpful=theme.playerHelpfulAuras or {}
+    local harmful=theme.nativeHarmfulAuras or {}
+    local base=helpful.iconSize or 36
+    if not size or #plan~=6 or size<math.max(base,harmful.iconSize or 25,25) then
+        return nil,"action-size-unavailable"
+    end
+    local factor=size/base
+    local gap=(helpful.gap or 7)*factor
+    local over=(helpful.frameOverscan or 2)*factor
+    if w*CONTROLLER_HELPFUL_RULE.x/100+4*size+3*gap+over>w then
+        return nil,"aura-row-no-space"
+    end
+    for _,g in ipairs(plan) do
+        if (g.key=="utility" or g.key=="bar5") and h*CONTROLLER_HELPFUL_RULE.y/100+size/2+over+8>g.y-g.h/2 then
+            return nil,"aura-clearance-unavailable"
+        end
+    end
+    return size,"action-size-requested"
+end
 function Layout.ReconcileControllerScale(forceKeyboard)
     if scaleRead(InCombatLockdown)~=false then scaleReason="combat-deferred";return false end
     local requested=forceKeyboard and 1 or Layout.GetControllerScaleFactor()
     scaleWanted=requested
-    if requested==1 and not next(scaleTokens) then
-        scaleApplied,scaleRefused=0,0;scaleReason="keyboard-scale-restored";return true
-    end
     local w,h=scaleRead(UIParent.GetWidth,UIParent),scaleRead(UIParent.GetHeight,UIParent)
     if not scaleNumber(w) or not scaleNumber(h) then requested=1;w,h=1,1 end
     local seen={};local applied,refused=0,0
-    local function group(frames,wr,hr,ew,eh)
+    local function group(frames,wr,hr,ew,eh,exactFactor)
         if #frames==0 then return end
         for _,frame in ipairs(frames) do seen[frame]=true end
-        local ok,n=scaleGroup(frames,requested,wr and w*wr,hr and h*hr,ew,eh)
+        local ok,n=scaleGroup(frames,exactFactor or requested,wr and w*wr,hr and h*hr,ew,eh)
         if ok then applied=applied+n else refused=refused+1 end
     end
     local function single(name,wr,hr,ew,eh)
@@ -688,10 +725,33 @@ function Layout.ReconcileControllerScale(forceKeyboard)
     -- Active quest height is dynamic, reserve the authored worst-case envelope.
     single("LogresActiveQuest",.42,.65,0,110)
     single("LogresHUDAllies",.42,.64,0,26)
-    single("LogresStatusAurasplayer",.48,.28)
+    -- Own the whole player lane, not individual aura payloads. The helpful
+    -- mirror is a UIParent sibling and must receive the same scale as its
+    -- ordinary anchor. Native fallback/target membership stays unchanged.
+    local size,why=controllerAuraSize(forceKeyboard,w,h)
+    auraTileSize,auraScaleReason=size or 0,why
+    local theme=Logres.Theme or {}
+    local helpful=module("PlayerHelpfulAuras")
+    local status=module("StatusAuras")
+    local native=status and status.nativeDebuffs
+    local buffs={}
+    if helpful and helpful.root then buffs[#buffs+1]=helpful.root end
+    if helpful and helpful.nativeHelpfulFrame then buffs[#buffs+1]=helpful.nativeHelpfulFrame end
+    group(buffs,nil,nil,nil,nil,size and size/((theme.playerHelpfulAuras or {}).iconSize or 36) or 1)
+    local debuffs={}
+    if status and status.lanes and status.lanes.player then debuffs[#debuffs+1]=status.lanes.player.root end
+    -- Native harmful template and ordinary StatusAuras have separate base
+    -- sizes; keep both explicit rather than assuming a stock button size.
+    group(debuffs,nil,nil,nil,nil,size and size/25 or 1)
+    if native and native.frames and native.frames.player then
+        group({native.frames.player},nil,nil,nil,nil,size and size/((theme.nativeHarmfulAuras or {}).iconSize or 25) or 1)
+    end
+    if native and Logres.NativeDebuffs and Logres.NativeDebuffs.ReconcileControllerStockScale then
+        local ok,result=pcall(Logres.NativeDebuffs.ReconcileControllerStockScale,native,size)
+        if not ok or result~=true then refused=refused+1 end
+    end
     single("LogresStatusAurastarget",.46,.65)
     single("LogresStatusAurastargetHelpful",.19,.65)
-    single("LogresPlayerHelpfulAuras",.158,.36)
     single("LogresQuestObjectiveProgress",.88,.28)
     single("LogresQuestXPPulse",.88,.28)
     local dialogue=module("QuestDialogue")
@@ -730,7 +790,8 @@ function Layout.SetControllerTrainerRoot(frame)
     return Layout.ReconcileControllerScale()
 end
 function Layout.GetControllerScaleStatus()
-    return {factor=scaleWanted,scaled=scaleApplied,refused=scaleRefused,reason=scaleReason}
+    return {factor=scaleWanted,scaled=scaleApplied,refused=scaleRefused,reason=scaleReason,
+        auraTileSize=auraTileSize,auraScaleReason=auraScaleReason}
 end
 
 -- Native event rebase, not a timer/polling loop or protected-frame hook.

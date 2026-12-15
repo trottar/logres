@@ -524,7 +524,7 @@ function Logres:CaptureBugIncident()
         "controllerLegendReason", "controllerLegendLeased"})
     incident.snapshot.controllerScale = pickTraceStatus(ownedTraceStatus(function()
         return self.Layout.GetControllerScaleStatus()
-    end), {"factor","scaled","refused","reason"})
+    end), {"factor","scaled","refused","reason","auraTileSize","auraScaleReason"})
     incident.snapshot.activeQuest = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("ActiveQuest"):GetDebugStatus()
     end), {"presentationShown", "lastQuestID", "previewMode",
@@ -641,7 +641,7 @@ function Logres:CaptureBugIncident()
     end), {"playerShown", "playerVisible", "playerReason", "nativeActive",
         "nativeActivationReason", "stockPlayerHarmful", "stockPlayerPlacementReason",
         "stockPlacementRecoveries", "stockPlacementLastEvent", "stockRestrictionRegistered",
-        "stockStyleReason", "stockStyleCount", "stockStylePending",
+        "stockStyleReason", "stockStyleCount", "stockStylePending", "controllerStockScaleReason",
         "nativeScreenTargetEnabled", "nativeScreenTargetPending", "targetShown", "targetHelpfulShown", "targetHarmfulShown"})
     incident.snapshot.playerHelpful = pickTraceStatus(ownedTraceStatus(function()
         return self:GetModule("PlayerHelpfulAuras"):GetDebugStatus()

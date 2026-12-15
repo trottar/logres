@@ -742,6 +742,7 @@ function StatusAuras:GetDebugStatus()
         stockPlacementLastEvent = self.nativeDebuffs and self.nativeDebuffs.stockPlacementLastEvent,
         stockRestrictionRegistered = self.stockRestrictionRegistered == true,
         stockStyleReason = self.nativeDebuffs and self.nativeDebuffs.stockStyleReason,
+        controllerStockScaleReason = self.nativeDebuffs and self.nativeDebuffs.controllerStockScaleReason,
         stockStyleCount = self.nativeDebuffs and self.nativeDebuffs.stockStyleCount or 0,
         stockStylePending = self.nativeDebuffs and self.nativeDebuffs.stockStylePending == true,
         nativeReason = self.nativeReason,
@@ -818,6 +819,10 @@ function StatusAuras:OnInitialize()
                 and Logres:GetPreferences().immersionEnabled == true then
                 Logres.NativeDebuffs.ReconcileStockPlayerHarmful(self.nativeDebuffs, event)
                 Logres.NativeDebuffs.ReconcileStockPlayerStyle(self.nativeDebuffs, true, event)
+                if self.nativeDebuffs and Logres.NativeDebuffs.ReconcileControllerStockScale
+                    and (self.nativeDebuffs.controllerStockSize or self.nativeDebuffs.controllerStockScale) then
+                    Logres.NativeDebuffs.ReconcileControllerStockScale(self.nativeDebuffs,self.nativeDebuffs.controllerStockSize)
+                end
             end
             return
         end
