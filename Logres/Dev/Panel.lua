@@ -2333,7 +2333,7 @@ local function controllerLayoutPositions()
     end
     return positions
 end
-local function controllerLayoutPlan(width,height,style,positions)
+local function controllerLayoutBasePlan(width,height,style,positions)
     if type(width)~="number" or type(height)~="number" or width~=width or height~=height
         or width<640 or height<480 or width>10000 or height>10000 then return nil,"viewport-unavailable" end
     local size,gap,art=style.buttonSize,style.buttonGap,style.artOverscan
@@ -2395,6 +2395,46 @@ local function controllerLayoutPlan(width,height,style,positions)
         byKey[recipe.key]=group;result[#result+1]=group
     end
     return result,"ready"
+end
+
+-- P0636: grow the accepted P0635 preview about its existing centres, not
+-- about the old keyboard envelope. Keep the exact keyboard guides unchanged.
+-- Limit only the extra growth at a screen edge or neighbouring group; a
+-- cramped viewport must never shrink a previously admitted P0635 group.
+local CONTROLLER_PREVIEW_GROWTH=1.15
+local function controllerLayoutPlan(width,height,style,positions)
+    local groups,reason=controllerLayoutBasePlan(width,height,style,positions)
+    if not groups then return nil,reason end
+    local growth={}
+    for i,g in ipairs(groups) do
+        growth[i]=math.max(0,math.min(CONTROLLER_PREVIEW_GROWTH-1,
+            2*(math.min(g.x,width-g.x)-3)/g.w-1,
+            2*(math.min(g.y,height-g.y)-3)/g.h-1))
+    end
+    local function fraction(distance,a,b,ga,gb)
+        local room=distance-2-(a+b)/2
+        if room<0 then return -1 end
+        local extra=(a*ga+b*gb)/2
+        return extra>0 and math.min(1,room/extra) or 1
+    end
+    for i,g in ipairs(groups) do
+        for j=1,i-1 do
+            local q=groups[j]
+            local x=fraction(math.abs(g.x-q.x),g.w,q.w,growth[i],growth[j])
+            local y=fraction(math.abs(g.y-q.y),g.h,q.h,growth[i],growth[j])
+            -- Baseline already proved separation on at least one axis.
+            -- Later reductions cannot invalidate a previously safe pair.
+            local allowed=math.max(0,math.min(1,math.max(x,y)))
+            growth[i]=growth[i]*allowed;growth[j]=growth[j]*allowed
+        end
+    end
+    for i,g in ipairs(groups) do
+        local factor=1+growth[i]
+        g.w,g.h,g.size,g.gap,g.art=g.w*factor,g.h*factor,g.size*factor,g.gap*factor,g.art*factor
+        for _,tile in ipairs(g.tiles) do tile.x,tile.y=tile.x*factor,tile.y*factor end
+        for _,centre in ipairs(g.centres) do centre.x,centre.y=centre.x*factor,centre.y*factor end
+    end
+    return groups,"ready"
 end
 
 local CONTROLLER_SAMPLE_ICONS={

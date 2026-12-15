@@ -1,0 +1,26 @@
+P0636 Enlarge controller preview within approved anchors
+Verified baseline: 380c48dc6273deeba80b6e07fa5fa5bc9eb4e4be
+Candidate runtime version: 0.0.491-dev
+PREWRITE: 470/470 STATIC PASS
+POSTWRITE: 470/470 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0636_HUD_GROWTH.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0636_controller_preview_growth_contract.py
+tools/test_p0634_controller_hud_preview.lua
+P0636_MANIFEST.txt

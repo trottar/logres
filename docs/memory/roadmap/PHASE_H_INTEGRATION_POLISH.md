@@ -3041,3 +3041,6 @@ P0633 `b8e9fd5` verified; user reports works great, scoped visible flash PASS; n
 
 ## P0635 — Controller preview anchor correction and pet radial (2026-12-14)
 P0634 `a8edb4f` verified; screenshot lower-left clipping and offscreen right clusters, user requests actual keyboard anchors and pet radial. L-098 preview visual FAIL. P0635 isolates inert canvas from scaled DevPanel, uses six exact owned anchor centres/zero offsets, keeps bounds and lifecycle, adds native-source six-direction mock pet radial at classPet anchor. No live action/anchor/binding changes. Visual client UNVERIFIED. Evidence: docs/memory/evidence/P0635_HUD_ANCHORS.md.
+
+## P0636 — Controller preview size refinement (2026-12-14)
+P0635 `380c48d` verified; user approves placement, requests about 15% larger. L-098 preview placement scoped PASS; live OPEN. P0636 preserves accepted base plan, six centres and keyboard guides; adds up to 15% proportional growth, only clamped by screen and group clearance. No native or live action changes. Client visual UNVERIFIED. Evidence: docs/memory/evidence/P0636_HUD_GROWTH.md.
