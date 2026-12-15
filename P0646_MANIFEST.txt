@@ -1,0 +1,26 @@
+P0646 Controller helpful aura clearance
+Verified baseline: b45b8f8c96073ec53c4881bf4f98a2f1f1759f09
+Candidate runtime version: 0.0.501-dev
+PREWRITE: 478/478 STATIC PASS
+POSTWRITE: 478/478 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Core/Bootstrap.lua
+Logres/Integration/Layout.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0646_BUFF_CLEARANCE.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/test_p0619_controller_layout.lua
+tools/test_p0634_controller_hud_preview.lua
+P0646_MANIFEST.txt

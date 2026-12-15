@@ -4,6 +4,8 @@ local function file(path) local f=assert(io.open(repo.."/"..path));local s=f:rea
 local source=file("Logres/Integration/Layout.lua")
 local layout=assert(source:match("(local ACTION_BAR_LAYOUT = .-)\n%-%- Check the authored"))
 local Layout={};assert(load("local Layout=...\n"..layout))(Layout)
+local buffX,buffY=source:match('CONTROLLER_HELPFUL_RULE = { id = "player%-buff", x = ([%d.]+), y = ([%d.]+) }')
+assert(buffX and buffY);buffX,buffY=tonumber(buffX)/100,tonumber(buffY)/100
 local style={buttonSize=42,buttonGap=5,artOverscan=2,iconInset=4,assets={frame="sample.tga",checked="checked.tga",flash="flash.tga"}}
 local secret={}
 local combat=false
@@ -95,6 +97,9 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},
         assert(g.anchor==old.anchor and math.abs(g.x-old.x-g.dx)<.001 and math.abs(g.y-old.y-g.dy)<.001,"anchor or offset mismatch")
         if g.key=="utility" or g.key=="bar5" then
             assert(g.x-g.w/2>=w*.65-.001,"utility left approved lane")
+            -- 36px first icon plus 2px legacy overscan. All later rows grow up.
+            assert(h*buffY+20+8<=g.y-g.h/2,"helpful row overlaps controller utility envelope")
+            assert(w*buffX+4*36+3*7<=w,"helpful row offscreen")
         else assert(g.x+g.w/2<=w*.48+.001,"combat/pet left approved lane") end
         if math.abs(g.dx)+math.abs(g.dy)>.001 then moved=moved+1 end
         assert(g.keyboardW==old.keyboardW and g.keyboardH==old.keyboardH,"guide changed")

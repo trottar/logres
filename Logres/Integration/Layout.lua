@@ -437,12 +437,16 @@ local h2Placement = { active = false, reason = "not-attempted", anchors = 0 }
 -- P0619: controller-only alternate resource lane. The secure self-menu
 -- and resource art share this owned anchor; never move either separately.
 local CONTROLLER_RESOURCE_RULE = { id = "resource", x = 50.0, y = 97.3 }
+-- P0646: keep the upward-growing helpful grid above the right utility
+-- cluster in controller mode. Both helpful renderers follow passiveStatus.
+local CONTROLLER_HELPFUL_RULE = { id = "player-buff", x = 83.6, y = 65.0 }
 local controllerResourceWanted = false
 local controllerResourceApplied = false
 local controllerResourceReason = "keyboard-lane"
 
 local function resourceLaneRule(key, rule)
     if key == "playerReaction" and controllerResourceWanted then return CONTROLLER_RESOURCE_RULE end
+    if key == "passiveStatus" and controllerResourceWanted then return CONTROLLER_HELPFUL_RULE end
     return rule
 end
 
@@ -507,8 +511,8 @@ function Layout.ApplyApprovedV4()
 end
 
 -- Existing viewport reconciliation reapplies the chosen lane; no new timer
--- or independent geometry read of the native crossbar. Change only this
--- one anchor on a successful ownership edge, including keyboard return.
+-- or independent geometry read of the native crossbar. Move the two owned
+-- anchors together on a successful ownership edge, including keyboard return.
 function Layout.SetControllerResourceLane(wanted)
     if type(InCombatLockdown) ~= "function" or InCombatLockdown() then return false, "combat-deferred" end
     wanted = wanted == true
@@ -525,14 +529,18 @@ function Layout.SetControllerResourceLane(wanted)
         return ok, controllerResourceReason
     end
     local anchor = anchors.playerReaction
-    local function place(rule)
-        anchor:ClearAllPoints()
-        anchor:SetPoint("CENTER", UIParent, "TOPLEFT", viewport.width * rule.x / 100,
+    local function placeOne(frame, rule)
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", UIParent, "TOPLEFT", viewport.width * rule.x / 100,
             -viewport.height * rule.y / 100)
     end
-    if not pcall(place, resourceLaneRule("playerReaction", H2_APPROVED_ANCHORS.playerReaction)) then
+    local function place()
+        placeOne(anchor, resourceLaneRule("playerReaction", H2_APPROVED_ANCHORS.playerReaction))
+        placeOne(anchors.passiveStatus, resourceLaneRule("passiveStatus", H2_APPROVED_ANCHORS.passiveStatus))
+    end
+    if not pcall(place) then
         controllerResourceWanted = previous
-        local restored = pcall(place, resourceLaneRule("playerReaction", H2_APPROVED_ANCHORS.playerReaction))
+        local restored = pcall(place)
         if not restored then pcall(restoreOriginalLayoutAnchors); h2Placement.active = false end
         controllerResourceReason = restored and "resource-move-refused-restored" or "resource-move-restore-refused"
         return false, controllerResourceReason

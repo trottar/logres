@@ -24,16 +24,27 @@ local function loadSource(p)assert(loadfile(root..'/'..p,'t',env))(nil,L)end
 loadSource('Logres/Integration/Layout.lua');loadSource('Logres/Actions/Context.lua')
 local layout,ctx=L.Layout,mods.ActionContext
 local a=layout.GetAnchor('playerReaction');local other=layout.GetAnchor('contextXP')
+local buff=layout.GetAnchor('passiveStatus')
+local function buffAt(n)
+ assert(math.abs(buff.points[4]-.836*parent.width)<1e-6,'buff horizontal anchor changed')
+ assert(math.abs(buff.points[5]+n*parent.height)<1e-6,'buff lane mismatch')
+end
 local function y(n,h)assert(math.abs(a.points[5]+n*(h or parent.height))<1e-6,'resource lane mismatch')end
-assert(layout.GetH2PlacementStatus().active);y(.9);local xp=other.points
+assert(layout.GetH2PlacementStatus().active);y(.9);buffAt(.78);local xp=other.points
 local hud,menu=frame(),frame();assert(layout.Bind(hud,'playerReaction'));assert(layout.Bind(menu,'playerReaction'));assert(hud.points[2]==a and menu.points[2]==a)
-assert(layout.SetControllerResourceLane(true));y(.973);assert(other.points==xp,'unrelated anchor moved')
+assert(layout.SetControllerResourceLane(true));y(.973);buffAt(.65);assert(other.points==xp,'unrelated anchor moved')
 local count=writes;assert(layout.SetControllerResourceLane(true));assert(writes==count)
 locked=true;assert(not layout.SetControllerResourceLane(false));assert(writes==count);locked=false
-parent.width,parent.height=1917,1198;layoutEvents[1]();y(.973);assert(layout.GetControllerResourceStatus()=='controller-bottom-lane')
-assert(layout.SetControllerResourceLane(false));y(.9)
+parent.width,parent.height=1917,1198;layoutEvents[1]();y(.973);buffAt(.65);assert(layout.GetControllerResourceStatus()=='controller-bottom-lane')
+assert(layout.SetControllerResourceLane(false));y(.9);buffAt(.78)
 failure=a;assert(not layout.SetControllerResourceLane(true));y(.9);assert(layout.GetControllerResourceStatus()=='resource-move-refused-restored')
-assert(layout.SetControllerResourceLane(true));y(.973);assert(layout.SetControllerResourceLane(false));y(.9)
+assert(layout.SetControllerResourceLane(true));y(.973);buffAt(.65);assert(layout.SetControllerResourceLane(false));y(.9);buffAt(.78)
+-- Failure after the first anchor was written must roll both back.
+failure=buff;assert(not layout.SetControllerResourceLane(true));y(.9);buffAt(.78)
+assert(layout.GetControllerResourceStatus()=='resource-move-refused-restored')
+assert(layout.SetControllerResourceLane(true));y(.973);buffAt(.65)
+failure=buff;assert(not layout.SetControllerResourceLane(false));y(.973);buffAt(.65)
+assert(layout.SetControllerResourceLane(false));y(.9);buffAt(.78)
 -- Legend anchor lease refuses unknown/protected/custom roots before writes.
 local reads,nativeWrites=0,0;local protect,forbid,bad,failSet,failClear=false,false,false,false,false
 local function legend()
@@ -74,6 +85,6 @@ local right=env.GamepadMainActionBarFrame.PageUnit.TopCenteredAnchor.Bar.Right
 right.ActionButton2=secret;assert(not L:ControllerChartTargetMenuReady());right.ActionButton2={}
 env.GetBuildInfo=function()return '1.60.1','71347'end;assert(not L:ControllerChartTargetMenuReady());count=nativeWrites;acquire();assert(nativeWrites==count)
 env.GetBuildInfo=function()return '1.60.1','71346'end
-ctx:ReconcileControllerPresentation(true);y(.973);assert(f2.anchor[5]==-230)
-ctx:ReconcileControllerPresentation(false);y(.9);assert(f2.anchor[5]==-5)
+ctx:ReconcileControllerPresentation(true);y(.973);buffAt(.65);assert(f2.anchor[5]==-230)
+ctx:ReconcileControllerPresentation(false);y(.9);buffAt(.78);assert(f2.anchor[5]==-5)
 print('P0619 actual-source resource shared anchor, viewport reflow, rollback, legend ordinary capability/rollback/restore/external anchor, native chart menu gate PASS')
