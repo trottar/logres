@@ -62,23 +62,23 @@ end
 local p=file("Logres/Dev/Panel.lua")
 local body=assert(p:match("(%-%- P0634: inert controller action layout preview.-)%-%- End P0634 controller action layout preview%."))
 local plan,positions,basePlan=assert(load("local Panel,Logres,UIParent,CreateFrame,mapOrdinary=...\n"..body.."\nreturn controllerLayoutPlan,controllerLayoutPositions,controllerLayoutBasePlan"))(Panel,Logres,root,function(k,_,parent,t) return frame(k,parent,t) end,function(v) return v~=secret end)
-for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1280,720},{2560,1440},{3440,1440}}) do
+for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1536,960},{1280,720},{2560,1440},{3440,1440}}) do
     local w,h=table.unpack(dims);configure(w,h);local pos=assert(positions());local groups,why=plan(w,h,style,pos);assert(groups,why);assert(#groups==6)
     local base=assert(basePlan(w,h,style,pos))
-    local prior={};local grew,full=0,0
+    local prior={};local moved=0
     for i,g in ipairs(groups) do
         local old=base[i];local factor=g.size/old.size
-        assert(factor>=1-.000001 and factor<=1.15+.000001,"growth bounds")
-        assert(g.x==old.x and g.y==old.y and g.anchor==old.anchor,"growth moved anchor")
+        assert(math.abs(factor-1.15)<.000001,"every group must grow exactly 15%")
+        assert(g.anchor==old.anchor and math.abs(g.x-old.x-g.dx)<.001 and math.abs(g.y-old.y-g.dy)<.001,"anchor or offset mismatch")
+        assert(math.abs(g.dx)<=w*.08+.001 and math.abs(g.dy)<=h*.08+.001,"left approved neighborhood")
+        if math.abs(g.dx)+math.abs(g.dy)>.001 then moved=moved+1 end
         assert(g.keyboardW==old.keyboardW and g.keyboardH==old.keyboardH,"guide changed")
         assert(math.abs(g.w-old.w*factor)<.001 and math.abs(g.h-old.h*factor)<.001)
-        if factor>1.00001 then grew=grew+1 end
-        if factor>1.14999 then full=full+1 end
         for k,t in ipairs(g.tiles) do
             assert(math.abs(t.x-old.tiles[k].x*factor)<.001 and math.abs(t.y-old.tiles[k].y*factor)<.001)
         end
         local spec=g.key=="pet" and {xPercent=9,yPercent=50} or Layout.GetActionBarSpec(g.key)
-        assert(math.abs(g.x-w*spec.xPercent/100)<.001 and math.abs(g.y-h*spec.yPercent/100)<.001,"centre drift")
+        assert(math.abs(g.x-g.dx-w*spec.xPercent/100)<.001 and math.abs(g.y-g.dy-h*spec.yPercent/100)<.001,"anchor drift")
         assert(g.anchor==anchors[anchorKeys[g.key]])
         assert(g.x-g.w/2>=2.99 and g.y-g.h/2>=2.99 and g.x+g.w/2<=w-2.99 and g.y+g.h/2<=h-2.99,"bounds")
         assert(#g.tiles==((g.key=="bar5" or g.key=="pet") and 6 or 8));assert(g.size>=16)
@@ -97,15 +97,15 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1280,720},{2560,1440},
         for _,q in ipairs(prior) do assert(math.abs(g.x-q.x)>=(g.w+q.w)/2+1.99 or math.abs(g.y-q.y)>=(g.h+q.h)/2+1.99,"group overlap") end
         prior[#prior+1]=g
     end
-    assert(grew>=2 and full>=1,"no useful enlargement")
-    print(string.format("P0636 %dx%d growth:",w,h),table.concat((function() local a={} for i,g in ipairs(groups) do a[i]=g.key.."="..string.format("%.1f%%",100*(g.size/base[i].size-1)) end return a end)()," "))
+    if w==1920 or w==1917 or w==1280 then assert(moved>0,"expected local displacement") end
+    print(string.format("P0637 %dx%d growth:",w,h),table.concat((function() local a={} for i,g in ipairs(groups) do a[i]=g.key.."="..string.format("%.1f%% (%.1f,%.1f)",100*(g.size/base[i].size-1),g.dx,g.dy) end return a end)()," "))
 end
 configure(640,480);assert(not plan(640,480,style,assert(positions())));assert(not plan(0,0,style));assert(not plan(0/0,1080,style))
 configure(1920,1080)
 -- Move an actual owned anchor independently of its authored percent;
 -- preview must follow it, not a second nominal-coordinate table.
 local a=anchors.primaryActions;a.cy=a.cy+15
-local pos=assert(positions());local g=assert(plan(1920,1080,style,pos));assert(math.abs(g[2].y-795)<.001)
+local pos=assert(positions());local g=assert(plan(1920,1080,style,pos));assert(math.abs(g[2].y-g[2].dy-795)<.001)
 configure(1920,1080)
 a.cx=secret;assert(not positions());configure(1920,1080)
 a.scale=0;assert(not positions());a.scale=nil
@@ -116,12 +116,15 @@ root.w=secret;assert(not Panel:OpenControllerLayoutPreview());root.w=1920
 assert(Panel:OpenControllerLayoutPreview());local v=Panel.controllerLayoutPreview;assert(v.shown and events==6 and subscribed==1)
 assert(v.groups.primary.alpha==1 and v.groups.secondary.alpha==.85 and v.groups.bar4.alpha==.85 and v.groups.pet.alpha==.85)
 -- Regression: panel has the real 1.25x P0620 scale; canvas must use root
--- scale, and every group/guide must bind to the exact live anchor at zero.
+-- scale; guides remain at zero and groups receive only the planned local offset.
 assert(v.parent==root and v:GetEffectiveScale()==root:GetEffectiveScale())
 assert(Panel.frame:GetEffectiveScale()~=v:GetEffectiveScale())
+local expected=assert(plan(1920,1080,style,assert(positions())))
+local byKey={};for _,g in ipairs(expected) do byKey[g.key]=g end
 for key,group in pairs(v.groups) do
     local anchor=anchors[anchorKeys[key]]
-    for _,f in ipairs({group,v.guides[key]}) do local pt=f.points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==0 and pt[5]==0) end
+    local g=byKey[key];local pt=group.points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==g.dx and pt[5]==-g.dy)
+    pt=v.guides[key].points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==0 and pt[5]==0)
 end
 assert(#v.groups.pet.tiles==6 and v.groups.pet.labels[1].text=="Pet")
 local controls={};for _,f in ipairs(objects) do if f.kind=="Button" then controls[f.text]=f end end

@@ -5,7 +5,7 @@ import os, shutil, subprocess
 R=Path(__file__).resolve().parents[1]
 p=(R/'Logres/Dev/Panel.lua').read_text()
 b=p.split('-- P0634: inert controller action layout preview.',1)[1].split('-- End P0634 controller action layout preview.',1)[0]
-for token in ('GetActionBarSpec(recipe.key)','controllerLayoutPositions()','local x,y=position.x,position.y','group:SetPoint("CENTER",item.anchor,"CENTER",0,0)' ,'shape="stack"','shape="pair"','style.assets.frame','CONTROLLER_CORE_LABELS','CONTROLLER_OTHER_LABELS','preview-overlap:','CanPreview()','view:UnregisterAllEvents()','PLAYER_REGEN_DISABLED','SubscribePreferences','preview-setup-refused-until-reload'):
+for token in ('GetActionBarSpec(recipe.key)','controllerLayoutPositions()','local x,y=position.x,position.y','group:SetPoint("CENTER",item.anchor,"CENTER",item.dx,-item.dy)' ,'shape="stack"','shape="pair"','style.assets.frame','CONTROLLER_CORE_LABELS','CONTROLLER_OTHER_LABELS','preview-overlap:','CanPreview()','view:UnregisterAllEvents()','PLAYER_REGEN_DISABLED','SubscribePreferences','preview-setup-refused-until-reload'):
     assert token in b,token
 for token in ('SecureActionButton','CheckButton','SetAttribute(','GetAttribute(','SetOverrideBinding','ClearOverrideBindings','SetBinding(','SaveBindings','C_Timer','OnUpdate','SetParent(','GamepadMainActionBarFrame','GamepadMode:','HideUIPanel','GetActionInfo(','EnableGamePad'):
     assert token not in b,token

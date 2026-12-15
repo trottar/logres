@@ -2397,42 +2397,52 @@ local function controllerLayoutBasePlan(width,height,style,positions)
     return result,"ready"
 end
 
--- P0636: grow the accepted P0635 preview about its existing centres, not
--- about the old keyboard envelope. Keep the exact keyboard guides unchanged.
--- Limit only the extra growth at a screen edge or neighbouring group; a
--- cramped viewport must never shrink a previously admitted P0635 group.
+-- P0637: full 15% enlargement of every P0635 group. Only the mock
+-- clusters may move; preserve the exact keyboard anchors and guides.
 local CONTROLLER_PREVIEW_GROWTH=1.15
 local function controllerLayoutPlan(width,height,style,positions)
     local groups,reason=controllerLayoutBasePlan(width,height,style,positions)
     if not groups then return nil,reason end
-    local growth={}
-    for i,g in ipairs(groups) do
-        growth[i]=math.max(0,math.min(CONTROLLER_PREVIEW_GROWTH-1,
-            2*(math.min(g.x,width-g.x)-3)/g.w-1,
-            2*(math.min(g.y,height-g.y)-3)/g.h-1))
-    end
-    local function fraction(distance,a,b,ga,gb)
-        local room=distance-2-(a+b)/2
-        if room<0 then return -1 end
-        local extra=(a*ga+b*gb)/2
-        return extra>0 and math.min(1,room/extra) or 1
-    end
-    for i,g in ipairs(groups) do
-        for j=1,i-1 do
-            local q=groups[j]
-            local x=fraction(math.abs(g.x-q.x),g.w,q.w,growth[i],growth[j])
-            local y=fraction(math.abs(g.y-q.y),g.h,q.h,growth[i],growth[j])
-            -- Baseline already proved separation on at least one axis.
-            -- Later reductions cannot invalidate a previously safe pair.
-            local allowed=math.max(0,math.min(1,math.max(x,y)))
-            growth[i]=growth[i]*allowed;growth[j]=growth[j]*allowed
-        end
-    end
-    for i,g in ipairs(groups) do
-        local factor=1+growth[i]
+    local placed={}
+    local clearance=3
+    local function clamp(v,lo,hi) return math.max(lo,math.min(hi,v)) end
+    -- Place the bottom utility strip before the upper utility diamonds so
+    -- the diamonds can move upward instead of crowding the bottom edge.
+    for _,index in ipairs({1,2,3,5,4,6}) do
+        local g=groups[index]
+        local factor=CONTROLLER_PREVIEW_GROWTH
         g.w,g.h,g.size,g.gap,g.art=g.w*factor,g.h*factor,g.size*factor,g.gap*factor,g.art*factor
         for _,tile in ipairs(g.tiles) do tile.x,tile.y=tile.x*factor,tile.y*factor end
         for _,centre in ipairs(g.centres) do centre.x,centre.y=centre.x*factor,centre.y*factor end
+        local ox,oy=g.x,g.y
+        local minX,maxX=3+g.w/2,width-3-g.w/2
+        local minY,maxY=3+g.h/2,height-3-g.h/2
+        if minX>maxX or minY>maxY then return nil,"full-growth-no-space:"..g.key end
+        -- Nearest feasible point among the original centre, screen limits,
+        -- and the edges of forbidden rectangles around already placed groups.
+        -- L2 is placed first, so primary moves inward rather than shrinking.
+        local xs={clamp(ox,minX,maxX),minX,maxX}
+        local ys={clamp(oy,minY,maxY),minY,maxY}
+        for _,q in ipairs(placed) do
+            local x=(g.w+q.w)/2+clearance
+            local y=(g.h+q.h)/2+clearance
+            xs[#xs+1]=clamp(q.x-x,minX,maxX);xs[#xs+1]=clamp(q.x+x,minX,maxX)
+            ys[#ys+1]=clamp(q.y-y,minY,maxY);ys[#ys+1]=clamp(q.y+y,minY,maxY)
+        end
+        local bestX,bestY,bestCost
+        for _,x in ipairs(xs) do for _,y in ipairs(ys) do
+            -- Keep the approved general region; do not move to another HUD lane.
+            local valid=math.abs(x-ox)<=width*.08 and math.abs(y-oy)<=height*.08
+            for _,q in ipairs(placed) do
+                if math.abs(x-q.x)<(g.w+q.w)/2+2.99 and math.abs(y-q.y)<(g.h+q.h)/2+2.99 then valid=false;break end
+            end
+            local cost=(x-ox)^2+(y-oy)^2
+            if valid and (not bestCost or cost<bestCost) then bestX,bestY,bestCost=x,y,cost end
+        end end
+        if not bestCost then return nil,"full-growth-no-local-fit:"..g.key end
+        g.x,g.y=bestX,bestY
+        g.dx,g.dy=bestX-ox,bestY-oy
+        placed[#placed+1]=g
     end
     return groups,"ready"
 end
@@ -2546,7 +2556,7 @@ function Panel:OpenControllerLayoutPreview()
         view.status:ClearAllPoints();view.status:SetPoint("CENTER",view,"BOTTOM",0,h*.10)
         for _,item in ipairs(plan) do
             local group=view.groups[item.key];group:SetSize(item.w,item.h);group:ClearAllPoints()
-            group:SetPoint("CENTER",item.anchor,"CENTER",0,0)
+            group:SetPoint("CENTER",item.anchor,"CENTER",item.dx,-item.dy)
             local guide=view.guides[item.key];guide:SetSize(item.keyboardW,item.keyboardH);guide:ClearAllPoints()
             guide:SetPoint("CENTER",item.anchor,"CENTER",0,0);guide:Hide()
             for i,node in ipairs(item.tiles) do

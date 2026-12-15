@@ -3135,3 +3135,6 @@ P0634 `a8edb4f` verified; screenshot lower-left clipping and offscreen right clu
 
 ## P0636 — Controller preview size refinement (2026-12-14)
 P0635 `380c48d` verified; user approves placement, requests about 15% larger. L-098 preview placement scoped PASS; live OPEN. P0636 preserves accepted base plan, six centres and keyboard guides; adds up to 15% proportional growth, only clamped by screen and group clearance. No native or live action changes. Client visual UNVERIFIED. Evidence: docs/memory/evidence/P0636_HUD_GROWTH.md.
+
+## P0637 — Full controller preview growth (2026-12-14)
+P0636 `131b7f2` verified; user rejects small/clamped growth, placement remains approved. L-098 size FAIL/PARTIAL; live OPEN. P0637 all six exactly +15% versus P0635; minimal preview-only local shifts, fixed keyboard guides/anchors, no live action changes. Client visual UNVERIFIED. Evidence: docs/memory/evidence/P0637_HUD_FULL_GROWTH.md.
