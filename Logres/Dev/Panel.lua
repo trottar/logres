@@ -2656,6 +2656,13 @@ local function controllerApplyPlan(view,plan,style)
                 label:SetPoint("CENTER",group,"CENTER",item.centres[i].x,-item.centres[i].y)
                 label:SetText(item.key=="primary" and (i==1 and "D-pad" or "Face") or (item.key=="utility" and (i==1 and "L2" or "R2") or item.caption));label:Show()
                 local font=label:GetFont();label:SetFont(font,math.max(7,math.min(12,item.size*.32)),"OUTLINE")
+            elseif item.centres[i] and item.touchLayout and item.key~="primary" then
+                -- P0654: label the two empty centres of each modifier layer.
+                label:SetPoint("CENTER",group,"CENTER",item.centres[i].x,-item.centres[i].y)
+                label:SetText(item.key=="utility" and "R2+L2" or item.caption)
+                label:SetWidth(item.size-2);label:SetWordWrap(false)
+                local font=label:GetFont();label:SetFont(font,math.max(7,math.min(11,item.size*.24)),"OUTLINE")
+                label:Show()
             else label:Hide() end
         end
     end

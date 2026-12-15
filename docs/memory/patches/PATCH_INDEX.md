@@ -2123,3 +2123,6 @@ P0652 user supersedes P0639 placement with sketch and reference: left L2/R2 pair
 
 ## P0653 — Controller corner placement (2026-12-15)
 P0652 `5adc6113` verified; user approves touching geometry but requests keyboard-like corner placement. P0653 prioritizes lower-left bounds before pet displacement, preserving size, contacts, slot identity, right utility and native behavior. L-098 OPEN; client UNVERIFIED. Evidence: docs/memory/evidence/P0653_CORNER.md.
+
+## P0654 — Controller modifier labels (2026-12-15)
+P0653 `fc5b2a94` verified; user screenshot accepts corner placement (scoped visual PASS), requests modifier labels and native crossbar removal. P0654 L2/R2/R2+L2 labels in the shared owned renderer; no geometry or input change. Native suppression BLOCKED pending complete cooldown, contextual and class-action coverage plus safe stock restoration. L-098 OPEN; docs/memory/evidence/P0654_LABELS.md.

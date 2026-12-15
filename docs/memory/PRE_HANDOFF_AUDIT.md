@@ -2931,3 +2931,6 @@ Verified P0650 main `c4daef6`, reuse exact reconstructed P0650 and prepared P065
 
 ## P0653 — Controller corner placement (2026-12-15)
 Verified P0652 main 5adc6113 and clean tracked checkout. Reviewed actual P0652 lattice and P0639 size contracts; retain historical tests and add exact left/bottom edge assertions in shared eight-viewport fixture. Only the solver preference changes; no native/protected operations. Full candidate checker suite and diff hygiene enforced by canonical builder; client UNVERIFIED.
+
+## P0654 — Controller modifier labels (2026-12-15)
+Verified P0653 main fc5b2a94 and clean tracked checkout. Reviewed P0652 checker and P0634 shared actual-source test; only empty modifier centre assertion superseded. Retain primary blank, geometry, size and contacts. Actual-source label fixtures cover preview and live shared ApplyPlan. Exact 71427 native XML/Lua, P0640/P0644/P0650 owner and fallback limits reviewed; no stock mutation admitted. Canonical full candidate suite and diff hygiene required; client UNVERIFIED.

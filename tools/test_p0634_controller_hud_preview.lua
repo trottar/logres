@@ -207,10 +207,26 @@ for key,group in pairs(v.groups) do
     pt=v.guides[key].points[1];assert(pt[1]=="CENTER" and pt[2]==anchor and pt[3]=="CENTER" and pt[4]==0 and pt[5]==0)
 end
 assert(#v.groups.pet.tiles==6 and v.groups.pet.labels[1].text=="Pet")
-for _,key in ipairs({"primary","secondary","bar4","utility"}) do for _,label in ipairs(v.groups[key].labels) do assert(not label.shown,"P0652 empty cross centre") end end
+local function checkModifierLabels(view,plan)
+    local captions={secondary="L2",bar4="R2",utility="R2+L2"}
+    for _,g in ipairs(plan) do
+        local group=view.groups[g.key]
+        if captions[g.key] then
+            for i,label in ipairs(group.labels) do
+                local point=label.points[1]
+                assert(label.shown and label.text==captions[g.key],"P0654 modifier identity")
+                assert(point[1]=="CENTER" and point[2]==group and point[3]=="CENTER" and point[4]==g.centres[i].x and point[5]==-g.centres[i].y,"P0654 centre anchor")
+            end
+        elseif g.key=="primary" then
+            for _,label in ipairs(group.labels) do assert(not label.shown,"P0654 primary stays unlabelled") end
+        end
+    end
+end
+checkModifierLabels(v,expected)
 -- Same view factory/painter accepts real model rows without mock residue.
 local visual=Logres.ControllerHUDVisual;local duration={}
 local live=frame("Frame",root);visual.Build(live,style);visual.ApplyPlan(live,assert(visual.Plan()),style)
+checkModifierLabels(live,assert(visual.Plan()))
 visual.Paint(live,{primary={{texture=123456,count="3",glyph="gamepad-ps-dpadleft-normal",duration=duration,active=true,color={.95,.28,.24}},[5]={label="Use",glyph="gamepad-ps-buttonsquare-normal"}},pet={[6]={texture=654321,active=true}}})
 local first=live.groups.primary.tiles[1];assert(first.w==v.groups.primary.tiles[1].w and first.icon.texture==123456 and first.count.text=="3" and first.cooldown.duration==duration and first.cooldown.shown and first.active.shown)
 combat=true;visual.Paint(live,{primary={{texture=123456,duration=duration}}});assert(not first.cooldown.shown)
