@@ -186,6 +186,11 @@ restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(not h.view.
 h:OnEvent("ACTIONBAR_SLOT_CHANGED");assert(h.view.shown)
 combat=false;page=4;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown and h.reason=="native-special-or-unknown-page")
 page=3;active={};unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown and h.reason=="native-targeting-or-override-layer")
+unit.FriendlyTargetingActionBar={};unit.HostileTargetingActionBar={}
+active=unit.FriendlyTargetingActionBar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="targeting-friendly" and h.view.groups.primary.alpha==1)
+active=unit.HostileTargetingActionBar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="targeting-hostile" and h.view.groups.secondary.alpha==.85)
+combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.shown and h.layer=="targeting-hostile")
+combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.view.shown and h.layer=="targeting-hostile")
 active=unit.BottomCenteredAnchor.Bar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown and h.layer=="utility" and h.view.model.utility[8].slot==1083 and h.view.highlight=="utility")
 special=true;h:OnEvent("UPDATE_OVERRIDE_ACTIONBAR");assert(not h.view.shown);special=false
 wrongBinding=true;h:OnEvent("UPDATE_BINDINGS");assert(not h.view.shown and h.reason=="native-binding-layout-unverified");wrongBinding=false

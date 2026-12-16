@@ -15,7 +15,7 @@ for name,s in {
  'secure hide constant':'local NATIVE_HIDE = "hide"',
  'restore secure show state':'RegisterStateDriver(bar, "visibility", NATIVE_SHOW)',
  'pet unit restore':'UnregisterStateDriver(unit, "visibility")',
- 'Blizzard owner action update':'pcall(bar.OnEvent, bar, "PET_BAR_UPDATE")',
+ 'P0659 native event authority':'Native events, not addon Lua, adjust the stock pet buttons.',
  'Blizzard owner pet unit update':'pcall(unit.UpdateShownState, unit)',
  'Logres buttons remain primary':'function Trial:IsAcquired()\n    return false',
  'stock manual access':'function Trial:ToggleNativeAccess()',

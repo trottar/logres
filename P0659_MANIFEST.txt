@@ -1,0 +1,28 @@
+P0659 Preserve native pet events and targeting layer continuity
+Verified baseline: 4dbf89dee6a73d51c82d9eb266c592972540ae06
+Candidate runtime version: 0.0.514-dev
+PREWRITE: 489/489 STATIC PASS
+POSTWRITE: 489/489 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Immersion/PetBarVisibilityTrial.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0659_PET_TARGET.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0659_pet_targeting_contract.py
+tools/check_petbar_visibility_trial_contract.py
+tools/test_p0640_controller_live_hud.lua
+tools/test_p0641_controller_pet_yield.lua
+P0659_MANIFEST.txt

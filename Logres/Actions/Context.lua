@@ -2589,7 +2589,15 @@ function HUD:Source()
         if not bar then return nil,"native-layer-unavailable" end
         if active==bar then layer=spec.key end
     end
-    if not layer then return nil,"native-targeting-or-override-layer" end
+    -- P0659: these two exact static override bars preserve the normal
+    -- page; their native targeting controls remain visible and operative.
+    -- Do not claim an ability layer is active while either is selected.
+    if not layer then
+        local friendly,hostile=field(unit,"FriendlyTargetingActionBar"),field(unit,"HostileTargetingActionBar")
+        if friendly and active==friendly then layer="targeting-friendly"
+        elseif hostile and active==hostile then layer="targeting-hostile"
+        else return nil,"native-targeting-or-override-layer" end
+    end
     if not self.bindings then self.bindings=expectedBindings() end
     if not self.bindings then return nil,"native-binding-layout-unverified" end
     return {unit=unit,page=page,layer=layer}
@@ -2797,7 +2805,8 @@ function HUD:Refresh(reason)
         if reason=="PLAYER_REGEN_DISABLED" then combat=true elseif reason=="PLAYER_REGEN_ENABLED" then combat=false end
         for _,recipe in ipairs(Logres.ControllerHUDVisual.Recipes) do
             local selected=source.layer==recipe.key and source.layer~="primary"
-            self.view.groups[recipe.key]:SetAlpha((self.compare or combat) and (selected and 1 or recipe.alpha) or (selected and 1 or 0))
+            local targeting=source.layer=="targeting-friendly" or source.layer=="targeting-hostile"
+            self.view.groups[recipe.key]:SetAlpha((self.compare or combat or targeting) and (selected and 1 or recipe.alpha) or (selected and 1 or 0))
         end
         if not self.armed then return true end
         self.view:Show();if not self.armed then self.view:Hide();return true end

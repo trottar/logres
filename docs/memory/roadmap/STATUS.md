@@ -3198,3 +3198,6 @@ P0656 `7f98090c` verified; user accepts ally alignment. P0657 bounds native norm
 
 ## P0658 — Native controller auxiliary presentation (2026-12-15)
 P0657 `b68c68ff` verified; user screenshot accepts normal OOC crossbar concealment, requests native bottom pet flyouts instead of Logres ring and no green/red shoulder art. P0658 prefers native class controls with existing stock-first pet yield, retains stock legacy fallback for missing routes, hides exact six decorative shoulder textures only. L-098 OPEN; docs/memory/evidence/P0658_AUXILIARY.md.
+
+## P0659 — Controller pet and targeting continuity (2026-12-16)
+P0658 `4dbf89de` verified; #60022 session492 0.0.513-dev combat FAIL, Logres disarmed after 100 blocked events; taint identifies stock PetActionButton/Container:SetShown from native PET_BAR_UPDATE/PetAttack. L1/R1 targeting also rejected. P0659 native event authority, no synthetic pet update, retain exact friendly/hostile targeting display with native controls. L-098 OPEN; docs/memory/evidence/P0659_PET_TARGET.md.

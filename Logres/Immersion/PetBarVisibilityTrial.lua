@@ -98,6 +98,19 @@ function Trial:Ready()
     return true, "pet-controls-and-fallback-ready"
 end
 
+-- P0659: leave the native legacy action bar at its native owner when
+-- the user chose native controller pet flyouts. This prevents the bar
+-- from being repeatedly acquired/released during controller startup.
+local function nativePetStockMode()
+    if not Logres.ControllerCrossbar or Logres.ControllerCrossbar.preferNativePet~=true then return false end
+    if Logres.controllerKeyboardYielded==true then return true end
+    if not InputUtil or type(InputUtil.IsGamepadUIEnabled)~="function" or type(issecretvalue)~="function" then return false end
+    local ok,value=pcall(InputUtil.IsGamepadUIEnabled)
+    if not ok then return false end
+    local checked,secret=pcall(issecretvalue,value)
+    return checked and secret==false and value==true
+end
+
 -- A constant secure visibility state continues to suppress Blizzard
 -- presentation through combat. Do not use [combat] show; this was the
 -- explicitly rejected R2 implementation. Never touch Logres visibility.
@@ -113,7 +126,7 @@ function Trial:Arm()
     local bar, unit = _G.PetActionBar, _G.PetFrame
     -- Each registered surface is tracked individually so partial failure
     -- can always release whichever driver was installed.
-    if not self.barDriver then
+    if not self.barDriver and not nativePetStockMode() then
         if not pcall(RegisterStateDriver, bar, "visibility", NATIVE_HIDE) then
             self.failures = self.failures + 1
             self.lastError = "petbar-driver-arm-failed"
@@ -140,9 +153,9 @@ function Trial:Arm()
 end
 
 -- UnregisterStateDriver alone can leave statehidden set. First request
--- the secure "show" state, then remove our driver, then invoke the original
--- Blizzard visibility predicate out of combat. We do not inspect native
--- protected presentation values, only own registration flags.
+-- the secure "show" state, then remove our driver. P0659: the native
+-- event owner alone updates button membership; never call its event handler
+-- from addon Lua. No protected presentation values are inspected.
 -- P0641: release just the existing action-bar driver before yielding
 -- the keyboard pet cluster. The independent pet unit interaction remains.
 function Trial:ReleaseControllerActionBar()
@@ -157,7 +170,7 @@ function Trial:ReleaseControllerActionBar()
             return false
         end
         self.barDriver=false
-        if type(bar.OnEvent)=="function" then pcall(bar.OnEvent,bar,"PET_BAR_UPDATE") end
+        -- P0659: no synthetic PET_BAR_UPDATE or native event dispatch.
     end
     self.armed=false;self.pending=false;self.lastReason="controller-pet-stock-bar-restored"
     return true
@@ -180,10 +193,7 @@ function Trial:Release(reason)
             self.lastError = "petbar-driver-release-failed"
         else
             self.barDriver = false
-            -- Native event owner adjusts pet state; no forced Show.
-            if type(bar.OnEvent) == "function" then
-                pcall(bar.OnEvent, bar, "PET_BAR_UPDATE")
-            end
+            -- Native events, not addon Lua, adjust the stock pet buttons.
         end
     end
     if self.unitDriver then
@@ -238,6 +248,12 @@ function Trial:Reconcile(reason)
     if probe and probe.controllerPetYieldInProgress==true then return end
     if want and probe and probe.controllerRadialRestorePending==true then
         self:ReleaseControllerActionBar();return
+    end
+    if want and nativePetStockMode() and self.barDriver then
+        if not self:ReleaseControllerActionBar() then return end
+    elseif want and not nativePetStockMode() and self.armed and not self.barDriver
+        and not (probe and probe.controllerPetYielded==true) then
+        self.armed=false -- keyboard return reacquires the established driver
     end
     if want and probe and probe.controllerPetYielded==true then
         -- Keep the already-qualified pet unit row/interaction, but never
@@ -340,6 +356,7 @@ end
 function Trial:OnEnable()
     self.eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
     self.eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    pcall(self.eventFrame.RegisterEvent,self.eventFrame,"INPUT_DEVICE_INTERFACE_TRANSITION")
     self.eventFrame:RegisterEvent("PET_BAR_UPDATE")
     self.eventFrame:RegisterEvent("PET_UI_UPDATE")
     self.eventFrame:RegisterUnitEvent("UNIT_PET", "player")
