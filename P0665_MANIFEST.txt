@@ -1,0 +1,24 @@
+P0665 Co-locate native controller fallback with approved corner layout
+Verified baseline: 0ccfcefa0348220986690c1697752ead042186c7
+Candidate runtime version: 0.0.520-dev
+PREWRITE: 491/491 STATIC PASS
+POSTWRITE: 491/491 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0665.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/test_p0657_crossbar.lua
+P0665_MANIFEST.txt

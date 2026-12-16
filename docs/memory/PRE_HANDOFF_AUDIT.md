@@ -2964,3 +2964,6 @@ P0662 `0148fd9c` verified; #60424/#60430 0.0.517-dev modifier-owner-unadmitted:L
 
 ## P0664 — Combat cooldown qualification
 P0663 `4b1e1e9f` verified; #60513/#60520 0.0.518-dev modifier PASS OOC/combat, pet PASS, normal combat stock duplicates remain (P0657 fallback). P0664 direct owned combat cooldown transfer qualification, no native hooks or concealment expansion. L-098 OPEN; docs/memory/evidence/P0664.md. P0644 historical isolation source assertions preserved, explicit narrow branch added and fixture proves token forwarded without inspection. P0657 normal secure combat fallback unchanged. Exact candidate gate mandatory.
+
+## P0665 — Native corner fallback
+P0664 `0ccfcefa` verified; #60611 combat transfer 238, #60618 postcombat 1442, no failures, modifier/pet PASS; central combat stock duplicates FAIL. P0665 co-locates exact native normal controls with approved Logres corner tiles OOC; combat restores input/visual at corner, not center. L-098 OPEN; docs/memory/evidence/P0665.md. Historical secure combat restoration retained, native protected geometry only OOC with exact restoration tokens. Coordinate mapping mocked with original and corner geometry assertions; full candidate gate required.

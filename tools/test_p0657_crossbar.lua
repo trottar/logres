@@ -6,6 +6,14 @@ local function frame(mouse,alpha)
     local f={mouse=mouse or false,alpha=alpha or 1,children={},attrs={},refs={}}
     function f:IsForbidden() return false end;function f:IsProtected() return true end
     function f:IsMouseEnabled() return self.mouse end;function f:IsMouseClickEnabled() return self.mouse end;function f:IsMouseMotionEnabled() return self.mouse end
+    f.w,f.h=50,50;f.points={{"CENTER",f,"CENTER",0,0}}
+    function f:GetNumPoints() return #self.points end
+    function f:GetPoint(i) return table.unpack(self.points[i]) end
+    function f:GetSize() return self.w,self.h end
+    function f:GetEffectiveScale() return 1 end
+    function f:ClearAllPoints() assert(not locked);self.points={} end
+    function f:SetPoint(...) assert(not locked);self.points[#self.points+1]={...} end
+    function f:SetSize(w,h) assert(not locked);self.w=w;self.h=h end
     function f:GetAlpha() return self.alpha end;function f:GetChildren() return table.unpack(self.children) end
     function f:SetAlpha(v) assert(not locked or secure);writes=writes+1;if fail==self then fail=nil;error("injected") end;self.alpha=v end
     function f:EnableMouse(v) assert(not locked or secure);writes=writes+1;self.mouse=v end
@@ -14,14 +22,16 @@ local function frame(mouse,alpha)
     function f:SetFrameRef(k,v) assert(not locked);self.refs[k]=v end;function f:GetFrameRef(k) return self.refs[k] end
     return f
 end
-local driver;UIParent={}
+local driver;UIParent=frame(false);function UIParent:GetLeft() return 0 end;function UIParent:GetBottom() return 0 end
+function UIParent:GetSize() return 1000,800 end;function UIParent:GetEffectiveScale() return 1 end
+unpack=table.unpack
 function CreateFrame(_,_,_,template) assert(not locked and template=="SecureHandlerStateTemplate");driver=frame();return driver end
 function RegisterStateDriver(f,k,value) assert(f==driver and k=="logrescrossbar" and value=="[combat] combat; rest") end
 function UnregisterStateDriver(f,k) assert(not locked and f==driver and k=="logrescrossbar") end
 local unit={};local bars={};local buttons={};local containers={};local decor={}
 local artKeys={"LeftButtonFrame","RightButtonFrame","BackgroundFocus","IdentifierIcon","BackgroundWatermark"}
 for _,key in ipairs({"TopCenteredAnchor","LeftCenteredAnchor","RightCenteredAnchor","BottomCenteredAnchor"}) do
-    local bar=frame(true,.8);unit[key]={Bar=bar};bars[#bars+1]=bar
+    local bar=frame(true,.8);local anchor={Bar=bar};unit[key]=anchor;function bar:GetParent() return anchor end;bars[#bars+1]=bar
     for _,k in ipairs(artKeys) do
         local t=frame(false,.6);bar[k]=t;decor[#decor+1]=t
         function t:GetObjectType() return "Texture" end;function t:GetParent() return bar end
@@ -29,7 +39,7 @@ for _,key in ipairs({"TopCenteredAnchor","LeftCenteredAnchor","RightCenteredAnch
     for _,side in ipairs({"Left","Right"}) do
         local c=frame(false);bar[side]=c;bar.children[#bar.children+1]=c;containers[#containers+1]=c
         function c:GetParent() return bar end
-        for i=1,4 do local b=frame(true);c["ActionButton"..i]=b;c.children[#c.children+1]=b;buttons[#buttons+1]=b end
+        for i=1,4 do local b=frame(true);c["ActionButton"..i]=b;function b:GetParent() return c end;c.children[#c.children+1]=b;buttons[#buttons+1]=b end
     end
 end
 local Logres={controllerKeyboardYielded=true}
@@ -37,7 +47,12 @@ GamepadMainActionBarFrame={PageUnit=unit}
 local f=assert(io.open(root.."/Logres/Actions/Context.lua"));local source=f:read("*a");f:close()
 local body=assert(source:match("(%-%- Begin P0657 normal crossbar presentation owner.-)%-%- End P0657 normal crossbar presentation owner%."))
 assert(load("local Logres=...\n"..body))(Logres);local x=Logres.ControllerCrossbar
-local function reconcile(wanted) return x:Reconcile(unit,wanted,function() return true end) end
+local view={groups={}}
+for gi,key in ipairs({"primary","secondary","bar4","utility"}) do
+    local group={tiles={}};view.groups[key]=group
+    for i=1,8 do local t=frame(false);local x,y=100+gi*100+i*20,100+gi*80;function t:GetCenter() return x,y end;t.w,t.h=20,20;group.tiles[i]=t end
+end
+local function reconcile(wanted) return x:Reconcile(unit,wanted,function() return true end,view) end
 writes=0;assert(x:Begin());assert(reconcile(true));assert(x:GetAudit().leased)
 for _,b in ipairs(bars) do assert(b.alpha==.8 and not b.mouse) end;for _,b in ipairs(buttons) do assert(not b.mouse) end
 for _,b in ipairs(containers) do assert(b.alpha==0) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
@@ -53,8 +68,9 @@ end
 locked=true;secure=true;assert(load("local self,newstate=...\n"..driver.attrs["_onstate-logrescrossbar"]))(driver,"combat");secure=false
 for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
 for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
+for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.w==20) end
 n=writes;assert(not x:Release() and writes==n and x:GetAudit().pending)
-locked=false;assert(x:Release());assert(not x:GetAudit().leased);for _,b in ipairs(decor) do assert(b.alpha==.6) end
+locked=false;assert(x:Release());assert(not x:GetAudit().leased);for _,b in ipairs(buttons) do assert(b.points[1][2]==b and b.w==50) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
 local extra=frame(true);bars[1].children[#bars[1].children+1]=extra;n=writes
 assert(x:Begin());assert(not reconcile(true) and writes==n and x:GetAudit().reason=="stock-unknown-interactive-child");table.remove(bars[1].children)
 assert(x:Begin());fail=containers[2];assert(not reconcile(true));for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end

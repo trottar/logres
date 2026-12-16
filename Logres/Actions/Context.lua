@@ -2187,6 +2187,84 @@ end
 -- Exact 71427 RestrictedFrames HANDLE:SetAlpha and HANDLE:EnableMouse
 -- admit protected frame handles inside the secure handler. This is a
 -- restore-only combat transition, never a combat hide or a native hook.
+-- P0665: move only admitted normal bar roots, containers and their exact
+-- 32 buttons OOC. Keep original parentage and secure action routing. The
+-- combat driver restores native input at those same visible corner tiles.
+local TRANSPORT_GROUPS={"primary","secondary","bar4","utility"}
+local function finite(v) return type(v)=="number" and v==v and math.abs(v)<100000 end
+local function pair(o,k)
+    local fn=field(o,k);if type(fn)~="function" then return end
+    local ok,a,b=pcall(fn,o)
+    if ok and ordinary(a) and ordinary(b) and finite(a) and finite(b) then return a,b end
+end
+local function pointToken(frame)
+    local n=call(frame,"GetNumPoints")
+    if type(n)~="number" or n<1 or n>4 or n~=math.floor(n) then return end
+    local fn=field(frame,"GetPoint");if type(fn)~="function" then return end
+    local points={}
+    for i=1,n do
+        local ok,p,r,rp,x,y=pcall(fn,frame,i)
+        if not ok or not ordinary(p) or not ordinary(r) or not ordinary(rp) or not ordinary(x) or not ordinary(y)
+            or type(p)~="string" or not r or type(rp)~="string" or not finite(x) or not finite(y) then return end
+        points[i]={p,r,rp,x,y}
+    end
+    return points
+end
+local function tileBounds(tile)
+    if not ordinary(tile) or not tile then return end
+    local x,y=pair(tile,"GetCenter");local w,h=pair(tile,"GetSize");local scale=call(tile,"GetEffectiveScale")
+    if not x or not w or w<=0 or h<=0 or not finite(scale) or scale<=0 then return end
+    return {left=(x-w/2)*scale,right=(x+w/2)*scale,bottom=(y-h/2)*scale,top=(y+h/2)*scale}
+end
+local function union(a,b)
+    if not a then return b end
+    return {left=math.min(a.left,b.left),right=math.max(a.right,b.right),bottom=math.min(a.bottom,b.bottom),top=math.max(a.top,b.top)}
+end
+local function transportPlan(unit,view)
+    if not unlocked() or not view or not view.groups then return nil end
+    local originX,originY=call(UIParent,"GetLeft"),call(UIParent,"GetBottom")
+    local screenW,screenH=pair(UIParent,"GetSize");local rootScale=call(UIParent,"GetEffectiveScale")
+    if not finite(originX) or not finite(originY) or not finite(rootScale) or rootScale<=0 or not screenW or screenW<=0 or screenH<=0 then return nil end
+    originX,originY=originX*rootScale,originY*rootScale
+    local rows,seen={},{}
+    local function add(frame,bounds,parent)
+        if not safe(frame) or seen[frame] or call(frame,"GetParent")~=parent or not bounds then return false end
+        local points=pointToken(frame);local w,h=pair(frame,"GetSize");local scale=call(frame,"GetEffectiveScale")
+        if not points or not w or w<=0 or h<=0 or not finite(scale) or scale<=0 then return false end
+        if bounds.left<originX-1 or bounds.bottom<originY-1 or bounds.right>originX+screenW*rootScale+1 or bounds.top>originY+screenH*rootScale+1 then return false end
+        seen[frame]=true;rows[#rows+1]={frame=frame,parent=parent,points=points,w=w,h=h,
+            x=((bounds.left+bounds.right)/2-originX)/scale,y=((bounds.bottom+bounds.top)/2-originY)/scale,
+            newW=(bounds.right-bounds.left)/scale,newH=(bounds.top-bounds.bottom)/scale}
+        return true
+    end
+    for i,key in ipairs(BAR_KEYS) do
+        local anchor=field(unit,key);local bar=field(anchor,"Bar");local group=view.groups[TRANSPORT_GROUPS[i]]
+        if not group or not group.tiles then return nil end
+        local bounds,all={},{nil,nil};local total
+        for j=1,8 do local b=tileBounds(group.tiles[j]);if not b then return nil end;bounds[j]=b;local side=j<=4 and 1 or 2;all[side]=union(all[side],b);total=union(total,b) end
+        if not add(bar,total,anchor) then return nil end
+        for j,side in ipairs({"Left","Right"}) do
+            local container=field(bar,side);if not add(container,all[j],bar) then return nil end
+            for k=1,4 do if not add(field(container,"ActionButton"..k),bounds[(j-1)*4+k],container) then return nil end end
+        end
+    end
+    return rows
+end
+local function transportWrite(row,restoring)
+    if not unlocked() or not safe(row.frame) or call(row.frame,"GetParent")~=row.parent then return false end
+    local ok=pcall(function()
+        local f=row.frame
+        f:ClearAllPoints()
+        if restoring then
+            f:SetSize(row.w,row.h)
+            for _,p in ipairs(row.points) do f:SetPoint(unpack(p)) end
+        else
+            f:SetSize(row.newW,row.newH)
+            f:SetPoint("CENTER",UIParent,"BOTTOMLEFT",row.x,row.y)
+        end
+    end)
+    return ok and unlocked()
+end
 local COMBAT_RESTORE=[[
     if newstate=="combat" and self:GetAttribute("lease") then
         for i=1,self:GetAttribute("barCount") do
@@ -2221,6 +2299,11 @@ end
 local function restore(token)
     if not unlocked() then return false end
     local ok=true
+    -- Native corner geometry stays in combat, no protected mutation. On
+    -- unlocked release restore geometry before visual and mouse tokens.
+    if token.transport then
+        for _,row in ipairs(token.transport) do if row.touched and not transportWrite(row,true) then ok=false end end
+    end
     -- Restore art first, then input; no invisible click regions during
     -- rollback. All captured owners are attempted even after a refusal.
     -- Decorative textures are not secure frame handles. Restore their
@@ -2390,7 +2473,7 @@ function Crossbar:Begin()
     if not self:ReleaseModifierPrompts() then return false end
     self.refused=false;self.refusalReason=nil;self.shoulderRefused=false;self.modifierRefused=false;return true
 end
-function Crossbar:Reconcile(unit,wanted,sourceGate)
+function Crossbar:Reconcile(unit,wanted,sourceGate,view)
     if not wanted then return self:Release() end
     if not unlocked() then return self:Release() end
     if self.writing then return false end
@@ -2407,12 +2490,18 @@ function Crossbar:Reconcile(unit,wanted,sourceGate)
     if self.refused then self.reason=self.refusalReason or "stock-refused-until-rearm";return false end
     local token,why=capture(unit)
     if not token then self.refused=true;self.refusalReason=why;self.reason=why or "stock-mouse-or-geometry-unadmitted";return false end
+    token.transport=transportPlan(unit,view)
+    if not token.transport then self.refused=true;self.refusalReason="stock-corner-geometry-unadmitted";self.reason=self.refusalReason;return false end
     self.wanted=true;self.writing=true;self.token=token
     local ok=setup(token)
     -- Mouse regions must be disabled before their visual parent fades.
     if ok then for _,row in ipairs(token.mouse) do
         if not self.wanted then ok=false;break end
         row.touched=true;if not write(row.frame,"EnableMouse",false) then ok=false;break end
+    end end
+    if ok then for _,row in ipairs(token.transport) do
+        if not self.wanted then ok=false;break end
+        row.touched=true;if not transportWrite(row,false) then ok=false;break end
     end end
     if ok then for _,row in ipairs(token.bars) do
         if not self.wanted then ok=false;break end
@@ -2913,6 +3002,7 @@ function HUD:Refresh(reason)
         if self.geometryDirty then
             self.refreshStage="geometry"
             if read(InCombatLockdown)~=false then self:PetYield(false);self:Hide("layout-combat-deferred");return true end
+            if Logres.ControllerCrossbar and not Logres.ControllerCrossbar:Release() then self:Hide("corner-geometry-release-refused");return true end
             local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:PetYield(false);self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
             self:AlignAllies(plan)
@@ -2968,7 +3058,7 @@ function HUD:Refresh(reason)
                 if self.armed then Logres.ControllerCrossbar:ReconcileModifierPrompts(source.unit,nativeBuild) end
             end
             Logres.ControllerCrossbar:Reconcile(source.unit,self.armed and not locked and combat==false
-                and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild)
+                and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild,self.view)
         end
         return true
     end)
