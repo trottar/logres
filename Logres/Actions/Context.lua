@@ -2297,7 +2297,7 @@ local function petModel(unit)
                 local resolved=petTexture(icon,i)
                 if rows[i] or not resolved then covered=false;states[slot]="D"
                 else
-                    rows[i]={texture=resolved,active=bool(active)==true};count=count+1
+                    rows[i]={texture=resolved,active=bool(active)==true,petSlot=slot};count=count+1
                     if owners and canonical and field(nativeCommands,canonical) then states[slot]="C"
                     else covered=false;states[slot]="P" end
                 end
@@ -2374,6 +2374,59 @@ function HUD:PetYield(wanted)
     self.petYieldReason=good and reason or "pet-yield-refused"
     self.petYielded=probe.controllerPetYielded==true
 end
+-- P0655: partial native coverage retains every existing secure pet
+-- button, repacked as one radial. Only the inert pet comparison yields.
+function HUD:ReleasePetRadial()
+    local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
+    if ok and probe and type(probe.RequestControllerRadial)=="function" then
+        local good,_,why=pcall(probe.RequestControllerRadial,probe,nil)
+        self.petRadialReason=good and why or "pet-radial-release-refused"
+        self.petRadialActive=probe.controllerPetRadialActive==true
+    end
+    self.petRadialSignature=nil;self.petRadialRefusedSignature=nil
+end
+function HUD:ReconcilePetRadial(model,covered,locked,reflow)
+    local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
+    if not ok or not probe or type(probe.RequestControllerRadial)~="function" then return end
+    self.petRadialActive=probe.controllerPetRadialActive==true
+    -- Keep the admitted ten-slot geometry through combat, even if a pet
+    -- changes. The secure buttons still address their original slots.
+    if not locked and (self.petRadialActive or (model.pet and not covered)) then
+        local slots,signature={},{}
+        for i=1,6 do
+            local slot=model.pet and model.pet[i] and model.pet[i].petSlot
+            slots[i]=slot;signature[i]=slot or 0
+        end
+        local ratio=probe:ControllerRadialScale()
+        local key=ratio and table.concat(signature,",")..":"..ratio
+        if reflow then self.petRadialRefusedSignature=nil end
+        if ratio and key~=self.petRadialRefusedSignature and (reflow or not self.petRadialActive or key~=self.petRadialSignature) then
+            local plan,why=Logres.ControllerHUDVisual.Plan(ratio)
+            local petPlan
+            for _,g in ipairs(plan or {}) do if g.key=="pet" then petPlan=g end end
+            if petPlan then
+                self:PetYield(false)
+                if not self.armed then return end
+                local good,result,reason=pcall(probe.RequestControllerRadial,probe,petPlan,slots)
+                self.petRadialReason=good and reason or "pet-radial-refused"
+                self.petRadialActive=probe.controllerPetRadialActive==true
+                if good and result and self.armed and self.petRadialActive then
+                    Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action)
+                    self.petRadialSignature=key
+                else
+                    if self.armed and self.petRadialActive then self:ReleasePetRadial() end
+                    self.petRadialRefusedSignature=key
+                end
+            else
+                self.petRadialReason=why or "pet-radial-plan-refused"
+                if self.petRadialActive then self:ReleasePetRadial() end
+                self.petRadialRefusedSignature=key
+            end
+        elseif not ratio and reflow and self.petRadialActive then self:ReleasePetRadial()
+        end
+    end
+    if self.petRadialActive then model.pet=nil end
+end
 -- P0644: withdraw the P0643 native pressed-style observer after the
 -- reported combat blocked-action failure. No new native hooks or input
 -- interception. Keep owned feedback art dormant until independently qualified.
@@ -2395,6 +2448,7 @@ function HUD:Stop(reason)
     self.stopAuditStage="hide"
     self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
     self.stopAuditStage="pet-release"
+    self:ReleasePetRadial()
     self:PetYield(false)
     self.stopAuditStage="event-unregister"
     if self.events then self.events:UnregisterAllEvents() end
@@ -2425,6 +2479,7 @@ function HUD:Refresh(reason)
             if refused~="native-modal" and refused~="logres-panel-focus" then self:PetYield(false) end
             self:Hide(refused);return true
         end
+        local petReflow=self.geometryDirty
         if self.geometryDirty then
             self.refreshStage="geometry"
             if read(InCombatLockdown)~=false then self:PetYield(false);self:Hide("layout-combat-deferred");return true end
@@ -2435,6 +2490,8 @@ function HUD:Refresh(reason)
         local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners,petEvidence= self:Model(source)
         if not self.armed then return true end
         if not model then self:PetYield(false);self:Hide(why);return true end
+        self:ReconcilePetRadial(model,petCovered,locked,petReflow)
+        if not self.armed then return true end
         if self.page~=source.page or self.layer~=source.layer then self:ClearPresses() end
         self.refreshStage="paint";self.view.paintAbort=false
         self.glyphRequests=Logres.ControllerHUDVisual.Paint(self.view,model) or 0
@@ -2459,7 +2516,7 @@ function HUD:Refresh(reason)
         -- During combat retain a previously admitted lease; a refusal can
         -- request its existing deferred release, never acquire a new one.
         if not locked and combat==false and read(InCombatLockdown)==false then
-            self:PetYield(petCovered==true)
+            if self.petRadialActive then self:PetYield(false) else self:PetYield(petCovered==true) end
         elseif not petCovered then self:PetYield(false) end
         return true
     end)
@@ -2545,6 +2602,7 @@ function HUD:GetAudit()
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,
         petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true,petSlotEvidence=self.petSlotEvidence,
+        petRadialActive=ok and probe and probe.controllerPetRadialActive==true or false,petRadialReason=self.petRadialReason,
         pressReason=self.pressReason,pressHooks=0,pressDowns=0,pressUps=0,
         blockedAddon=self.blockedAddon,blockedOperation=self.blockedOperation,
         blockedStage=self.blockedStage,blockedWidget=self.blockedWidget}

@@ -175,6 +175,14 @@ for _,dims in ipairs({{1920,1080},{1600,900},{1917,1198},{1913,1198},{1536,960},
     for _,row in ipairs({{"secondary",2,0,3},{"bar4",1,3,1},{"bar4",2,5,3},{"primary",1,1,6},{"primary",2,4,6}}) do
         local cx,cy=centre(row[1],row[2]);assert(math.abs(cx-x-row[3]*reference)<.001 and math.abs(cy-y-row[4]*reference)<.001,"P0652 fixed sketch lattice")
     end
+    local secure,why=plan(w,h,style,pos,1.25);assert(secure,why)
+    local secured={};for _,g in ipairs(secure) do secured[g.key]=g end
+    local p=secured.pet;assert(p.radialRatio==1.25 and p.size==reference and p.radialPitch>p.size)
+    assert(p.x-p.w/2>=2.99 and p.y-p.h/2>=2.99 and p.x+p.w/2<=w*.48+.001 and p.y+p.h/2<=h-2.99)
+    for _,key in ipairs({"secondary","bar4","primary"}) do
+        local g=secured[key];assert(g.x==map[key].x and g.y==map[key].y,"P0655 action corner changed")
+        assert(math.abs(g.x-p.x)>=(g.w+p.w)/2+2.98 or math.abs(g.y-p.y)>=(g.h+p.h)/2+2.98,"P0655 pet clearance")
+    end
     local ux,uy=centre("utility",1);local vx,vy=centre("utility",2)
     assert(math.abs(vx-ux-3*reference)<.001 and uy==vy)
 

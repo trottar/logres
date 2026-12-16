@@ -3186,3 +3186,6 @@ P0652 `5adc6113` verified; user approves touching geometry but requests keyboard
 
 ## P0654 — Controller modifier labels (2026-12-15)
 P0653 `fc5b2a94` verified; user screenshot accepts corner placement (scoped visual PASS), requests modifier labels and native crossbar removal. P0654 L2/R2/R2+L2 labels in the shared owned renderer; no geometry or input change. Native suppression BLOCKED pending complete cooldown, contextual and class-action coverage plus safe stock restoration. L-098 OPEN; docs/memory/evidence/P0654_LABELS.md.
+
+## P0655 — Secure pet radial (2026-12-15)
+P0654 `e4ece197` verified; session capture #59596 0.0.509-dev shows CCCUSCCCSS, slot4 NOIE (numeric token/noncanonical name/icon/no spell), native absent; keyboard grid retained in combat. P0655 repacks existing ten secure slots into one controller radial when native coverage is incomplete. No new execution or native suppression, L-098 OPEN; docs/memory/evidence/P0655_PET_RADIAL.md.

@@ -564,7 +564,7 @@ function Logres:CaptureBugIncident()
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
-    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petSlotEvidence","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
+    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petSlotEvidence","petRadialActive","petRadialReason","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
     incident.snapshot.controllerCombatAudit = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerCombatAudit:GetAudit()
     end), {"events","logresEvents","otherEvents","unknownEvents","blockedRegistered","forbiddenRegistered","scope",
@@ -2490,7 +2490,7 @@ end
 -- by the box at contacts, so neither artwork nor tiles overlap.
 local CONTROLLER_TOUCH_CENTRES={secondary={{0,0},{0,3}},bar4={{3,1},{5,3}},
     primary={{1,6},{4,6}},utility={{0,0},{3,0}}}
-local function controllerLayoutPlan(width,height,style,positions)
+local function controllerLayoutPlan(width,height,style,positions,securePetRatio)
     local groups,reason=controllerLayoutRefinedPlan(width,height,style,positions)
     if not groups then return nil,reason end
     local byKey={};for _,g in ipairs(groups) do byKey[g.key]=g end
@@ -2522,7 +2522,18 @@ local function controllerLayoutPlan(width,height,style,positions)
     -- Preserve the lattice, tile size and pet clearance.
     local loX,hiX=3+1.5*size,width*.48-6.5*size
     local loY,hiY=3+1.5*size,height-3-7.5*size
-    local pet=byKey.pet;local pw,ph=pet.w/2,pet.h/2
+    local pet=byKey.pet
+    -- P0655: the existing secure pet owner needs a ten-cell perimeter,
+    -- not the six-cell inert comparison. Preserve the same action size;
+    -- account for its actual owned scale and frame-art overscan.
+    if securePetRatio~=nil then
+        if not layoutNumber(securePetRatio) or securePetRatio<=0 or securePetRatio>10 then return nil,"pet-radial-scale-unavailable" end
+        local over=(style.artOverscan or 2)*securePetRatio
+        pet.radialPitch=size+math.max(pet.gap,2*over+2)
+        pet.radialRatio=securePetRatio
+        pet.w,pet.h=3*pet.radialPitch+size+2*over,2*pet.radialPitch+size+2*over
+    end
+    local pw,ph=pet.w/2,pet.h/2
     local pl,pr=3+pw,width*.48-pw
     local pt,pb=height*.20+ph,height-3-ph
     if loX>hiX or loY>hiY or pl>pr or pt>pb then return nil,"touch-layout-no-space" end
@@ -2747,11 +2758,12 @@ local function controllerFixture()
     return model
 end
 Logres.ControllerHUDVisual={Build=controllerBuildGroups,ApplyPlan=controllerApplyPlan,Paint=controllerPaintModel,
-    Plan=function()
+    Plan=function(securePetRatio)
         local ok,w,h=pcall(function() return UIParent:GetWidth(),UIParent:GetHeight() end)
         if not ok or not mapOrdinary(w) or not mapOrdinary(h) then return nil,"viewport-unavailable" end
         local positions=controllerLayoutPositions()
         if not positions then return nil,"anchor-geometry-unavailable" end
+        if securePetRatio then return controllerLayoutPlan(w,h,Logres.Theme.action,positions,securePetRatio) end
         return controllerLayoutPlan(w,h,Logres.Theme.action,positions)
     end,
     Recipes=CONTROLLER_LAYOUT_RECIPES,Highlight=controllerHighlightLayer,

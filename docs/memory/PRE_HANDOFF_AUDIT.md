@@ -2934,3 +2934,6 @@ Verified P0652 main 5adc6113 and clean tracked checkout. Reviewed actual P0652 l
 
 ## P0654 — Controller modifier labels (2026-12-15)
 Verified P0653 main fc5b2a94 and clean tracked checkout. Reviewed P0652 checker and P0634 shared actual-source test; only empty modifier centre assertion superseded. Retain primary blank, geometry, size and contacts. Actual-source label fixtures cover preview and live shared ApplyPlan. Exact 71427 native XML/Lua, P0640/P0644/P0650 owner and fallback limits reviewed; no stock mutation admitted. Canonical full candidate suite and diff hygiene required; client UNVERIFIED.
+
+## P0655 — Secure pet radial (2026-12-15)
+Verified P0654 e4ece197 and clean tracked checkout. Fresh #59596 and exact native command/spell flyout source reviewed; slot4 missing route blocks whole-grid yield. Preserve P0641 stock-first full release, P0644 combat exclusions, P0650 continuity, P0651 classified admission, P0652/53 geometry, P0654 labels. Alternate radial moves only existing addon-owned secure buttons OOC, never modifies slot bindings/attributes or native owners, preserves all ten. Actual geometry fixture extends eight viewports; new actual secure geometry fixture tests missing slot, refusal/rollback and lockdown. Canonical full candidate suite and diff hygiene required; client UNVERIFIED.

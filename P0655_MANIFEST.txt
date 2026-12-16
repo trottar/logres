@@ -1,0 +1,30 @@
+P0655 Unify partial-coverage pet controls in secure radial
+Verified baseline: e4ece1979395a82ca80ec7b7f79432289461e75a
+Candidate runtime version: 0.0.510-dev
+PREWRITE: 485/485 STATIC PASS
+POSTWRITE: 485/485 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/HUD/PetActionExecutionProbe.lua
+Logres/Immersion/PetBarVisibilityTrial.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0655_PET_RADIAL.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0655_pet_radial_contract.py
+tools/test_p0634_controller_hud_preview.lua
+tools/test_p0640_controller_live_hud.lua
+tools/test_p0655_pet_radial.lua
+P0655_MANIFEST.txt

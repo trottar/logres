@@ -212,4 +212,25 @@ combat=false;cancelDuringPaint=false;assert(h:Toggle());combat=true;h:OnEvent("P
 cancelDuringPaint=true;h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(not h.armed and not h.view.shown and h.blocked and h.reason=="ADDON_ACTION_BLOCKED")
 assert(not next(unit.callbacks) and not next(EventRegistry.callbacks) and not next(h.events.events))
 combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(not h.armed and not h.view.shown and not h:Toggle())
-assert(forbiddenCooldownQueries==0 and installs==0);print("P0640/P0650 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")
+assert(forbiddenCooldownQueries==0 and installs==0)
+-- P0655 partial coverage: existing secure radial owns pet interaction;
+-- only the duplicate inert comparison is omitted. Actual Probe transaction
+-- is independently covered in test_p0655_pet_radial.lua.
+assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
+combat=false;cancelDuringPaint=false;page=1;active=unit.TopCenteredAnchor.Bar;pet=true;unknownSlot=true
+local securePlan={{key="pet",radialRatio=1.25}};local radialWrites=0;local pendingRelease=false
+function Visual.Plan(ratio) if ratio then assert(ratio==1.25);return securePlan end;return plan end
+function Visual.ApplyPlan(view,p) assert(combat==false and (p==plan or p==securePlan));planWrites=planWrites+1;view.plan=p end
+function probe:ControllerRadialScale() assert(not combat);return 1.25 end
+function probe:RequestControllerRadial(p,slots)
+    if combat then assert(not p);pendingRelease=true;return false,"deferred" end
+    if p then assert(p==securePlan[1] and slots[1]==1 and slots[6]==6 and not self.controllerPetYielded);radialWrites=radialWrites+1 end
+    self.controllerPetRadialActive=p~=nil;return true,p and "secure" or "keyboard"
+end
+assert(h:Toggle());assert(h.view.shown and h.petRadialActive and not h.view.model.pet and radialWrites==1 and h.view.plan==securePlan)
+h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(radialWrites==1)
+combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.shown and h.petRadialActive and not h.view.model.pet and radialWrites==1)
+unknownSlot=false;h:OnEvent("PET_BAR_UPDATE");assert(h.view.shown and h.petRadialActive and not probe.controllerPetYielded)
+h:Stop("test-stop");assert(pendingRelease and probe.controllerPetRadialActive and not h.armed)
+combat=false;probe:RequestControllerRadial(nil);assert(not probe.controllerPetRadialActive)
+print("P0640/P0650/P0655 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")

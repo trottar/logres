@@ -236,6 +236,9 @@ function Trial:Reconcile(reason)
     end
     local probe=getProbe()
     if probe and probe.controllerPetYieldInProgress==true then return end
+    if want and probe and probe.controllerRadialRestorePending==true then
+        self:ReleaseControllerActionBar();return
+    end
     if want and probe and probe.controllerPetYielded==true then
         -- Keep the already-qualified pet unit row/interaction, but never
         -- reacquire the legacy stock action bar while the native class

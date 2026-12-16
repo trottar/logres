@@ -124,6 +124,7 @@ function Probe:RefreshBindingLabels()
         and self.armed == true
         and self.petHasActionBar == true
         and self.occupiedCount > 0
+        and not self.controllerPetRadialActive
     for slot = 1, MAX_PET_SLOTS do
         if showLabels then
             local label = safePetBindingLabel(slot)
@@ -350,6 +351,7 @@ function Probe:ApplyContextOpacity(alpha, feedbackOnly)
         return false
     end
     self.contextAlpha = alpha
+    if self.controllerPetRadialActive then alpha=.85 end
     -- The combat state driver owns protected cluster alpha during lockdown.
     -- These UIParent sibling feedback frames are safe to update separately.
     if self.cluster and feedbackOnly ~= true then
@@ -524,10 +526,125 @@ function Probe:HideProbe()
     return true, self.lastHideReason
 end
 
+-- Begin P0655 secure pet radial layout.
+-- These are positions of existing secure buttons, never new action routes.
+-- Preserve six semantic sectors; reserve the four corner cells for every
+-- remaining slot, even when the native flyout cannot classify that action.
+local PET_RADIAL_CELLS={{-.5,-1},{.5,-1},{1.5,0},{.5,1},{-.5,1},{-1.5,0},
+    {-1.5,-1},{1.5,-1},{1.5,1},{-1.5,1}}
+local function petRadialUnlocked()
+    local ok,value=pcall(InCombatLockdown)
+    return ok and ordinaryBoolean(value)==false
+end
+local function radialNumber(value)
+    return not isSecret(value) and type(value)=="number" and value==value and math.abs(value)<100000
+end
+function Probe:ControllerRadialScale()
+    if not petRadialUnlocked() or not self.cluster then return nil end
+    local ok,a,b=pcall(function() return self.cluster:GetEffectiveScale(),UIParent:GetEffectiveScale() end)
+    if not ok or not radialNumber(a) or not radialNumber(b) or a<=0 or b<=0 then return nil end
+    local ratio=a/b
+    if ratio>0 and ratio<=10 then return ratio end
+end
+local function radialAssignment(commandSlots)
+    local result,used={},{}
+    for i=1,6 do
+        local slot=commandSlots[i]
+        if type(slot)=="number" and slot>=1 and slot<=MAX_PET_SLOTS and slot==math.floor(slot) and not result[slot] then
+            result[slot]=i;used[i]=true
+        end
+    end
+    local nextCell=1
+    for slot=1,MAX_PET_SLOTS do
+        if not result[slot] then
+            while used[nextCell] do nextCell=nextCell+1 end
+            result[slot]=nextCell;used[nextCell]=true
+        end
+    end
+    return result
+end
+-- Apply only owned geometry, with the original keyboard shape as the
+-- rollback target. Each slot keeps its secure attributes and hit region.
+local function writePetRadial(self,geometry)
+    local style=Logres.Theme.action
+    local size,gap=style.buttonSize or 42,style.buttonGap or 5
+    local success=true
+    for slot=1,MAX_PET_SLOTS do
+        if not petRadialUnlocked() then return false end
+        local button=self.buttons[slot]
+        local ok=pcall(function()
+            if geometry then
+                local cell=PET_RADIAL_CELLS[geometry.assignment[slot]]
+                button:SetSize(geometry.size/geometry.ratio,geometry.size/geometry.ratio)
+                button:ClearAllPoints()
+                button:SetPoint("CENTER",self.cluster,"CENTER",(geometry.dx+cell[1]*geometry.pitch)/geometry.ratio,
+                    -(geometry.dy+cell[2]*geometry.pitch)/geometry.ratio)
+            else
+                button:SetSize(size,size);button:ClearAllPoints()
+                button:SetPoint("TOPLEFT",self.cluster,"TOPLEFT",((slot-1)%COLUMNS)*(size+gap),-math.floor((slot-1)/COLUMNS)*(size+gap))
+            end
+        end)
+        if not ok then success=false end
+    end
+    return success
+end
+function Probe:RequestControllerRadial(plan,commandSlots)
+    self.controllerRadialWanted=plan~=nil
+    if self.controllerRadialWriting then return false,"pet-radial-write-in-progress" end
+    if not petRadialUnlocked() then return false,"pet-radial-combat-deferred" end
+    local old=self.controllerRadialGeometry
+    local wasPending=self.controllerRadialRestorePending
+    if not plan and not old and not self.controllerRadialRestorePending then return true,"pet-radial-keyboard" end
+    local geometry
+    if plan then
+        if not self.moduleEnabled or not self.armed or not self.configured or self.controllerPetYielded
+            or self.layoutAnchor~="classPet" or Logres.controllerKeyboardYielded~=true
+            or Logres:GetPreference("immersionEnabled")~=true or #self.buttons~=MAX_PET_SLOTS then return false,"pet-radial-owner-unavailable" end
+        local ratio=self:ControllerRadialScale()
+        if not ratio or not radialNumber(plan.radialRatio) or math.abs(ratio-plan.radialRatio)>.00001
+            or plan.anchor~=Logres.Layout.GetAnchor("classPet") or not radialNumber(plan.size) or plan.size<=0
+            or not radialNumber(plan.radialPitch) or plan.radialPitch<plan.size or not radialNumber(plan.dx) or not radialNumber(plan.dy)
+            or type(commandSlots)~="table" then return false,"pet-radial-geometry-unavailable" end
+        geometry={size=plan.size,pitch=plan.radialPitch,ratio=ratio,dx=plan.dx,dy=plan.dy,assignment=radialAssignment(commandSlots)}
+    end
+    self.controllerRadialWriting=true
+    local written=writePetRadial(self,geometry)
+    if written and (not geometry or self.controllerRadialWanted) then
+        self.controllerRadialGeometry=geometry;self.controllerPetRadialActive=geometry~=nil
+        self.controllerRadialRestorePending=false
+    else
+        -- A refusal/cancellation restores every known keyboard anchor;
+        -- if lockdown intervened, the existing regen event restores it.
+        self.controllerRadialWanted=false
+        local restored=writePetRadial(self,nil)
+        self.controllerRadialGeometry=nil;self.controllerPetRadialActive=false
+        self.controllerRadialRestorePending=not restored
+        self.controllerRadialWriting=false
+        self:RefreshBindingLabels()
+        if petRadialUnlocked() then
+            self:ApplyContextOpacity(self.contextAlpha)
+            if not restored then
+                local trial=Logres:GetModule("PetBarVisibilityTrial")
+                if trial then pcall(trial.ReleaseControllerActionBar,trial) end
+            end
+        end
+        return false,restored and "pet-radial-refused-restored" or "pet-radial-restore-deferred"
+    end
+    self.controllerRadialWriting=false
+    self:RefreshBindingLabels();self:ApplyContextOpacity(self.contextAlpha)
+    if wasPending and not geometry then
+        local trial=Logres:GetModule("PetBarVisibilityTrial")
+        if trial then trial:Reconcile("pet-radial-restored") end
+    end
+    return true,geometry and "pet-radial-secure" or "pet-radial-keyboard"
+end
+-- End P0655 secure pet radial layout.
+
 -- P0641: a bounded OOC keyboard presentation handoff. The live HUD
 -- adapter supplies source-qualified native class coverage. This does not
 -- change any pet bindings/attributes or the native pet action flyouts.
 function Probe:RequestControllerPresentation(wanted)
+    if wanted and (self.controllerPetRadialActive or self.controllerRadialRestorePending) then return false,"pet-radial-secure-owned" end
     self.controllerPetWanted=wanted==true
     if self.controllerPetYieldInProgress then return false,"pet-yield-in-progress" end
     local okLock,rawLock=pcall(InCombatLockdown)
@@ -743,6 +860,7 @@ Probe.OnInitialize = function(self)
             return
         end
         if event == "PLAYER_REGEN_ENABLED" then
+            if self.controllerRadialRestorePending or (self.controllerPetRadialActive and not self.controllerRadialWanted) then self:RequestControllerRadial(nil) end
             if self.controllerPetYielded and not self.controllerPetWanted then self:RequestControllerPresentation(false) end
             if self.pendingConfigure then
                 self:ConfigureSecureButtons()
@@ -781,6 +899,7 @@ end
 
 Probe.OnEnable = function(self)
     self.moduleEnabled = true
+    if self.controllerRadialRestorePending or (self.controllerPetRadialActive and not self.controllerRadialWanted) then self:RequestControllerRadial(nil) end
 
     for index = 1, #PET_EVENTS do
         self.eventFrame:RegisterEvent(PET_EVENTS[index])
@@ -810,6 +929,7 @@ end
 
 Probe.OnDisable = function(self)
     self.moduleEnabled = false
+    self:RequestControllerRadial(nil)
     self.controllerPetWanted=false
     if not InCombatLockdown() then self.controllerPetYielded=false end
 
