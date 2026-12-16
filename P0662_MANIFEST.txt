@@ -1,0 +1,24 @@
+P0662 Attribute controller modifier admission refusal
+Verified baseline: a3c854accaa29b222a2143fd457528aff006fa98
+Candidate runtime version: 0.0.517-dev
+PREWRITE: 491/491 STATIC PASS
+POSTWRITE: 491/491 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0662.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/test_p0657_crossbar.lua
+P0662_MANIFEST.txt

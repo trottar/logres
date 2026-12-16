@@ -2147,3 +2147,6 @@ P0659 `8c262f18` verified; #60145/#60150 friendly/hostile OOC Logres remains arm
 
 ## P0661 — Controller pet lease and modifier prompts (2026-12-16)
 P0660 `27cf8d3b` verified; #60233 in combat/#60239 after, 0.0.515-dev armed/shown true 228→341 refreshes, zero blocked/renderer failures. Pet keyboard restored in combat, native normal bars combat fallback expected; OOC standalone L2/R2/both prompts remain. P0661 preserve admitted native pet session lease over transient HUD refusal, hide exact three passive modifier prompts, native class controls unchanged. L-098 OPEN; docs/memory/evidence/P0661_PET.md.
+
+## P0662 — Controller refusal attribution (2026-12-16)
+P0661 `a3c854ac` verified; session515 #60323/#60331 combat and #60337 OOC: pet grid absent, petYielded true, 0 failures; standalone trigger prompts FAIL (modifier-owner-unadmitted), stock normal bars deliberately restored in combat under P0657. P0662 narrows existing refusal reason without relaxing checks. L-098 OPEN; docs/memory/evidence/P0662.md.

@@ -2305,16 +2305,25 @@ end
 -- bars, not their children. Native class L1+L2/R1+R2 prompts are separate.
 local MODIFIER_PROMPTS={"LeftIcon","RightIcon","CenteredIcons"}
 local function passivePrompt(frame,depth)
-    if depth>2 or not ordinary(frame) or not frame or call(frame,"IsForbidden")~=false
-        or call(frame,"GetObjectType")~="Frame" or call(frame,"IsMouseEnabled")~=false
-        or call(frame,"IsMouseClickEnabled")~=false or call(frame,"IsMouseMotionEnabled")~=false then return false end
-    local fn=field(frame,"GetChildren");if type(fn)~="function" then return false end
+    if depth>2 then return false,"depth" end
+    if not ordinary(frame) or not frame then return false,"reference" end
+    if call(frame,"IsForbidden")~=false then return false,"forbidden" end
+    if call(frame,"GetObjectType")~="Frame" then return false,"type" end
+    for _,key in ipairs({"IsMouseEnabled","IsMouseClickEnabled","IsMouseMotionEnabled"}) do
+        local fn=field(frame,key)
+        if type(fn)~="function" then return false,key.."-unavailable" end
+        local val=read(fn,frame)
+        if val~=false then return false,key..(val==true and "-enabled" or "-unverified") end
+    end
+    local fn=field(frame,"GetChildren");if type(fn)~="function" then return false,"children-unavailable" end
     local function children(ok,...)
-        if not ok then return false end
-        local n=select("#",...);if n>8 then return false end
+        if not ok then return false,"children-error" end
+        local n=select("#",...);if n>8 then return false,"children-bound" end
         for i=1,n do
             local child=select(i,...)
-            if not ordinary(child) or not passivePrompt(child,depth+1) then return false end
+            if not ordinary(child) then return false,"child-reference" end
+            local admitted,why=passivePrompt(child,depth+1)
+            if not admitted then return false,"child-"..i.."-"..why end
         end
         return true
     end
@@ -2345,8 +2354,14 @@ function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
     local tokens,seen={},{}
     for _,key in ipairs(MODIFIER_PROMPTS) do
         local frame=field(unit,key)
-        if not frame or seen[frame] or call(frame,"GetParent")~=unit or not passivePrompt(frame,0) then
-            self.modifierRefused=true;self.modifierReason="modifier-owner-unadmitted";return false
+        local admitted,why=false,"reference"
+        if frame then
+            if seen[frame] then why="duplicate"
+            elseif call(frame,"GetParent")~=unit then why="parent"
+            else admitted,why=passivePrompt(frame,0) end
+        end
+        if not admitted then
+            self.modifierRefused=true;self.modifierReason="modifier-owner-unadmitted:"..key..":"..why;return false
         end
         local alpha=call(frame,"GetAlpha")
         if not number(alpha) then self.modifierRefused=true;self.modifierReason="modifier-alpha-unavailable";return false end

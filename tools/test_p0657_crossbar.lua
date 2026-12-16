@@ -82,5 +82,10 @@ local count=writes;assert(x:ReconcileModifierPrompts(unit,function() return true
 locked=true;assert(not x:ReleaseModifierPrompts() and writes==count);locked=false
 assert(x:ReleaseModifierPrompts());for _,k in ipairs(promptKeys) do assert(unit[k].alpha==.9) end
 unit.CenteredIcons.children={frame(true)};count=writes;assert(x:Begin());assert(not x:ReconcileModifierPrompts(unit,function() return true end) and writes==count)
-unit.CenteredIcons.children={};assert(x:Begin());fail=unit.RightIcon;assert(not x:ReconcileModifierPrompts(unit,function() return true end));for _,k in ipairs(promptKeys) do assert(unit[k].alpha==.9) end
+assert(x:GetAudit().modifierReason=="modifier-owner-unadmitted:CenteredIcons:child-1-type")
+unit.CenteredIcons.children[1].GetObjectType=function() return "Frame" end
+assert(x:Begin());assert(not x:ReconcileModifierPrompts(unit,function() return true end));assert(x:GetAudit().modifierReason=="modifier-owner-unadmitted:CenteredIcons:child-1-IsMouseEnabled-enabled")
+unit.CenteredIcons.children={};local prior=unit.LeftIcon.IsMouseClickEnabled;unit.LeftIcon.IsMouseClickEnabled=false
+assert(x:Begin());assert(not x:ReconcileModifierPrompts(unit,function() return true end));assert(x:GetAudit().modifierReason=="modifier-owner-unadmitted:LeftIcon:IsMouseClickEnabled-unavailable")
+unit.LeftIcon.IsMouseClickEnabled=prior;assert(x:Begin());fail=unit.RightIcon;assert(not x:ReconcileModifierPrompts(unit,function() return true end));for _,k in ipairs(promptKeys) do assert(unit[k].alpha==.9) end
 print("P0657/P0658/P0661 normal-bar lease, shoulder and standalone modifier decoration, combat restoration, refusal and rollback PASS")
