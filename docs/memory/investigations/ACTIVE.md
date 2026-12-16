@@ -3120,3 +3120,6 @@ P0654 `e4ece197` verified; session capture #59596 0.0.509-dev shows CCCUSCCCSS, 
 
 ## P0656 — Controller ally alignment (2026-12-15)
 P0655 `cbe0e7d1` verified; user confirms secure radial works, screenshot shows no duplicate keyboard grid (scoped visual PASS); requests ally row top aligned to action radial top. P0656 moves only existing shared allies semantic anchor OOC to admitted pet footprint; restores keyboard lane on stop. L-098 OPEN for native crossbar. Evidence: docs/memory/evidence/P0656_ALLIES.md.
+
+## P0657 — Native crossbar presentation (2026-12-15)
+P0656 `7f98090c` verified; user accepts ally alignment. P0657 bounds native normal crossbar concealment to complete visible OOC comparison, guarded mouse-owner capture and secure combat restoration. Native targeting/class/flyout/page prompts and combat stock remain intentionally visible; L-098 OPEN. Evidence: docs/memory/evidence/P0657_CROSSBAR.md.
