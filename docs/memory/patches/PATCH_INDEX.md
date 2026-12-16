@@ -2150,3 +2150,6 @@ P0660 `27cf8d3b` verified; #60233 in combat/#60239 after, 0.0.515-dev armed/show
 
 ## P0662 — Controller refusal attribution (2026-12-16)
 P0661 `a3c854ac` verified; session515 #60323/#60331 combat and #60337 OOC: pet grid absent, petYielded true, 0 failures; standalone trigger prompts FAIL (modifier-owner-unadmitted), stock normal bars deliberately restored in combat under P0657. P0662 narrows existing refusal reason without relaxing checks. L-098 OPEN; docs/memory/evidence/P0662.md.
+
+## P0663 — Exact native modifier ownership (2026-12-16)
+P0662 `0148fd9c` verified; #60424/#60430 0.0.517-dev modifier-owner-unadmitted:LeftIcon:parent. Exact native PageUnit.lua:112-128 reparents the three prompts to normal bars and assigns modifierIcon backrefs. P0663 corrects exact owner admission and restoration, retains passive safety and native combat fallback. L-098 OPEN; docs/memory/evidence/P0663.md.

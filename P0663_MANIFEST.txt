@@ -1,0 +1,24 @@
+P0663 Correct native modifier prompt parent ownership
+Verified baseline: 0148fd9ccaaaf3f96457715db3d9fb3e7a7bd886
+Candidate runtime version: 0.0.518-dev
+PREWRITE: 491/491 STATIC PASS
+POSTWRITE: 491/491 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0663.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/test_p0657_crossbar.lua
+P0663_MANIFEST.txt

@@ -2302,8 +2302,14 @@ function Crossbar:ReconcileShoulders(unit,sourceGate)
     self.shoulderReason="shoulder-art-concealed";return true
 end
 -- P0661: PageUnit's three normal modifier prompts are siblings of the
--- bars, not their children. Native class L1+L2/R1+R2 prompts are separate.
+-- bar containers. Native initialization reparents each to its corresponding
+-- normal bar (PageUnit.lua:112-128). Class prompts remain separate.
 local MODIFIER_PROMPTS={"LeftIcon","RightIcon","CenteredIcons"}
+local MODIFIER_BARS={LeftIcon="LeftCenteredAnchor",RightIcon="RightCenteredAnchor",CenteredIcons="BottomCenteredAnchor"}
+local function modifierParent(unit,key,frame)
+    local bar=field(field(unit,MODIFIER_BARS[key]),"Bar")
+    if bar and field(bar,"modifierIcon")==frame and call(frame,"GetParent")==bar then return bar end
+end
 local function passivePrompt(frame,depth)
     if depth>2 then return false,"depth" end
     if not ordinary(frame) or not frame then return false,"reference" end
@@ -2330,7 +2336,7 @@ local function passivePrompt(frame,depth)
     return children(pcall(fn,frame))
 end
 local function modifierWrite(row,value)
-    if not unlocked() or call(row.frame,"GetParent")~=row.unit or not passivePrompt(row.frame,0) then return false end
+    if not unlocked() or modifierParent(row.unit,row.key,row.frame)~=row.parent or not passivePrompt(row.frame,0) then return false end
     local fn=field(row.frame,"SetAlpha");if type(fn)~="function" then return false end
     local ok,result=pcall(fn,row.frame,value)
     return ok and ordinary(result) and result~=false
@@ -2355,9 +2361,10 @@ function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
     for _,key in ipairs(MODIFIER_PROMPTS) do
         local frame=field(unit,key)
         local admitted,why=false,"reference"
+        local parent=frame and modifierParent(unit,key,frame)
         if frame then
             if seen[frame] then why="duplicate"
-            elseif call(frame,"GetParent")~=unit then why="parent"
+            elseif not parent then why="parent"
             else admitted,why=passivePrompt(frame,0) end
         end
         if not admitted then
@@ -2365,7 +2372,7 @@ function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
         end
         local alpha=call(frame,"GetAlpha")
         if not number(alpha) then self.modifierRefused=true;self.modifierReason="modifier-alpha-unavailable";return false end
-        seen[frame]=true;tokens[#tokens+1]={frame=frame,unit=unit,alpha=alpha}
+        seen[frame]=true;tokens[#tokens+1]={frame=frame,unit=unit,key=key,parent=parent,alpha=alpha}
     end
     self.modifierTokens=tokens;self.modifierWanted=true;self.modifierWriting=true
     local ok=true

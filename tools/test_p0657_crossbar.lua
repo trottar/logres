@@ -74,8 +74,17 @@ locked=true;assert(not x:ReleaseShoulders() and writes==count);for _,k in ipairs
 locked=false;assert(x:ReleaseShoulders());for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==.65) end
 assert(x:Begin());fail=unit.LeftShoulderIcon;assert(not x:ReconcileShoulders(unit,function() return true end));for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==.65) end
 local promptKeys={"LeftIcon","RightIcon","CenteredIcons"}
-for _,k in ipairs(promptKeys) do local t=frame(false,.9);unit[k]=t;function t:GetObjectType() return "Frame" end;function t:GetParent() return unit end end
+local promptBars={unit.LeftCenteredAnchor.Bar,unit.RightCenteredAnchor.Bar,unit.BottomCenteredAnchor.Bar}
+for i,k in ipairs(promptKeys) do
+    local t=frame(false,.9);unit[k]=t;local bar=promptBars[i];bar.modifierIcon=t
+    function t:GetObjectType() return "Frame" end;function t:GetParent() return bar end
+end
 local classPrompt=frame(false,.7);unit.LeftInputPrompt=classPrompt
+local parent=unit.LeftIcon.GetParent;unit.LeftIcon.GetParent=function() return unit end
+assert(x:Begin());assert(not x:ReconcileModifierPrompts(unit,function() return true end));assert(x:GetAudit().modifierReason=="modifier-owner-unadmitted:LeftIcon:parent")
+unit.LeftIcon.GetParent=parent;promptBars[1].modifierIcon=classPrompt
+assert(x:Begin());assert(not x:ReconcileModifierPrompts(unit,function() return true end));assert(x:GetAudit().modifierReason=="modifier-owner-unadmitted:LeftIcon:parent")
+promptBars[1].modifierIcon=unit.LeftIcon
 assert(x:Begin());assert(x:ReconcileModifierPrompts(unit,function() return true end));for _,k in ipairs(promptKeys) do assert(unit[k].alpha==0) end
 assert(classPrompt.alpha==.7)
 local count=writes;assert(x:ReconcileModifierPrompts(unit,function() return true end) and writes==count)

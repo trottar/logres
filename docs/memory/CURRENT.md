@@ -7,7 +7,7 @@ project: logres
 ## Active Objective
 Alpha blocked:D-046/047/048
 ## Current Work Item
-P0655P0656P0657P0658P0659P0660P0661P0662;L-098 OPEN.
+P0655P0656P0657P0658P0659P0660P0661P0662P0663;L-098 OPEN.
 **P0486** q35 PASS;P0487 PASS
 P0489 PASS;P0490 hover PASS/combat FAIL
 P0491 P0492 P0493 P0494;P0499 L-055 scoped PASS
@@ -29,9 +29,9 @@ P0425 visual PASS;P0442/P0443 FAIL;P0449 aura PASS;
 P0450 duplicate FAIL;P0463/64 FAIL.
 L-011 PARTIAL;L-028/L-048 OPEN;L-019 BLOCKED;P0471 UNVERIFIED.
 ## Verified State
-- P0440 `bec4038` PASS scoped
-- P0422 FAIL;P0423 PASS
-- P0420 `bd55e34` H.2;P0421 V6 15
+P0440 `bec4038` PASS scoped
+P0422 FAIL;P0423 PASS
+P0420 `bd55e34` H.2;P0421 V6 15
 P0416/P0418/P0419 stock
 - P0417 `bc91448` pet PASS;L-008 OPEN
 - P0381 OPEN;P0383 quest18 TURNED_IN;L-005 PARTIAL;L-001/L-002 OPEN;P0384;P0385;P0386 UNVERIFIED
@@ -57,7 +57,7 @@ P0409 R1/P0404 PASS;P0403 UNVERIFIED
 ## Do Not Reopen Without New Evidence
 P0321/P0329,camera,secure actions,q237.No polling/secret reads
 ## Relevant References
-- docs/memory/evidence/P0662.md
+- docs/memory/evidence/P0663.md
 - docs/memory/evidence/P0649_PET_ROW_COMBAT.md
 - docs/memory/evidence/P0648_COMBAT_ATTRIBUTION.md
 - docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md
@@ -128,7 +128,7 @@ P0321/P0329,camera,secure actions,q237.No polling/secret reads
 - docs/memory/evidence/P0355_PRIMARY_OWNERSHIP_SEAM.md;docs/memory/patches/P0355_PRIMARY_OWNERSHIP_SEAM.md
 - docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0354_HUD_DIAGNOSTIC_SEAM.md
 - docs/memory/evidence/P0353_LAYOUT_SEAM.md;docs/memory/patches/P0353_LAYOUT_SEAM.md
-- docs/memory/roadmap/NOV04_GAMEPLAY_REGRESSION_MATRIX.md ;docs/memory/evidence/P0339_GAMEPLAY_RUNTIME_MATRIX.md
+- docs/memory/roadmap/NOV04_GAMEPLAY_REGRESSION_MATRIX.md;docs/memory/evidence/P0339_GAMEPLAY_RUNTIME_MATRIX.md
 - docs/memory/evidence/P0334_PVP_BADGES.md;docs/memory/patches/P0334_PVP_BADGES.md
 - docs/memory/investigations/ISSUE_REGISTER.md; docs/memory/evidence/P0329_GAMEPLAY_SNAPSHOT.md; docs/memory/patches/P0329_GAMEPLAY_SNAPSHOT.md
 - `docs/memory/roadmap/NOV04_VALIDATION_RUNBOOK.md`;`docs/memory/roadmap/LAUNCH_READINESS.md`
