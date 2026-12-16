@@ -507,6 +507,7 @@ function Layout.ApplyApprovedV4()
     h2Placement.anchors = 16
     controllerResourceApplied = controllerResourceWanted
     controllerResourceReason = controllerResourceApplied and "controller-bottom-lane" or "keyboard-lane"
+    if Layout.ReconcileControllerAllies then Layout.ReconcileControllerAllies(true) end
     return true, h2Placement.reason
 end
 
@@ -586,6 +587,70 @@ end
 local function scaleNumber(v)
     return ordinaryGeometryNumber(v) and v > 0
 end
+-- Begin P0656 controller ally row alignment.
+-- Store only the approved pet plan's top edge in UIParent units. Both
+-- pet and party rows are already bound to the same semantic anchor.
+local controllerAlliesRequest,controllerAlliesApplied
+local function controllerAlliesPlace(viewport,y)
+    local anchor=anchors.allies
+    if not anchor then return false end
+    local ok=pcall(function()
+        anchor:ClearAllPoints()
+        anchor:SetPoint("CENTER",UIParent,"TOPLEFT",viewport.width*H2_APPROVED_ANCHORS.allies.x/100,-y)
+    end)
+    return ok
+end
+function Layout.ReconcileControllerAllies(rebased)
+    if scaleRead(InCombatLockdown)~=false then return false,"combat-deferred" end
+    if rebased then controllerAlliesApplied=nil end
+    if not controllerAlliesRequest and not controllerAlliesApplied then return true,"keyboard-lane" end
+    if not h2Placement.active then return false,"layout-unavailable" end
+    local viewport=readAddonRect(UIParent)
+    if not viewport then return false,"viewport-unavailable" end
+    local normal=viewport.height*H2_APPROVED_ANCHORS.allies.y/100
+    local wanted=normal
+    local request=controllerAlliesRequest
+    if request and request.width==viewport.width and request.height==viewport.height then
+        local hud=scaleRead(function() return Logres:GetModule("HUD") end)
+        local a,p=hud and hud.allyAnchor,hud and hud.petLane
+        if a and p then
+            local rootScale=scaleRead(UIParent.GetEffectiveScale,UIParent)
+            local sa,sp=scaleRead(a.GetEffectiveScale,a),scaleRead(p.GetEffectiveScale,p)
+            local ha,hp=scaleRead(a.GetHeight,a),scaleRead(p.GetHeight,p)
+            if scaleNumber(rootScale) and scaleNumber(sa) and scaleNumber(sp) and scaleNumber(ha) and scaleNumber(hp)
+                and math.abs(sa*ha-sp*hp)<.001 then
+                local height=ha*sa/rootScale
+                -- The first pet row begins at the lane TOPLEFT. Align
+                -- that top edge to the pet buttons, keeping the full
+                -- remaining party rows and leave control on screen.
+                if request.top>=3 and request.top+height+23*sa/rootScale<=viewport.height-3 then
+                    wanted=request.top+height/2
+                end
+            end
+        end
+    end
+    if controllerAlliesApplied==wanted then return true,"allies-already-placed" end
+    if not controllerAlliesApplied and wanted==normal then return true,"keyboard-lane" end
+    local previous=controllerAlliesApplied or normal
+    if not controllerAlliesPlace(viewport,wanted) then
+        if not controllerAlliesPlace(viewport,previous) then controllerAlliesApplied=nil end
+        return false,"allies-placement-refused"
+    end
+    controllerAlliesApplied=wanted~=normal and wanted or nil
+    return true,wanted==normal and "keyboard-lane" or "controller-pet-top"
+end
+function Layout.SetControllerAlliesTop(top)
+    if top==nil then controllerAlliesRequest=nil
+    else
+        if not ordinaryGeometryNumber(top) or top<0 then return false,"pet-top-unavailable" end
+        local viewport=readAddonRect(UIParent)
+        if not viewport then return false,"viewport-unavailable" end
+        controllerAlliesRequest={top=top,width=viewport.width,height=viewport.height}
+    end
+    return Layout.ReconcileControllerAllies()
+end
+-- End P0656 controller ally row alignment.
+
 function Layout.GetControllerScaleFactor()
     if scaleSuspended then return 1 end
     if scaleRead(function() return Logres:GetPreference("immersionEnabled") end) ~= true
@@ -779,6 +844,7 @@ function Layout.ReconcileControllerScale(forceKeyboard)
             if not scaleGroup({frame},1) then refused=refused+1 end
         end
     end
+    Layout.ReconcileControllerAllies()
     scaleApplied,scaleRefused=applied,refused
     scaleReason=refused>0 and "scale-partial-or-refused" or (requested>1 and "controller-scale-requested" or "keyboard-scale-restored")
     return refused==0

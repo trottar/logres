@@ -1,0 +1,27 @@
+P0656 Align controller pet and party rows to pet action top
+Verified baseline: cbe0e7d10ca21c53326b30c9d8ee3dad1c28189f
+Candidate runtime version: 0.0.511-dev
+PREWRITE: 486/486 STATIC PASS
+POSTWRITE: 486/486 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Integration/Layout.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0656_ALLIES.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0656_ally_alignment_contract.py
+tools/test_p0656_ally_alignment.lua
+P0656_MANIFEST.txt

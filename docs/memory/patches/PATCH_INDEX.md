@@ -2129,3 +2129,6 @@ P0653 `fc5b2a94` verified; user screenshot accepts corner placement (scoped visu
 
 ## P0655 — Secure pet radial (2026-12-15)
 P0654 `e4ece197` verified; session capture #59596 0.0.509-dev shows CCCUSCCCSS, slot4 NOIE (numeric token/noncanonical name/icon/no spell), native absent; keyboard grid retained in combat. P0655 repacks existing ten secure slots into one controller radial when native coverage is incomplete. No new execution or native suppression, L-098 OPEN; docs/memory/evidence/P0655_PET_RADIAL.md.
+
+## P0656 — Controller ally alignment (2026-12-15)
+P0655 `cbe0e7d1` verified; user confirms secure radial works, screenshot shows no duplicate keyboard grid (scoped visual PASS); requests ally row top aligned to action radial top. P0656 moves only existing shared allies semantic anchor OOC to admitted pet footprint; restores keyboard lane on stop. L-098 OPEN for native crossbar. Evidence: docs/memory/evidence/P0656_ALLIES.md.

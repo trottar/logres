@@ -2376,6 +2376,15 @@ function HUD:PetYield(wanted)
 end
 -- P0655: partial native coverage retains every existing secure pet
 -- button, repacked as one radial. Only the inert pet comparison yields.
+-- P0656: align the established shared ally lane to the actual admitted
+-- pet plan; never touch individual pet/party rows or secure attributes.
+function HUD:AlignAllies(plan)
+    if not Logres.Layout or type(Logres.Layout.SetControllerAlliesTop)~="function" then return end
+    local top
+    for _,g in ipairs(plan or {}) do if g.key=="pet" then top=g.y-g.h/2 end end
+    local ok,_,reason=pcall(Logres.Layout.SetControllerAlliesTop,top)
+    self.allyAlignmentReason=ok and reason or "allies-placement-refused"
+end
 function HUD:ReleasePetRadial()
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     if ok and probe and type(probe.RequestControllerRadial)=="function" then
@@ -2412,6 +2421,7 @@ function HUD:ReconcilePetRadial(model,covered,locked,reflow)
                 self.petRadialActive=probe.controllerPetRadialActive==true
                 if good and result and self.armed and self.petRadialActive then
                     Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action)
+                    self:AlignAllies(plan)
                     self.petRadialSignature=key
                 else
                     if self.armed and self.petRadialActive then self:ReleasePetRadial() end
@@ -2448,6 +2458,7 @@ function HUD:Stop(reason)
     self.stopAuditStage="hide"
     self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
     self.stopAuditStage="pet-release"
+    self:AlignAllies(nil)
     self:ReleasePetRadial()
     self:PetYield(false)
     self.stopAuditStage="event-unregister"
@@ -2485,6 +2496,7 @@ function HUD:Refresh(reason)
             if read(InCombatLockdown)~=false then self:PetYield(false);self:Hide("layout-combat-deferred");return true end
             local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:PetYield(false);self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
+            self:AlignAllies(plan)
         end
         self.refreshStage="model"
         local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners,petEvidence= self:Model(source)
@@ -2571,6 +2583,7 @@ function HUD:Toggle()
             visual.Build(view,Logres.Theme.action)
         end
         visual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
+        self:AlignAllies(plan)
         self.unit=source.unit;self.registry=registry;self.armed=true;self.compare=true
         self.pressReason="combat-failure-observer-withdrawn"
         if not self.events then
@@ -2603,6 +2616,7 @@ function HUD:GetAudit()
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,
         petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true,petSlotEvidence=self.petSlotEvidence,
         petRadialActive=ok and probe and probe.controllerPetRadialActive==true or false,petRadialReason=self.petRadialReason,
+        allyAlignmentReason=self.allyAlignmentReason,
         pressReason=self.pressReason,pressHooks=0,pressDowns=0,pressUps=0,
         blockedAddon=self.blockedAddon,blockedOperation=self.blockedOperation,
         blockedStage=self.blockedStage,blockedWidget=self.blockedWidget}
