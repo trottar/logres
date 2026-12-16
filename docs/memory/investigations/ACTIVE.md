@@ -3141,3 +3141,6 @@ P0661 `a3c854ac` verified; session515 #60323/#60331 combat and #60337 OOC: pet g
 
 ## P0663 — Exact native modifier ownership (2026-12-16)
 P0662 `0148fd9c` verified; #60424/#60430 0.0.517-dev modifier-owner-unadmitted:LeftIcon:parent. Exact native PageUnit.lua:112-128 reparents the three prompts to normal bars and assigns modifierIcon backrefs. P0663 corrects exact owner admission and restoration, retains passive safety and native combat fallback. L-098 OPEN; docs/memory/evidence/P0663.md.
+
+## P0664 — Controller combat cooldown qualification (2026-12-16)
+P0663 `4b1e1e9f` verified; #60513/#60520 0.0.518-dev modifier PASS OOC/combat, pet PASS, normal combat stock duplicates remain (P0657 fallback). P0664 direct owned combat cooldown transfer qualification, no native hooks or concealment expansion. L-098 OPEN; docs/memory/evidence/P0664.md.

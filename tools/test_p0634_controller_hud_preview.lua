@@ -25,7 +25,7 @@ local function frame(kind,parent,template)
     function m:SetTexture(v) self.texture=v end
     function m:SetAtlas(v) self.atlas=v end
     function m:SetVertexColor(...) self.color={...} end
-    function m:SetCooldownFromDurationObject(v,clear) assert(combat==false,"protected setter in combat");self.duration=v;assert(clear==true) end
+    function m:SetCooldownFromDurationObject(v,clear) assert(combat==false or allowCombatTransfer,"unexpected combat setter");self.duration=v;assert(clear==true) end
     function m:GetFont() return "Fonts\\FRIZQT__.TTF",12,"" end
     function m:GetFrameLevel() return self.level or 0 end
     function m:SetFrameLevel(v) self.level=v end
@@ -238,6 +238,12 @@ checkModifierLabels(live,assert(visual.Plan()))
 visual.Paint(live,{primary={{texture=123456,count="3",glyph="gamepad-ps-dpadleft-normal",duration=duration,active=true,color={.95,.28,.24}},[5]={label="Use",glyph="gamepad-ps-buttonsquare-normal"}},pet={[6]={texture=654321,active=true}}})
 local first=live.groups.primary.tiles[1];assert(first.w==v.groups.primary.tiles[1].w and first.icon.texture==123456 and first.count.text=="3" and first.cooldown.duration==duration and first.cooldown.shown and first.active.shown)
 combat=true;visual.Paint(live,{primary={{texture=123456,duration=duration}}});assert(not first.cooldown.shown)
+local transfers=0;local opaque=setmetatable({}, {__index=function() error("inspected") end,__tostring=function() error("formatted") end})
+C_ActionBar={GetActionCooldownDuration=function(slot) assert(slot==1001);transfers=transfers+1;return opaque end}
+allowCombatTransfer=true
+visual.Paint(live,{primary={{texture=123456,slot=1001,combatCooldown=true}}})
+assert(first.cooldown.duration==opaque and first.cooldown.shown and transfers==1 and live.combatCooldownTransfers==1)
+allowCombatTransfer=false
 combat=false;visual.Paint(live,{primary={{texture=123456,duration=duration,count="3",glyph="gamepad-ps-dpadleft-normal",active=true,color={.95,.28,.24}},[5]={label="Use",glyph="gamepad-ps-buttonsquare-normal"}},pet={[6]={texture=654321,active=true}}})
 assert(not live.groups.primary.tiles[2].shown and live.groups.primary.tiles[5].label.text=="Use")
 assert(not live.groups.utility.shown and not live.groups.pet.tiles[1].shown and live.groups.pet.tiles[6].icon.texture==654321)

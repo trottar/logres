@@ -9,6 +9,12 @@ assert 'hooksecurefunc' not in s and 'InstallPressObservers' not in s and 'Obser
 assert 'if read(InCombatLockdown)==false then\n        local duration=api(C_ActionBar,"GetActionCooldownDuration",id)' in s
 assert 'if row.duration and ok and mapOrdinary(combat) and combat==false then' in p
 assert 'view.paintOperation="cooldown-duration"' in p and 'if view.paintAbort then return glyphRequests end' in p
+# P0664 narrow direct engine transfer trial; native combat fallback retained.
+assert 'elseif row.combatCooldown==true and ok and mapOrdinary(combat) and combat==true then' in p
+assert 'local duration=C_ActionBar.GetActionCooldownDuration(row.slot)' in p
+assert 'tile.cooldown:SetCooldownFromDurationObject(duration,true)' in p
+assert 'row.combatCooldown=true' in s
+assert 'self.armed and not locked and combat==false' in s
 for k in ('blockedAddon','blockedOperation','blockedStage','blockedWidget'):
     assert k in s and ('"'+k+'"') in p
 assert 'self.blocked=true' in s and 'self:Stop(event)' in s

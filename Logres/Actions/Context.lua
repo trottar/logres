@@ -2555,6 +2555,10 @@ local function sampleSlot(page,slot,index)
     if read(InCombatLockdown)==false then
         local duration=api(C_ActionBar,"GetActionCooldownDuration",id)
         if type(duration)=="table" or type(duration)=="userdata" then row.duration=duration end
+    elseif read(InCombatLockdown)==true then
+        -- P0664: only admitted populated rows request the same direct opaque
+        -- engine transfer as ActionButton.UpdateCooldown. No native hooks.
+        row.combatCooldown=true
     end
     return row
 end
@@ -3051,7 +3055,7 @@ function HUD:GetAudit()
     return {stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
-        petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,
+        petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,combatCooldownTransfers=self.view and self.view.combatCooldownTransfers or 0,
         petSlotClasses=self.petSlotClasses,petNativeOwners=self.petNativeOwners==true,petSlotEvidence=self.petSlotEvidence,
         petRadialActive=ok and probe and probe.controllerPetRadialActive==true or false,petRadialReason=self.petRadialReason,
         allyAlignmentReason=self.allyAlignmentReason,

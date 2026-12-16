@@ -564,7 +564,7 @@ function Logres:CaptureBugIncident()
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
-    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petSlotEvidence","petRadialActive","petRadialReason","allyAlignmentReason","stockCrossbarReason","stockCrossbarLeased","stockCrossbarPending","stockCrossbarRefused","shoulderReason","shoulderLeased","modifierReason","modifierLeased","nativePetPreferred","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
+    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petSlotEvidence","petRadialActive","petRadialReason","allyAlignmentReason","stockCrossbarReason","stockCrossbarLeased","stockCrossbarPending","stockCrossbarRefused","shoulderReason","shoulderLeased","modifierReason","modifierLeased","combatCooldownTransfers","nativePetPreferred","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
     incident.snapshot.controllerCombatAudit = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerCombatAudit:GetAudit()
     end), {"events","logresEvents","otherEvents","unknownEvents","blockedRegistered","forbiddenRegistered","scope",
@@ -2711,6 +2711,18 @@ local function controllerPaintModel(view,model)
                     view.paintOperation=nil
                     if view.paintAbort then return glyphRequests end
                     tile.cooldown:Show()
+                elseif row.combatCooldown==true and ok and mapOrdinary(combat) and combat==true then
+                    -- P0664: slot is adapter-owned ordinary identity. Pass
+                    -- duration directly to the engine; do not inspect it.
+                    view.paintOperation="combat-cooldown-query"
+                    local duration=C_ActionBar.GetActionCooldownDuration(row.slot)
+                    if view.paintAbort then return glyphRequests end
+                    view.paintOperation="combat-cooldown-transfer"
+                    tile.cooldown:SetCooldownFromDurationObject(duration,true)
+                    if view.paintAbort then return glyphRequests end
+                    view.paintOperation=nil
+                    tile.cooldown:Show()
+                    view.combatCooldownTransfers=(view.combatCooldownTransfers or 0)+1
                 else tile.cooldown:Hide() end
             else
                 tile.cooldown:Hide();tile.active:Hide();tile.count:SetText("");tile.glyph:Hide()
