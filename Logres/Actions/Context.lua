@@ -408,8 +408,11 @@ function Context:ReconcileControllerActions(reason)
         self.controllerActionPending = true
         return
     end
-    if Logres.ControllerCrossbar and Logres.ControllerCrossbar.shoulderTokens
-        and not (Logres.ControllerHUDLive and Logres.ControllerHUDLive.armed) then Logres.ControllerCrossbar:ReleaseShoulders() end
+    if Logres.ControllerCrossbar and not (Logres.ControllerHUDLive and Logres.ControllerHUDLive.armed) then
+        local stock=Logres.ControllerCrossbar
+        if stock.token and stock.pending then stock:Release() end
+        if stock.shoulderTokens then stock:ReleaseShoulders() end
+    end
     local native, capability = Logres:NativeControllerActionsReady()
     self.controllerActionWaitingForCore = capability == "native-context-unverified"
     local hadNative = self.controllerActionNative == true
@@ -2104,21 +2107,41 @@ local function write(o,k,value)
     local ok,result=pcall(fn,o,value)
     return ok and ordinary(result) and result~=false
 end
+-- P0660: native TargetActionBars/Shared.lua owns the normal bar root
+-- alpha (delayed fade and restore). Lease the stable Left/Right child
+-- containers instead; let native root alpha change without contention.
+-- Root-level normal bar decoration is separate and noninteractive.
+local BAR_ART={"LeftButtonFrame","RightButtonFrame","BackgroundFocus","IdentifierIcon","BackgroundWatermark"}
+local function barArtWrite(row,value)
+    if not unlocked() or call(row.region,"IsForbidden")~=false or call(row.region,"GetParent")~=row.parent
+        or call(row.region,"GetObjectType")~="Texture" then return false end
+    local fn=field(row.region,"SetAlpha");if type(fn)~="function" then return false end
+    local ok,result=pcall(fn,row.region,value)
+    return ok and ordinary(result) and result~=false
+end
 -- GetChildren is used only for bounded structural mouse-owner admission.
 -- Never sample action attributes, visibility, native aura or secret data.
 -- Unknown interactive descendants are a refusal, not a suppression target.
 local function capture(unit)
-    local bars,allowed,mouse,seen={},{},{},{}
+    local bars,roots,decor,allowed,mouse,seen,artSeen={},{},{},{},{},{},{}
     for _,key in ipairs(BAR_KEYS) do
         local bar=field(field(unit,key),"Bar")
         if not safe(bar) or allowed[bar] then return nil,"stock-bar-protection-unadmitted" end
-        local alpha=call(bar,"GetAlpha")
-        if not number(alpha) then return nil,"stock-alpha-unavailable" end
-        bars[#bars+1]={frame=bar,alpha=alpha};allowed[bar]=true
+        roots[#roots+1]=bar;allowed[bar]=true
+        for _,artKey in ipairs(BAR_ART) do
+            local region=field(bar,artKey)
+            if not region or artSeen[region] or call(region,"IsForbidden")~=false
+                or call(region,"GetParent")~=bar or call(region,"GetObjectType")~="Texture" then return nil,"stock-bar-art-unadmitted" end
+            local alpha=call(region,"GetAlpha")
+            if not number(alpha) then return nil,"stock-bar-art-alpha-unavailable" end
+            artSeen[region]=true;decor[#decor+1]={region=region,parent=bar,alpha=alpha}
+        end
         for _,side in ipairs({"Left","Right"}) do
             local container=field(bar,side)
-            if not ordinary(container) or not container or allowed[container] then return nil,"stock-container-unavailable" end
-            allowed[container]=true
+            if not safe(container) or allowed[container] or call(container,"GetParent")~=bar then return nil,"stock-container-unavailable" end
+            local alpha=call(container,"GetAlpha")
+            if not number(alpha) then return nil,"stock-container-alpha-unavailable" end
+            bars[#bars+1]={frame=container,alpha=alpha};allowed[container]=true
             for i=1,4 do
                 local button=field(container,"ActionButton"..i)
                 if not safe(button) or allowed[button] then return nil,"stock-button-protection-unadmitted" end
@@ -2156,9 +2179,9 @@ local function capture(unit)
         end
         return children(pcall(fn,frame))
     end
-    for _,row in ipairs(bars) do if not walk(row.frame,0) then return nil,refusal end end
+    for _,bar in ipairs(roots) do if not walk(bar,0) then return nil,refusal end end
     for frame in pairs(allowed) do if not seen[frame] then return nil,"stock-structure-unadmitted" end end
-    return {bars=bars,mouse=mouse,unit=unit}
+    return {bars=bars,mouse=mouse,decor=decor,unit=unit}
 end
 -- Exact 71427 RestrictedFrames HANDLE:SetAlpha and HANDLE:EnableMouse
 -- admit protected frame handles inside the secure handler. This is a
@@ -2199,6 +2222,10 @@ local function restore(token)
     local ok=true
     -- Restore art first, then input; no invisible click regions during
     -- rollback. All captured owners are attempted even after a refusal.
+    -- Decorative textures are not secure frame handles. Restore their
+    -- captured alpha OOC; the secure combat edge already restores actual
+    -- control containers and mouse input.
+    for _,row in ipairs(token.decor) do if row.touched and not barArtWrite(row,row.alpha) then ok=false end end
     if not token.driver or call(token.driver,"GetAttribute","restored")~=true then
         for _,row in ipairs(token.bars) do if row.touched and not write(row.frame,"SetAlpha",row.alpha) then ok=false end end
         for _,row in ipairs(token.mouse) do if row.touched and not write(row.frame,"EnableMouse",row.enabled) then ok=false end end
@@ -2305,6 +2332,10 @@ function Crossbar:Reconcile(unit,wanted,sourceGate)
     if ok then for _,row in ipairs(token.bars) do
         if not self.wanted then ok=false;break end
         row.touched=true;if not write(row.frame,"SetAlpha",0) then ok=false;break end
+    end end
+    if ok then for _,row in ipairs(token.decor) do
+        if not self.wanted then ok=false;break end
+        row.touched=true;if not barArtWrite(row,0) then ok=false;break end
     end end
     self.writing=false
     if not ok or not self.wanted or not unlocked() then

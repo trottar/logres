@@ -2902,3 +2902,6 @@ P0657 `b68c68ff` verified; user screenshot accepts normal OOC crossbar concealme
 
 ## P0659 — Controller pet and targeting continuity (2026-12-16)
 P0658 `4dbf89de` verified; #60022 session492 0.0.513-dev combat FAIL, Logres disarmed after 100 blocked events; taint identifies stock PetActionButton/Container:SetShown from native PET_BAR_UPDATE/PetAttack. L1/R1 targeting also rejected. P0659 native event authority, no synthetic pet update, retain exact friendly/hostile targeting display with native controls. L-098 OPEN; docs/memory/evidence/P0659_PET_TARGET.md.
+
+## P0660 — Targeting fade ownership (2026-12-16)
+P0659 `8c262f18` verified; #60145/#60150 friendly/hostile OOC Logres remains armed/shown, zero failures/blocked events, stock normal duplicates visually reappear. P0660 exact native Shared.lua delayed root fade/restore conflict: lease stable eight normal child containers plus decoration, preserve native root alpha/input/target overlay, secure combat fallback. L-098 OPEN; docs/memory/evidence/P0660_FADE.md.

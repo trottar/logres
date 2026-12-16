@@ -1,0 +1,25 @@
+P0660 Keep normal crossbar concealed through native targeting fade
+Verified baseline: 8c262f181116bd27ac14f53e12235fbf07e378e3
+Candidate runtime version: 0.0.515-dev
+PREWRITE: 490/490 STATIC PASS
+POSTWRITE: 490/490 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0660_FADE.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0660_targeting_fade_contract.py
+tools/test_p0657_crossbar.lua
+P0660_MANIFEST.txt

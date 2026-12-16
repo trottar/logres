@@ -2949,3 +2949,6 @@ Verified P0657 b68c68ff and clean tracked checkout; user screenshot accepts conc
 
 ## P0659 — Pet targeting continuity (2026-12-16)
 Verified P0658 4dbf89de clean checkout; latest #60022 and actual live taint pin native PetActionBar SetShown stack, not inferred from generic event. Explicitly supersede P0209 synthetic native bar.OnEvent requirement with native event authority; preserve secure show/unregister, unit state driver and fallback. P0641 fixture cancellation now injected at secure release and asserts no direct native event call. Exact two source-supported target override refs only, unknown override still fails open. No native targeting mutation, no new hooks/polling. Complete candidate suite, syntax, diff and ZIP verification required. Client UNVERIFIED.
+
+## P0660 — Targeting fade ownership (2026-12-16)
+Verified P0659 8c262f18 clean checkout; inspect both #60145/#60150 images and native TargetActionBars/Shared.lua fade/restore mechanism. Explicitly supersede P0657 root alpha lease, not secure mouse/restore safeguards; stable exact eight child frame refs and known decorative textures, native root alpha never captured/written, no native targeting mutation. Actual source fixture simulates native root alpha changes and restores, combat fallback and rollback. Canonical full suite/diff/ZIP required; client UNVERIFIED.

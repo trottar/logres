@@ -18,11 +18,17 @@ local driver;UIParent={}
 function CreateFrame(_,_,_,template) assert(not locked and template=="SecureHandlerStateTemplate");driver=frame();return driver end
 function RegisterStateDriver(f,k,value) assert(f==driver and k=="logrescrossbar" and value=="[combat] combat; rest") end
 function UnregisterStateDriver(f,k) assert(not locked and f==driver and k=="logrescrossbar") end
-local unit={};local bars={};local buttons={}
+local unit={};local bars={};local buttons={};local containers={};local decor={}
+local artKeys={"LeftButtonFrame","RightButtonFrame","BackgroundFocus","IdentifierIcon","BackgroundWatermark"}
 for _,key in ipairs({"TopCenteredAnchor","LeftCenteredAnchor","RightCenteredAnchor","BottomCenteredAnchor"}) do
     local bar=frame(true,.8);unit[key]={Bar=bar};bars[#bars+1]=bar
+    for _,k in ipairs(artKeys) do
+        local t=frame(false,.6);bar[k]=t;decor[#decor+1]=t
+        function t:GetObjectType() return "Texture" end;function t:GetParent() return bar end
+    end
     for _,side in ipairs({"Left","Right"}) do
-        local c=frame(false);bar[side]=c;bar.children[#bar.children+1]=c
+        local c=frame(false);bar[side]=c;bar.children[#bar.children+1]=c;containers[#containers+1]=c
+        function c:GetParent() return bar end
         for i=1,4 do local b=frame(true);c["ActionButton"..i]=b;c.children[#c.children+1]=b;buttons[#buttons+1]=b end
     end
 end
@@ -33,16 +39,28 @@ local body=assert(source:match("(%-%- Begin P0657 normal crossbar presentation o
 assert(load("local Logres=...\n"..body))(Logres);local x=Logres.ControllerCrossbar
 local function reconcile(wanted) return x:Reconcile(unit,wanted,function() return true end) end
 writes=0;assert(x:Begin());assert(reconcile(true));assert(x:GetAudit().leased)
-for _,b in ipairs(bars) do assert(b.alpha==0 and not b.mouse) end;for _,b in ipairs(buttons) do assert(not b.mouse) end
+for _,b in ipairs(bars) do assert(b.alpha==.8 and not b.mouse) end;for _,b in ipairs(buttons) do assert(not b.mouse) end
+for _,b in ipairs(containers) do assert(b.alpha==0) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
 local n=writes;assert(reconcile(true) and writes==n)
+-- Native L1/R1 delayed fade AND next-frame restore modify root alpha.
+-- No Logres write/reassertion is required; child content remains hidden.
+for _,alpha in ipairs({.25,1,.25,1}) do
+    for _,b in ipairs(bars) do b.alpha=alpha end
+    assert(reconcile(true) and writes==n)
+    for _,b in ipairs(bars) do assert(b.alpha==alpha and not b.mouse) end
+    for _,b in ipairs(containers) do assert(b.alpha==0) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
+end
 locked=true;secure=true;assert(load("local self,newstate=...\n"..driver.attrs["_onstate-logrescrossbar"]))(driver,"combat");secure=false
-for _,b in ipairs(bars) do assert(b.alpha==.8 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
+for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
+for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
 n=writes;assert(not x:Release() and writes==n and x:GetAudit().pending)
-locked=false;assert(x:Release());assert(not x:GetAudit().leased)
+locked=false;assert(x:Release());assert(not x:GetAudit().leased);for _,b in ipairs(decor) do assert(b.alpha==.6) end
 local extra=frame(true);bars[1].children[#bars[1].children+1]=extra;n=writes
 assert(x:Begin());assert(not reconcile(true) and writes==n and x:GetAudit().reason=="stock-unknown-interactive-child");table.remove(bars[1].children)
-assert(x:Begin());fail=bars[2];assert(not reconcile(true));for _,b in ipairs(bars) do assert(b.alpha==.8 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
-assert(x:Begin());assert(reconcile(true));assert(reconcile(false));for _,b in ipairs(bars) do assert(b.alpha==.8 and b.mouse) end
+assert(x:Begin());fail=containers[2];assert(not reconcile(true));for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
+for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
+assert(x:Begin());fail=decor[3];assert(not reconcile(true));for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
+assert(x:Begin());assert(reconcile(true));assert(reconcile(false));for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end
 locked=secret;n=writes;assert(not reconcile(true) or not x:GetAudit().leased);assert(writes==n)
 locked=false
 local shoulderKeys={"LeftShoulderBackground","LeftShoulderIcon","LeftShoulderHighlight","RightShoulderBackground","RightShoulderIcon","RightShoulderHighlight"}
