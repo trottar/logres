@@ -3204,3 +3204,6 @@ P0658 `4dbf89de` verified; #60022 session492 0.0.513-dev combat FAIL, Logres dis
 
 ## P0660 — Targeting fade ownership (2026-12-16)
 P0659 `8c262f18` verified; #60145/#60150 friendly/hostile OOC Logres remains armed/shown, zero failures/blocked events, stock normal duplicates visually reappear. P0660 exact native Shared.lua delayed root fade/restore conflict: lease stable eight normal child containers plus decoration, preserve native root alpha/input/target overlay, secure combat fallback. L-098 OPEN; docs/memory/evidence/P0660_FADE.md.
+
+## P0661 — Controller pet lease and modifier prompts (2026-12-16)
+P0660 `27cf8d3b` verified; #60233 in combat/#60239 after, 0.0.515-dev armed/shown true 228→341 refreshes, zero blocked/renderer failures. Pet keyboard restored in combat, native normal bars combat fallback expected; OOC standalone L2/R2/both prompts remain. P0661 preserve admitted native pet session lease over transient HUD refusal, hide exact three passive modifier prompts, native class controls unchanged. L-098 OPEN; docs/memory/evidence/P0661_PET.md.

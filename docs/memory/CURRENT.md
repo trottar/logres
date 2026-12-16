@@ -7,7 +7,7 @@ project: logres
 ## Active Objective
 Alpha blocked:D-046/047/048
 ## Current Work Item
-P0655/P0656;P0657/P0658/P0659/P0660;L-098 OPEN.
+P0655P0656P0657P0658P0659P0660P0661;L-098 OPEN.
 **P0486** q35 PASS;P0487 PASS
 P0489 PASS;P0490 hover PASS/combat FAIL
 P0491 P0492 P0493 P0494;P0499 L-055 scoped PASS
@@ -57,7 +57,7 @@ P0409 R1/P0404 PASS;P0403 UNVERIFIED
 ## Do Not Reopen Without New Evidence
 P0321/P0329,camera,secure actions,q237.No polling/secret reads
 ## Relevant References
-- docs/memory/evidence/P0660_FADE.md
+- docs/memory/evidence/P0661_PET.md
 - docs/memory/evidence/P0649_PET_ROW_COMBAT.md
 - docs/memory/evidence/P0648_COMBAT_ATTRIBUTION.md
 - docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md

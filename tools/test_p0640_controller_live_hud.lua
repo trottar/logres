@@ -242,10 +242,14 @@ combat=false;probe:RequestControllerRadial(nil);assert(not probe.controllerPetRa
 -- lease even with uncovered slot; no new secure radial acquisition.
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
 Logres.ControllerCrossbar={preferNativePet=true,Begin=function() end,Release=function() end,ReleaseShoulders=function() end,
-    ReconcileShoulders=function() end,Reconcile=function() end,GetAudit=function() return {} end}
+    ReconcileShoulders=function() end,ReconcileModifierPrompts=function() end,ReleaseModifierPrompts=function() end,Reconcile=function() end,GetAudit=function() return {} end}
 unknownSlot=true;local beforeRadial=radialWrites;assert(h:Toggle())
 assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and radialWrites==beforeRadial)
 assert(h.petSlotClasses=="CCCCCCSUEE")
-combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and probe.wanted)
+-- A transient refusal immediately before lockdown must not release the
+-- already-restored native fallback or resurrect the keyboard pet grid.
+local before=probe.acquisitions;restrictedSlot=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED")
+assert(h.armed and not h.shown and probe.controllerPetYielded and probe.wanted and h.petYieldReason=="native-pet-lease-retained")
+restrictedSlot=false;combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and probe.wanted and probe.acquisitions==before)
 combat=false;h:Toggle();assert(not h.armed and not probe.controllerPetYielded and not h.nativePetPreferred)
 print("P0640/P0650/P0655/P0658 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")

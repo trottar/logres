@@ -412,6 +412,7 @@ function Context:ReconcileControllerActions(reason)
         local stock=Logres.ControllerCrossbar
         if stock.token and stock.pending then stock:Release() end
         if stock.shoulderTokens then stock:ReleaseShoulders() end
+        if stock.modifierTokens then stock:ReleaseModifierPrompts() end
     end
     local native, capability = Logres:NativeControllerActionsReady()
     self.controllerActionWaitingForCore = capability == "native-context-unverified"
@@ -2300,10 +2301,72 @@ function Crossbar:ReconcileShoulders(unit,sourceGate)
     if not ok or not self.shoulderWanted then self.shoulderRefused=true;self:ReleaseShoulders();return false end
     self.shoulderReason="shoulder-art-concealed";return true
 end
+-- P0661: PageUnit's three normal modifier prompts are siblings of the
+-- bars, not their children. Native class L1+L2/R1+R2 prompts are separate.
+local MODIFIER_PROMPTS={"LeftIcon","RightIcon","CenteredIcons"}
+local function passivePrompt(frame,depth)
+    if depth>2 or not ordinary(frame) or not frame or call(frame,"IsForbidden")~=false
+        or call(frame,"GetObjectType")~="Frame" or call(frame,"IsMouseEnabled")~=false
+        or call(frame,"IsMouseClickEnabled")~=false or call(frame,"IsMouseMotionEnabled")~=false then return false end
+    local fn=field(frame,"GetChildren");if type(fn)~="function" then return false end
+    local function children(ok,...)
+        if not ok then return false end
+        local n=select("#",...);if n>8 then return false end
+        for i=1,n do
+            local child=select(i,...)
+            if not ordinary(child) or not passivePrompt(child,depth+1) then return false end
+        end
+        return true
+    end
+    return children(pcall(fn,frame))
+end
+local function modifierWrite(row,value)
+    if not unlocked() or call(row.frame,"GetParent")~=row.unit or not passivePrompt(row.frame,0) then return false end
+    local fn=field(row.frame,"SetAlpha");if type(fn)~="function" then return false end
+    local ok,result=pcall(fn,row.frame,value)
+    return ok and ordinary(result) and result~=false
+end
+function Crossbar:ReleaseModifierPrompts()
+    self.modifierWanted=false
+    if not self.modifierTokens then return true end
+    if self.modifierWriting or not unlocked() then self.modifierReason="modifier-restore-deferred";return false end
+    self.modifierWriting=true
+    local failed={}
+    for _,row in ipairs(self.modifierTokens) do if row.touched and not modifierWrite(row,row.alpha) then failed[#failed+1]=row end end
+    self.modifierWriting=false;self.modifierTokens=#failed>0 and failed or nil
+    self.modifierReason=self.modifierTokens and "modifier-restore-refused" or "modifier-stock-restored"
+    return self.modifierTokens==nil
+end
+function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
+    if not unlocked() or self.modifierWriting then return false end
+    if read(sourceGate)~=true or field(field(_G,"GamepadMainActionBarFrame"),"PageUnit")~=unit then return self:ReleaseModifierPrompts() end
+    if self.modifierTokens then return self.modifierWanted==true end
+    if self.modifierRefused then return false end
+    local tokens,seen={},{}
+    for _,key in ipairs(MODIFIER_PROMPTS) do
+        local frame=field(unit,key)
+        if not frame or seen[frame] or call(frame,"GetParent")~=unit or not passivePrompt(frame,0) then
+            self.modifierRefused=true;self.modifierReason="modifier-owner-unadmitted";return false
+        end
+        local alpha=call(frame,"GetAlpha")
+        if not number(alpha) then self.modifierRefused=true;self.modifierReason="modifier-alpha-unavailable";return false end
+        seen[frame]=true;tokens[#tokens+1]={frame=frame,unit=unit,alpha=alpha}
+    end
+    self.modifierTokens=tokens;self.modifierWanted=true;self.modifierWriting=true
+    local ok=true
+    for _,row in ipairs(tokens) do
+        if not self.modifierWanted then ok=false;break end
+        row.touched=true;if not modifierWrite(row,0) then ok=false;break end
+    end
+    self.modifierWriting=false
+    if not ok or not self.modifierWanted then self.modifierRefused=true;self:ReleaseModifierPrompts();return false end
+    self.modifierReason="normal-modifier-prompts-concealed";return true
+end
 function Crossbar:Begin()
     if not self:Release() then return false end
     if not self:ReleaseShoulders() then return false end
-    self.refused=false;self.refusalReason=nil;self.shoulderRefused=false;return true
+    if not self:ReleaseModifierPrompts() then return false end
+    self.refused=false;self.refusalReason=nil;self.shoulderRefused=false;self.modifierRefused=false;return true
 end
 function Crossbar:Reconcile(unit,wanted,sourceGate)
     if not wanted then return self:Release() end
@@ -2344,7 +2407,7 @@ function Crossbar:Reconcile(unit,wanted,sourceGate)
     self.reason="normal-bars-concealed-ooc";return true
 end
 function Crossbar:GetAudit()
-    return {reason=self.reason,leased=self.token~=nil and not self.pending and call(self.token.driver,"GetAttribute","restored")==false,refused=self.refused,pending=self.pending==true,shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true}
+    return {reason=self.reason,leased=self.token~=nil and not self.pending and call(self.token.driver,"GetAttribute","restored")==false,refused=self.refused,pending=self.pending==true,shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true,modifierReason=self.modifierReason,modifierLeased=self.modifierTokens~=nil and self.modifierWanted==true}
 end
 end
 -- End P0657 normal crossbar presentation owner.
@@ -2660,6 +2723,14 @@ end
 function HUD:PetYield(wanted)
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     if not ok or not probe or type(probe.RequestControllerPresentation)~="function" then self.petYieldReason="pet-probe-unavailable";return end
+    -- P0661: the native-only pet lease has already restored the native
+    -- stock fallback. Transient action model/core/geometry refusal must
+    -- not resurrect the keyboard grid just before combat lockdown.
+    if not wanted and self.armed and probe.controllerPetYielded==true
+        and Logres.ControllerCrossbar and Logres.ControllerCrossbar.preferNativePet==true
+        and Logres.controllerKeyboardYielded==true and Logres:GetPreference("immersionEnabled")==true then
+        self.petYieldReason="native-pet-lease-retained";self.petYielded=true;return
+    end
     local good,result,reason=pcall(probe.RequestControllerPresentation,probe,wanted)
     self.petYieldReason=good and reason or "pet-yield-refused"
     self.petYielded=probe.controllerPetYielded==true
@@ -2775,7 +2846,10 @@ function HUD:Stop(reason)
     self.stopAuditStage="hide"
     self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
     self.stopAuditStage="pet-release"
-    if Logres.ControllerCrossbar then Logres.ControllerCrossbar:ReleaseShoulders() end
+    if Logres.ControllerCrossbar then
+        Logres.ControllerCrossbar:ReleaseShoulders()
+        Logres.ControllerCrossbar:ReleaseModifierPrompts()
+    end
     self.nativePetPreferred=false;self.nativePetAligned=nil
     self:AlignAllies(nil)
     self:ReleasePetRadial()
@@ -2863,7 +2937,10 @@ function HUD:Refresh(reason)
         -- presentation; combat and contextual fade deliberately fail open.
         if Logres.ControllerCrossbar then
             self.refreshStage="stock-presentation"
-            if self.armed and not locked and combat==false then Logres.ControllerCrossbar:ReconcileShoulders(source.unit,nativeBuild) end
+            if self.armed and not locked and combat==false then
+                Logres.ControllerCrossbar:ReconcileShoulders(source.unit,nativeBuild)
+                if self.armed then Logres.ControllerCrossbar:ReconcileModifierPrompts(source.unit,nativeBuild) end
+            end
             Logres.ControllerCrossbar:Reconcile(source.unit,self.armed and not locked and combat==false
                 and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild)
         end
@@ -2949,7 +3026,7 @@ end
 function HUD:GetAudit()
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     local stock=Logres.ControllerCrossbar and Logres.ControllerCrossbar:GetAudit() or {}
-    return {stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
+    return {stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,

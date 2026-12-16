@@ -2952,3 +2952,6 @@ Verified P0658 4dbf89de clean checkout; latest #60022 and actual live taint pin 
 
 ## P0660 — Targeting fade ownership (2026-12-16)
 Verified P0659 8c262f18 clean checkout; inspect both #60145/#60150 images and native TargetActionBars/Shared.lua fade/restore mechanism. Explicitly supersede P0657 root alpha lease, not secure mouse/restore safeguards; stable exact eight child frame refs and known decorative textures, native root alpha never captured/written, no native targeting mutation. Actual source fixture simulates native root alpha changes and restores, combat fallback and rollback. Canonical full suite/diff/ZIP required; client UNVERIFIED.
+
+## P0661 — Controller pet and modifier prompts (2026-12-16)
+Verified P0660 27cf8d3b clean checkout; inspect #60233/#60239 images and actual lease reason. P0659 combat scoped PASS, transient pet ownership release FAIL, three standalone native prompts outside normal bars. Native-only admitted lease retained over temporary HUD refusal, explicit stop still releases; no combat acquisition. Exact source PageUnit modifier prompt owner and template passive structure; separate bounded decorative lease, no native input or class prompt change. Actual source fixtures cover refusal immediately before combat, deferred restoration, passive tree refusal and rollback. Full candidate checks required; client UNVERIFIED.

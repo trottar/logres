@@ -73,4 +73,14 @@ local count=writes;assert(x:ReconcileShoulders(unit,function() return true end))
 locked=true;assert(not x:ReleaseShoulders() and writes==count);for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==0) end
 locked=false;assert(x:ReleaseShoulders());for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==.65) end
 assert(x:Begin());fail=unit.LeftShoulderIcon;assert(not x:ReconcileShoulders(unit,function() return true end));for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==.65) end
-print("P0657/P0658 bounded normal-bar lease, shoulder texture-only concealment, combat restoration, refusal and rollback PASS")
+local promptKeys={"LeftIcon","RightIcon","CenteredIcons"}
+for _,k in ipairs(promptKeys) do local t=frame(false,.9);unit[k]=t;function t:GetObjectType() return "Frame" end;function t:GetParent() return unit end end
+local classPrompt=frame(false,.7);unit.LeftInputPrompt=classPrompt
+assert(x:Begin());assert(x:ReconcileModifierPrompts(unit,function() return true end));for _,k in ipairs(promptKeys) do assert(unit[k].alpha==0) end
+assert(classPrompt.alpha==.7)
+local count=writes;assert(x:ReconcileModifierPrompts(unit,function() return true end) and writes==count)
+locked=true;assert(not x:ReleaseModifierPrompts() and writes==count);locked=false
+assert(x:ReleaseModifierPrompts());for _,k in ipairs(promptKeys) do assert(unit[k].alpha==.9) end
+unit.CenteredIcons.children={frame(true)};count=writes;assert(x:Begin());assert(not x:ReconcileModifierPrompts(unit,function() return true end) and writes==count)
+unit.CenteredIcons.children={};assert(x:Begin());fail=unit.RightIcon;assert(not x:ReconcileModifierPrompts(unit,function() return true end));for _,k in ipairs(promptKeys) do assert(unit[k].alpha==.9) end
+print("P0657/P0658/P0661 normal-bar lease, shoulder and standalone modifier decoration, combat restoration, refusal and rollback PASS")
