@@ -70,13 +70,21 @@ for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(
 for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
 for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.w==20) end
 n=writes;assert(not x:Release() and writes==n and x:GetAudit().pending)
-locked=false;assert(x:Release());assert(not x:GetAudit().leased);for _,b in ipairs(buttons) do assert(b.points[1][2]==b and b.w==50) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
+locked=false;assert(x:Release());assert(not x:GetAudit().leased);assert(x:GetAudit().cornerGeometry)
+for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.w==20 and b.mouse) end
+assert(x:ReturnGeometry());for _,b in ipairs(buttons) do assert(b.points[1][2]==b and b.w==50) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
 local extra=frame(true);bars[1].children[#bars[1].children+1]=extra;n=writes
 assert(x:Begin());assert(not reconcile(true) and writes==n and x:GetAudit().reason=="stock-unknown-interactive-child");table.remove(bars[1].children)
 assert(x:Begin());fail=containers[2];assert(not reconcile(true));for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
 for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
 assert(x:Begin());fail=decor[3];assert(not reconcile(true));for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
 assert(x:Begin());assert(reconcile(true));assert(reconcile(false));for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end
+-- Reproduce transient OOC display release immediately before combat.
+assert(not x.token and x:GetAudit().cornerGeometry);for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.mouse) end
+locked=true;assert(x:Release());assert(x:GetAudit().cornerGeometry);for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.mouse) end
+assert(not x:ReturnGeometry() and x:GetAudit().cornerPending);locked=false;assert(x:ReturnGeometry());for _,b in ipairs(buttons) do assert(b.points[1][2]==b and b.w==50) end
+-- Ordinary refresh may reacquire art without recapturing native geometry.
+assert(x:Begin());assert(reconcile(true));local geometry=x.transport;assert(reconcile(false));assert(reconcile(true));assert(x.transport==geometry);assert(x:Release());assert(x:ReturnGeometry())
 locked=secret;n=writes;assert(not reconcile(true) or not x:GetAudit().leased);assert(writes==n)
 locked=false
 local shoulderKeys={"LeftShoulderBackground","LeftShoulderIcon","LeftShoulderHighlight","RightShoulderBackground","RightShoulderIcon","RightShoulderHighlight"}

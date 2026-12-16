@@ -1,0 +1,26 @@
+P0666 Separate native corner geometry lifetime from visual lease
+Verified baseline: a942ab4976d71a92172fe1a1bb319a4af526069a
+Candidate runtime version: 0.0.521-dev
+PREWRITE: 491/491 STATIC PASS
+POSTWRITE: 491/491 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0666.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/test_p0640_controller_live_hud.lua
+tools/test_p0657_crossbar.lua
+P0666_MANIFEST.txt

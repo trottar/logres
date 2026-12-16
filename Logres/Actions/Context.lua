@@ -411,6 +411,7 @@ function Context:ReconcileControllerActions(reason)
     if Logres.ControllerCrossbar and not (Logres.ControllerHUDLive and Logres.ControllerHUDLive.armed) then
         local stock=Logres.ControllerCrossbar
         if stock.token and stock.pending then stock:Release() end
+        if stock.transport then stock:ReturnGeometry() end
         if stock.shoulderTokens then stock:ReleaseShoulders() end
         if stock.modifierTokens then stock:ReleaseModifierPrompts() end
     end
@@ -2299,11 +2300,8 @@ end
 local function restore(token)
     if not unlocked() then return false end
     local ok=true
-    -- Native corner geometry stays in combat, no protected mutation. On
-    -- unlocked release restore geometry before visual and mouse tokens.
-    if token.transport then
-        for _,row in ipairs(token.transport) do if row.touched and not transportWrite(row,true) then ok=false end end
-    end
+    -- P0666: geometry has a separate session lifetime. Restoring visible
+    -- native input on a transient refusal must not move its controls.
     -- Restore art first, then input; no invisible click regions during
     -- rollback. All captured owners are attempted even after a refusal.
     -- Decorative textures are not secure frame handles. Restore their
@@ -2324,6 +2322,16 @@ local function restore(token)
         ok=success
     end
     return ok
+end
+function Crossbar:ReturnGeometry()
+    if not self.transport then return true end
+    if self.writing or not unlocked() then self.cornerReason="corner-return-deferred";self.cornerPending=true;return false end
+    local ok=true
+    for _,row in ipairs(self.transport) do
+        if row.touched and not transportWrite(row,true) then ok=false end
+    end
+    if ok then self.transport=nil;self.transportUnit=nil;self.cornerPending=false;self.cornerReason="corner-stock-restored";return true end
+    self.cornerPending=true;self.cornerReason="corner-return-refused";return false
 end
 function Crossbar:Release()
     self.wanted=false
@@ -2469,6 +2477,7 @@ function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
 end
 function Crossbar:Begin()
     if not self:Release() then return false end
+    if not self:ReturnGeometry() then return false end
     if not self:ReleaseShoulders() then return false end
     if not self:ReleaseModifierPrompts() then return false end
     self.refused=false;self.refusalReason=nil;self.shoulderRefused=false;self.modifierRefused=false;return true
@@ -2490,8 +2499,11 @@ function Crossbar:Reconcile(unit,wanted,sourceGate,view)
     if self.refused then self.reason=self.refusalReason or "stock-refused-until-rearm";return false end
     local token,why=capture(unit)
     if not token then self.refused=true;self.refusalReason=why;self.reason=why or "stock-mouse-or-geometry-unadmitted";return false end
-    token.transport=transportPlan(unit,view)
-    if not token.transport then self.refused=true;self.refusalReason="stock-corner-geometry-unadmitted";self.reason=self.refusalReason;return false end
+    if self.transport and (self.transportUnit~=unit or self.cornerPending) then
+        if not self:ReturnGeometry() then return false end
+    end
+    local newTransport=not self.transport and transportPlan(unit,view) or nil
+    if not self.transport and not newTransport then self.refused=true;self.refusalReason="stock-corner-geometry-unadmitted";self.reason=self.refusalReason;return false end
     self.wanted=true;self.writing=true;self.token=token
     local ok=setup(token)
     -- Mouse regions must be disabled before their visual parent fades.
@@ -2499,10 +2511,14 @@ function Crossbar:Reconcile(unit,wanted,sourceGate,view)
         if not self.wanted then ok=false;break end
         row.touched=true;if not write(row.frame,"EnableMouse",false) then ok=false;break end
     end end
-    if ok then for _,row in ipairs(token.transport) do
-        if not self.wanted then ok=false;break end
-        row.touched=true;if not transportWrite(row,false) then ok=false;break end
-    end end
+    if ok and newTransport then
+        self.transport=newTransport;self.transportUnit=unit
+        for _,row in ipairs(newTransport) do
+            if not self.wanted then ok=false;break end
+            row.touched=true;if not transportWrite(row,false) then ok=false;break end
+        end
+        if ok then self.cornerReason="corner-session-held" end
+    end
     if ok then for _,row in ipairs(token.bars) do
         if not self.wanted then ok=false;break end
         row.touched=true;if not write(row.frame,"SetAlpha",0) then ok=false;break end
@@ -2513,12 +2529,12 @@ function Crossbar:Reconcile(unit,wanted,sourceGate,view)
     end end
     self.writing=false
     if not ok or not self.wanted or not unlocked() then
-        self.refused=true;self:Release();self.reason=self.pending and "stock-restore-refused" or "stock-lease-refused-restored";self.refusalReason=self.reason;return false
+        self.refused=true;self:Release();if newTransport then self:ReturnGeometry() end;self.reason=self.pending and "stock-restore-refused" or "stock-lease-refused-restored";self.refusalReason=self.reason;return false
     end
     self.reason="normal-bars-concealed-ooc";return true
 end
 function Crossbar:GetAudit()
-    return {reason=self.reason,leased=self.token~=nil and not self.pending and call(self.token.driver,"GetAttribute","restored")==false,refused=self.refused,pending=self.pending==true,shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true,modifierReason=self.modifierReason,modifierLeased=self.modifierTokens~=nil and self.modifierWanted==true}
+    return {cornerReason=self.cornerReason,cornerGeometry=self.transport~=nil and not self.cornerPending,cornerPending=self.cornerPending==true,reason=self.reason,leased=self.token~=nil and not self.pending and call(self.token.driver,"GetAttribute","restored")==false,refused=self.refused,pending=self.pending==true,shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true,modifierReason=self.modifierReason,modifierLeased=self.modifierTokens~=nil and self.modifierWanted==true}
 end
 end
 -- End P0657 normal crossbar presentation owner.
@@ -2964,6 +2980,7 @@ function HUD:Stop(reason)
     if Logres.ControllerCrossbar then
         Logres.ControllerCrossbar:ReleaseShoulders()
         Logres.ControllerCrossbar:ReleaseModifierPrompts()
+        Logres.ControllerCrossbar:ReturnGeometry()
     end
     self.nativePetPreferred=false;self.nativePetAligned=nil
     self:AlignAllies(nil)
@@ -3002,7 +3019,10 @@ function HUD:Refresh(reason)
         if self.geometryDirty then
             self.refreshStage="geometry"
             if read(InCombatLockdown)~=false then self:PetYield(false);self:Hide("layout-combat-deferred");return true end
-            if Logres.ControllerCrossbar and not Logres.ControllerCrossbar:Release() then self:Hide("corner-geometry-release-refused");return true end
+            if Logres.ControllerCrossbar then
+                local stock=Logres.ControllerCrossbar
+                if not stock:Release() or not stock:ReturnGeometry() then self:Hide("corner-geometry-release-refused");return true end
+            end
             local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:PetYield(false);self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
             self:AlignAllies(plan)
@@ -3142,7 +3162,7 @@ end
 function HUD:GetAudit()
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     local stock=Logres.ControllerCrossbar and Logres.ControllerCrossbar:GetAudit() or {}
-    return {stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
+    return {cornerReason=stock.cornerReason,cornerGeometry=stock.cornerGeometry,cornerPending=stock.cornerPending,stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,combatCooldownTransfers=self.view and self.view.combatCooldownTransfers or 0,

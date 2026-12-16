@@ -241,7 +241,7 @@ combat=false;probe:RequestControllerRadial(nil);assert(not probe.controllerPetRa
 -- P0658: user-approved native-only pet presentation retains stock-first
 -- lease even with uncovered slot; no new secure radial acquisition.
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
-Logres.ControllerCrossbar={preferNativePet=true,Begin=function() end,Release=function() end,ReleaseShoulders=function() end,
+Logres.ControllerCrossbar={preferNativePet=true,Begin=function() end,Release=function() end,ReturnGeometry=function() end,ReleaseShoulders=function() end,
     ReconcileShoulders=function() end,ReconcileModifierPrompts=function() end,ReleaseModifierPrompts=function() end,Reconcile=function() end,GetAudit=function() return {} end}
 unknownSlot=true;local beforeRadial=radialWrites;assert(h:Toggle())
 assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and radialWrites==beforeRadial)

@@ -2967,3 +2967,6 @@ P0663 `4b1e1e9f` verified; #60513/#60520 0.0.518-dev modifier PASS OOC/combat, p
 
 ## P0665 — Native corner fallback
 P0664 `0ccfcefa` verified; #60611 combat transfer 238, #60618 postcombat 1442, no failures, modifier/pet PASS; central combat stock duplicates FAIL. P0665 co-locates exact native normal controls with approved Logres corner tiles OOC; combat restores input/visual at corner, not center. L-098 OPEN; docs/memory/evidence/P0665.md. Historical secure combat restoration retained, native protected geometry only OOC with exact restoration tokens. Coordinate mapping mocked with original and corner geometry assertions; full candidate gate required.
+
+## P0666 — Independent corner lease
+P0665 `a942ab49` verified; #60713 OOC clean; #60719/#60724 combat center duplicates FAIL, stock lease absent (reason stock, pending=false); 924/966 cooldown transfers, no failures. P0666 separates geometry session lifetime from transient visual lease; retain stock input at corner on OOC release/combat, return original geometry on explicit stop or reflow. L-098 OPEN; docs/memory/evidence/P0666.md. Historical secure fallback and OOC-only geometry intact; explicit lifecycle test, no new combat mutation. Exact candidate gate mandatory.
