@@ -3195,3 +3195,6 @@ P0655 `cbe0e7d1` verified; user confirms secure radial works, screenshot shows n
 
 ## P0657 — Native crossbar presentation (2026-12-15)
 P0656 `7f98090c` verified; user accepts ally alignment. P0657 bounds native normal crossbar concealment to complete visible OOC comparison, guarded mouse-owner capture and secure combat restoration. Native targeting/class/flyout/page prompts and combat stock remain intentionally visible; L-098 OPEN. Evidence: docs/memory/evidence/P0657_CROSSBAR.md.
+
+## P0658 — Native controller auxiliary presentation (2026-12-15)
+P0657 `b68c68ff` verified; user screenshot accepts normal OOC crossbar concealment, requests native bottom pet flyouts instead of Logres ring and no green/red shoulder art. P0658 prefers native class controls with existing stock-first pet yield, retains stock legacy fallback for missing routes, hides exact six decorative shoulder textures only. L-098 OPEN; docs/memory/evidence/P0658_AUXILIARY.md.

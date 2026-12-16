@@ -44,4 +44,15 @@ assert(x:Begin());assert(not reconcile(true) and writes==n and x:GetAudit().reas
 assert(x:Begin());fail=bars[2];assert(not reconcile(true));for _,b in ipairs(bars) do assert(b.alpha==.8 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
 assert(x:Begin());assert(reconcile(true));assert(reconcile(false));for _,b in ipairs(bars) do assert(b.alpha==.8 and b.mouse) end
 locked=secret;n=writes;assert(not reconcile(true) or not x:GetAudit().leased);assert(writes==n)
-print("P0657 bounded normal-bar mouse/alpha lease, secure combat restoration, refusal and rollback PASS")
+locked=false
+local shoulderKeys={"LeftShoulderBackground","LeftShoulderIcon","LeftShoulderHighlight","RightShoulderBackground","RightShoulderIcon","RightShoulderHighlight"}
+for _,k in ipairs(shoulderKeys) do
+    local t=frame(false,.65);unit[k]=t;function t:GetObjectType() return "Texture" end;function t:GetParent() return unit end
+end
+assert(x:Begin());assert(x:ReconcileShoulders(unit,function() return true end))
+for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==0) end
+local count=writes;assert(x:ReconcileShoulders(unit,function() return true end));assert(writes==count)
+locked=true;assert(not x:ReleaseShoulders() and writes==count);for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==0) end
+locked=false;assert(x:ReleaseShoulders());for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==.65) end
+assert(x:Begin());fail=unit.LeftShoulderIcon;assert(not x:ReconcileShoulders(unit,function() return true end));for _,k in ipairs(shoulderKeys) do assert(unit[k].alpha==.65) end
+print("P0657/P0658 bounded normal-bar lease, shoulder texture-only concealment, combat restoration, refusal and rollback PASS")

@@ -408,6 +408,8 @@ function Context:ReconcileControllerActions(reason)
         self.controllerActionPending = true
         return
     end
+    if Logres.ControllerCrossbar and Logres.ControllerCrossbar.shoulderTokens
+        and not (Logres.ControllerHUDLive and Logres.ControllerHUDLive.armed) then Logres.ControllerCrossbar:ReleaseShoulders() end
     local native, capability = Logres:NativeControllerActionsReady()
     self.controllerActionWaitingForCore = capability == "native-context-unverified"
     local hadNative = self.controllerActionNative == true
@@ -2073,7 +2075,7 @@ do
 -- execution, contextual/targeting/class buttons and flyouts remain stock.
 -- The secure combat edge restores the captured presentation; combat
 -- cooldown/press parity is not yet qualified for suppression.
-local Crossbar={reason="stock",refused=false}
+local Crossbar={reason="stock",refused=false,preferNativePet=true,shoulderReason="stock"}
 Logres.ControllerCrossbar=Crossbar
 local BAR_KEYS={"TopCenteredAnchor","LeftCenteredAnchor","RightCenteredAnchor","BottomCenteredAnchor"}
 local function ordinary(v)
@@ -2223,9 +2225,58 @@ function Crossbar:Release()
     if ok then self.token=nil;self.pending=false;self.reason="stock-restored";return true end
     self.pending=true;self.refused=true;self.reason="stock-restore-refused";return false
 end
+-- P0658: six source-identified decorative shoulder regions. They are
+-- textures, not the actual input bindings or targeting action bars.
+local SHOULDER_ART={"LeftShoulderBackground","LeftShoulderIcon","LeftShoulderHighlight",
+    "RightShoulderBackground","RightShoulderIcon","RightShoulderHighlight"}
+local function shoulderWrite(row,value)
+    if not unlocked() or call(row.region,"IsForbidden")~=false or call(row.region,"GetParent")~=row.unit
+        or call(row.region,"GetObjectType")~="Texture" then return false end
+    local fn=field(row.region,"SetAlpha");if type(fn)~="function" then return false end
+    local ok,result=pcall(fn,row.region,value)
+    return ok and ordinary(result) and result~=false
+end
+function Crossbar:ReleaseShoulders()
+    self.shoulderWanted=false
+    if not self.shoulderTokens then return true end
+    if self.shoulderWriting or not unlocked() then self.shoulderReason="shoulder-restore-deferred";return false end
+    self.shoulderWriting=true
+    local failed={}
+    for _,row in ipairs(self.shoulderTokens) do
+        if row.touched and not shoulderWrite(row,row.alpha) then failed[#failed+1]=row end
+    end
+    self.shoulderWriting=false;self.shoulderTokens=#failed>0 and failed or nil
+    self.shoulderReason=self.shoulderTokens and "shoulder-restore-refused" or "shoulder-stock-restored"
+    return self.shoulderTokens==nil
+end
+function Crossbar:ReconcileShoulders(unit,sourceGate)
+    if not unlocked() or self.shoulderWriting then return false end
+    if read(sourceGate)~=true or field(field(_G,"GamepadMainActionBarFrame"),"PageUnit")~=unit then return self:ReleaseShoulders() end
+    if self.shoulderTokens then return self.shoulderWanted==true end
+    if self.shoulderRefused then return false end
+    local tokens,seen={},{}
+    for _,key in ipairs(SHOULDER_ART) do
+        local region=field(unit,key)
+        if not region or seen[region] or call(region,"IsForbidden")~=false or call(region,"GetParent")~=unit
+            or call(region,"GetObjectType")~="Texture" then self.shoulderRefused=true;self.shoulderReason="shoulder-owner-unadmitted";return false end
+        local alpha=call(region,"GetAlpha")
+        if not number(alpha) then self.shoulderRefused=true;self.shoulderReason="shoulder-alpha-unavailable";return false end
+        seen[region]=true;tokens[#tokens+1]={region=region,unit=unit,alpha=alpha}
+    end
+    self.shoulderTokens=tokens;self.shoulderWanted=true;self.shoulderWriting=true
+    local ok=true
+    for _,row in ipairs(tokens) do
+        if not self.shoulderWanted then ok=false;break end
+        row.touched=true;if not shoulderWrite(row,0) then ok=false;break end
+    end
+    self.shoulderWriting=false
+    if not ok or not self.shoulderWanted then self.shoulderRefused=true;self:ReleaseShoulders();return false end
+    self.shoulderReason="shoulder-art-concealed";return true
+end
 function Crossbar:Begin()
     if not self:Release() then return false end
-    self.refused=false;self.refusalReason=nil;return true
+    if not self:ReleaseShoulders() then return false end
+    self.refused=false;self.refusalReason=nil;self.shoulderRefused=false;return true
 end
 function Crossbar:Reconcile(unit,wanted,sourceGate)
     if not wanted then return self:Release() end
@@ -2262,7 +2313,7 @@ function Crossbar:Reconcile(unit,wanted,sourceGate)
     self.reason="normal-bars-concealed-ooc";return true
 end
 function Crossbar:GetAudit()
-    return {reason=self.reason,leased=self.token~=nil and not self.pending and call(self.token.driver,"GetAttribute","restored")==false,refused=self.refused,pending=self.pending==true}
+    return {reason=self.reason,leased=self.token~=nil and not self.pending and call(self.token.driver,"GetAttribute","restored")==false,refused=self.refused,pending=self.pending==true,shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true}
 end
 end
 -- End P0657 normal crossbar presentation owner.
@@ -2637,6 +2688,32 @@ function HUD:ReconcilePetRadial(model,covered,locked,reflow)
     end
     if self.petRadialActive then model.pet=nil end
 end
+-- P0658: owner-approved native class flyouts supersede the duplicate
+-- Logres pet radial. The existing stock-first lease restores the legacy
+-- pet bar before hiding any secure Logres buttons, including uncovered
+-- slots. Keep the already-approved shared ally placement geometry.
+function HUD:PrepareNativePet(model,owners,locked,reflow)
+    local policy=Logres.ControllerCrossbar
+    if not policy or policy.preferNativePet~=true or owners~=true then self.nativePetAligned=nil;return false end
+    local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
+    if ok and probe then
+        self.petRadialActive=probe.controllerPetRadialActive==true
+        if self.petRadialActive and not locked then self:ReleasePetRadial() end
+        if not locked and (not self.nativePetAligned or reflow) and type(probe.ControllerRadialScale)=="function" then
+            local good,ratio=pcall(probe.ControllerRadialScale,probe)
+            if good and ratio then
+                local nativePlan=Logres.ControllerHUDVisual.Plan(ratio)
+                if nativePlan then
+                    Logres.ControllerHUDVisual.ApplyPlan(self.view,nativePlan,Logres.Theme.action)
+                    self:AlignAllies(nativePlan)
+                    self.nativePetAligned=true
+                end
+            end
+        end
+    end
+    model.pet=nil
+    return true
+end
 -- P0644: withdraw the P0643 native pressed-style observer after the
 -- reported combat blocked-action failure. No new native hooks or input
 -- interception. Keep owned feedback art dormant until independently qualified.
@@ -2659,6 +2736,8 @@ function HUD:Stop(reason)
     self.stopAuditStage="hide"
     self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
     self.stopAuditStage="pet-release"
+    if Logres.ControllerCrossbar then Logres.ControllerCrossbar:ReleaseShoulders() end
+    self.nativePetPreferred=false;self.nativePetAligned=nil
     self:AlignAllies(nil)
     self:ReleasePetRadial()
     self:PetYield(false)
@@ -2688,7 +2767,7 @@ function HUD:Refresh(reason)
     local ok,result=pcall(function()
         local source,refused=self:Source();if not self.armed then return true end
         if not source then
-            if refused~="native-modal" and refused~="logres-panel-focus" then self:PetYield(false) end
+            if refused~="native-modal" and refused~="logres-panel-focus" and not self.nativePetPreferred then self:PetYield(false) end
             self:Hide(refused);return true
         end
         local petReflow=self.geometryDirty
@@ -2703,7 +2782,9 @@ function HUD:Refresh(reason)
         local model,why,slots,populated,pet,petCovered,petReason,petSlots,petOwners,petEvidence= self:Model(source)
         if not self.armed then return true end
         if not model then self:PetYield(false);self:Hide(why);return true end
-        self:ReconcilePetRadial(model,petCovered,locked,petReflow)
+        local nativePetPreferred=self:PrepareNativePet(model,petOwners,locked,petReflow)
+        self.nativePetPreferred=nativePetPreferred
+        if not nativePetPreferred then self:ReconcilePetRadial(model,petCovered,locked,petReflow) end
         if not self.armed then return true end
         if self.page~=source.page or self.layer~=source.layer then self:ClearPresses() end
         self.refreshStage="paint";self.view.paintAbort=false
@@ -2728,13 +2809,21 @@ function HUD:Refresh(reason)
         -- ordinary route coverage, visible model and positively OOC.
         -- During combat retain a previously admitted lease; a refusal can
         -- request its existing deferred release, never acquire a new one.
-        if not locked and combat==false and read(InCombatLockdown)==false then
-            if self.petRadialActive then self:PetYield(false) else self:PetYield(petCovered==true) end
-        elseif not petCovered then self:PetYield(false) end
+        if nativePetPreferred then
+            -- Explicit native-only presentation choice, not a claim that
+            -- every occupied slot has a native controller flyout route.
+            -- Existing lease restores stock legacy action bar first.
+            if not locked and combat==false and read(InCombatLockdown)==false and not self.petRadialActive then self:PetYield(true) end
+        else
+            if not locked and combat==false and read(InCombatLockdown)==false then
+                if self.petRadialActive then self:PetYield(false) else self:PetYield(petCovered==true) end
+            elseif not petCovered then self:PetYield(false) end
+        end
         -- Only a visible, complete normal comparison can lease native
         -- presentation; combat and contextual fade deliberately fail open.
         if Logres.ControllerCrossbar then
             self.refreshStage="stock-presentation"
+            if self.armed and not locked and combat==false then Logres.ControllerCrossbar:ReconcileShoulders(source.unit,nativeBuild) end
             Logres.ControllerCrossbar:Reconcile(source.unit,self.armed and not locked and combat==false
                 and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild)
         end
@@ -2820,7 +2909,7 @@ end
 function HUD:GetAudit()
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     local stock=Logres.ControllerCrossbar and Logres.ControllerCrossbar:GetAudit() or {}
-    return {stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
+    return {stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,

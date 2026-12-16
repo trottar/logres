@@ -233,4 +233,14 @@ combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.view.shown and h.petRadi
 unknownSlot=false;h:OnEvent("PET_BAR_UPDATE");assert(h.view.shown and h.petRadialActive and not probe.controllerPetYielded)
 h:Stop("test-stop");assert(pendingRelease and probe.controllerPetRadialActive and not h.armed)
 combat=false;probe:RequestControllerRadial(nil);assert(not probe.controllerPetRadialActive)
-print("P0640/P0650/P0655 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")
+-- P0658: user-approved native-only pet presentation retains stock-first
+-- lease even with uncovered slot; no new secure radial acquisition.
+assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
+Logres.ControllerCrossbar={preferNativePet=true,Begin=function() end,Release=function() end,ReleaseShoulders=function() end,
+    ReconcileShoulders=function() end,Reconcile=function() end,GetAudit=function() return {} end}
+unknownSlot=true;local beforeRadial=radialWrites;assert(h:Toggle())
+assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and radialWrites==beforeRadial)
+assert(h.petSlotClasses=="CCCCCCSUEE")
+combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and probe.wanted)
+combat=false;h:Toggle();assert(not h.armed and not probe.controllerPetYielded and not h.nativePetPreferred)
+print("P0640/P0650/P0655/P0658 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")
