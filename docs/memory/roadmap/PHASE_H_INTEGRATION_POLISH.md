@@ -3134,3 +3134,6 @@ P0665 `a942ab49` verified; #60713 OOC clean; #60719/#60724 combat center duplica
 
 ## P0667 — Single combat presentation owner (2026-12-16)
 P0666 `63cabc86` verified; #60812/#60817/#60823 combat retained cornerGeometry=true but native/Logres overlap, visual FAIL. Native ActionBarStyles.lua rewrites per-button geometry on pressing/expansion/collapse. P0667 root-only transport and a single normal presentation owner: Logres mirrors only with admitted OOC concealment; native controls with Logres ornamental border during combat or refusal. L-098 OPEN; docs/memory/evidence/P0667.md.
+
+## P0668 — Exact Logres controller combat continuity (2026-12-16)
+P0667 `adb27b48` verified; #60909/#60914 native small combat visuals rejected, 266/1092 cooldown transfers, failures=0, pet/modifier PASS. User HARD requirement exact Logres normal bars OOC/combat. P0668 retire native geometry/skin, retain previously admitted mouse+alpha lease through combat; actual refusal restores native art and deferred OOC pointer. L-098 OPEN; docs/memory/evidence/P0668.md.

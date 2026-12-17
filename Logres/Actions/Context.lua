@@ -411,7 +411,6 @@ function Context:ReconcileControllerActions(reason)
     if Logres.ControllerCrossbar and not (Logres.ControllerHUDLive and Logres.ControllerHUDLive.armed) then
         local stock=Logres.ControllerCrossbar
         if stock.token and stock.pending then stock:Release() end
-        if stock.transport then stock:ReturnGeometry() end
         if stock.shoulderTokens then stock:ReleaseShoulders() end
         if stock.modifierTokens then stock:ReleaseModifierPrompts() end
     end
@@ -2078,8 +2077,11 @@ end
 do
 -- P0657: bounded native NORMAL-bar presentation lease. Native secure
 -- execution, contextual/targeting/class buttons and flyouts remain stock.
--- The secure combat edge restores the captured presentation; combat
--- cooldown/press parity is not yet qualified for suppression.
+-- P0668: exact Logres presentation in both ordinary world and combat.
+-- Native physical clicks and all execution/page bindings remain stock.
+-- Mouse admission is unlocked only; captured alpha is a separate cosmetic
+-- lease (71427 SimpleFrameAPI.SetAlpha and SimpleRegionAPI.SetAlpha are
+-- not protected functions; SimpleScriptRegionAPI.EnableMouse is).
 local Crossbar={reason="stock",refused=false,preferNativePet=true,shoulderReason="stock"}
 Logres.ControllerCrossbar=Crossbar
 local BAR_KEYS={"TopCenteredAnchor","LeftCenteredAnchor","RightCenteredAnchor","BottomCenteredAnchor"}
@@ -2114,12 +2116,16 @@ end
 -- containers instead; let native root alpha change without contention.
 -- Root-level normal bar decoration is separate and noninteractive.
 local BAR_ART={"LeftButtonFrame","RightButtonFrame","BackgroundFocus","IdentifierIcon","BackgroundWatermark"}
-local function barArtWrite(row,value)
-    if not unlocked() or call(row.region,"IsForbidden")~=false or call(row.region,"GetParent")~=row.parent
-        or call(row.region,"GetObjectType")~="Texture" then return false end
-    local fn=field(row.region,"SetAlpha");if type(fn)~="function" then return false end
-    local ok,result=pcall(fn,row.region,value)
+-- Capture native setters only with their exact ordinary owner OOC. Combat
+-- restore/handoff passes an already captured ordinary alpha to the engine;
+-- there is no protected presentation read or mouse/geometry write in combat.
+local function alphaWrite(row,obj,value)
+    if type(row.alphaSetter)~="function" or not number(value) then return false end
+    local ok,result=pcall(row.alphaSetter,obj,value)
     return ok and ordinary(result) and result~=false
+end
+local function barArtWrite(row,value)
+    return alphaWrite(row,row.region,value)
 end
 -- GetChildren is used only for bounded structural mouse-owner admission.
 -- Never sample action attributes, visibility, native aura or secret data.
@@ -2136,14 +2142,16 @@ local function capture(unit)
                 or call(region,"GetParent")~=bar or call(region,"GetObjectType")~="Texture" then return nil,"stock-bar-art-unadmitted" end
             local alpha=call(region,"GetAlpha")
             if not number(alpha) then return nil,"stock-bar-art-alpha-unavailable" end
-            artSeen[region]=true;decor[#decor+1]={region=region,parent=bar,alpha=alpha}
+            local setter=field(region,"SetAlpha");if type(setter)~="function" then return nil,"stock-bar-art-setter-unavailable" end
+            artSeen[region]=true;decor[#decor+1]={region=region,parent=bar,alpha=alpha,alphaSetter=setter}
         end
         for _,side in ipairs({"Left","Right"}) do
             local container=field(bar,side)
             if not safe(container) or allowed[container] or call(container,"GetParent")~=bar then return nil,"stock-container-unavailable" end
             local alpha=call(container,"GetAlpha")
             if not number(alpha) then return nil,"stock-container-alpha-unavailable" end
-            bars[#bars+1]={frame=container,alpha=alpha};allowed[container]=true
+            local setter=field(container,"SetAlpha");if type(setter)~="function" then return nil,"stock-container-setter-unavailable" end
+            bars[#bars+1]={frame=container,alpha=alpha};bars[#bars].alphaSetter=setter;allowed[container]=true
             for i=1,4 do
                 local button=field(container,"ActionButton"..i)
                 if not safe(button) or allowed[button] then return nil,"stock-button-protection-unadmitted" end
@@ -2185,204 +2193,124 @@ local function capture(unit)
     for frame in pairs(allowed) do if not seen[frame] then return nil,"stock-structure-unadmitted" end end
     return {bars=bars,mouse=mouse,decor=decor,unit=unit}
 end
--- Exact 71427 RestrictedFrames HANDLE:SetAlpha and HANDLE:EnableMouse
--- admit protected frame handles inside the secure handler. This is a
--- restore-only combat transition, never a combat hide or a native hook.
--- P0665: move only admitted normal bar roots, containers and their exact
--- 32 buttons OOC. Keep original parentage and secure action routing. The
--- combat driver restores native input at those same visible corner tiles.
-local TRANSPORT_GROUPS={"primary","secondary","bar4","utility"}
-local function finite(v) return type(v)=="number" and v==v and math.abs(v)<100000 end
-local function pair(o,k)
-    local fn=field(o,k);if type(fn)~="function" then return end
-    local ok,a,b=pcall(fn,o)
-    if ok and ordinary(a) and ordinary(b) and finite(a) and finite(b) then return a,b end
-end
-local function pointToken(frame)
-    local n=call(frame,"GetNumPoints")
-    if type(n)~="number" or n<1 or n>4 or n~=math.floor(n) then return end
-    local fn=field(frame,"GetPoint");if type(fn)~="function" then return end
-    local points={}
-    for i=1,n do
-        local ok,p,r,rp,x,y=pcall(fn,frame,i)
-        if not ok or not ordinary(p) or not ordinary(r) or not ordinary(rp) or not ordinary(x) or not ordinary(y)
-            or type(p)~="string" or not r or type(rp)~="string" or not finite(x) or not finite(y) then return end
-        points[i]={p,r,rp,x,y}
-    end
-    return points
-end
-local function tileBounds(tile)
-    if not ordinary(tile) or not tile then return end
-    local x,y=pair(tile,"GetCenter");local w,h=pair(tile,"GetSize");local scale=call(tile,"GetEffectiveScale")
-    if not x or not w or w<=0 or h<=0 or not finite(scale) or scale<=0 then return end
-    return {left=(x-w/2)*scale,right=(x+w/2)*scale,bottom=(y-h/2)*scale,top=(y+h/2)*scale}
-end
-local function union(a,b)
-    if not a then return b end
-    return {left=math.min(a.left,b.left),right=math.max(a.right,b.right),bottom=math.min(a.bottom,b.bottom),top=math.max(a.top,b.top)}
-end
-local function transportPlan(unit,view)
-    if not unlocked() or not view or not view.groups then return nil end
-    local originX,originY=call(UIParent,"GetLeft"),call(UIParent,"GetBottom")
-    local screenW,screenH=pair(UIParent,"GetSize");local rootScale=call(UIParent,"GetEffectiveScale")
-    if not finite(originX) or not finite(originY) or not finite(rootScale) or rootScale<=0 or not screenW or screenW<=0 or screenH<=0 then return nil end
-    originX,originY=originX*rootScale,originY*rootScale
-    local rows,seen={},{}
-    -- Native ActionBarStyles.lua reanchors/resizes every button on press,
-    -- expansion and collapse. Never compete with that secure lifecycle.
-    -- Fit the maximum native expanded footprint (including glyph/shadow)
-    -- inside the existing owned corner envelope by transforming root only.
-    for i,key in ipairs(BAR_KEYS) do
-        local anchor=field(unit,key);local bar=field(anchor,"Bar");local group=view.groups[TRANSPORT_GROUPS[i]]
-        if not group or not group.tiles or not safe(bar) or seen[bar] or call(bar,"GetParent")~=anchor then return nil end
-        local bounds
-        for j=1,8 do local b=tileBounds(group.tiles[j]);if not b then return nil end;bounds=union(bounds,b) end
-        if not bounds or bounds.left<originX-1 or bounds.bottom<originY-1 or bounds.right>originX+screenW*rootScale+1 or bounds.top>originY+screenH*rootScale+1 then return nil end
-        local points=pointToken(bar);local scale=call(bar,"GetScale");local effective=call(bar,"GetEffectiveScale")
-        if not points or not finite(scale) or scale<=0 or not finite(effective) or effective<=0 then return nil end
-        local target=math.min((bounds.right-bounds.left)/320,(bounds.top-bounds.bottom)/140)
-        local relative=target*scale/effective
-        if not finite(relative) or relative<.2 or relative>3 then return nil end
-        local buttons={}
-        for _,side in ipairs({"Left","Right"}) do
-            local container=field(bar,side)
-            if not safe(container) or call(container,"GetParent")~=bar then return nil end
-            for k=1,4 do
-                local button=field(container,"ActionButton"..k)
-                if not safe(button) or call(button,"GetParent")~=container or seen[button] then return nil end
-                seen[button]=true;buttons[#buttons+1]=button
-            end
-        end
-        seen[bar]=true;rows[#rows+1]={frame=bar,parent=anchor,points=points,scale=scale,newScale=relative,buttons=buttons,
-            x=((bounds.left+bounds.right)/2-originX)/target,y=((bounds.bottom+bounds.top)/2-originY)/target}
-    end
-    return rows
-end
-local function transportWrite(row,restoring)
-    if not unlocked() or not safe(row.frame) or call(row.frame,"GetParent")~=row.parent then return false end
-    local ok=pcall(function()
-        local f=row.frame
-        f:ClearAllPoints()
-        if restoring then
-            f:SetScale(row.scale)
-            for _,p in ipairs(row.points) do f:SetPoint(unpack(p)) end
-        else
-            f:SetScale(row.newScale)
-            f:SetPoint("CENTER",UIParent,"BOTTOMLEFT",row.x,row.y)
-        end
-    end)
-    return ok and unlocked()
-end
--- P0667: our border region follows the actual native button, never a
--- mirrored icon. Native masks, cooldowns, range, counts, press and glyph
--- remain Blizzard-owned. Only create/style owned decoration unlocked.
-local function skinNativeRoot(owner,row)
-    if not unlocked() then return false end
-    local asset=Logres.Theme and Logres.Theme.action and Logres.Theme.action.assets and Logres.Theme.action.assets.frame
-    if type(asset)~="string" or asset=="" then return false end
-    owner.skinCache=owner.skinCache or {}
-    row.skin={}
-    for _,button in ipairs(row.buttons) do
-        if not safe(button) then return false end
-        local ok=pcall(function()
-            local art=owner.skinCache[button]
-            if not art then
-                art=button:CreateTexture(nil,"OVERLAY",nil,1)
-                owner.skinCache[button]=art
-                art:SetAllPoints(button)
-                art:SetTexture(asset)
-            end
-            row.skin[#row.skin+1]=art
-            art:SetAlpha(1)
-        end)
-        if not ok or not unlocked() then return false end
-    end
-    return true
-end
-local function releaseNativeSkin(row)
-    if not unlocked() then return false end
+-- P0668: native mouse/alpha are independent. In particular, there is NO
+-- combat-entry restoration driver, native geometry relocation, or skin.
+-- Native PressActionButton uses IsEnabled/Click, not alpha or mouse flags.
+-- Retain the OOC mouse lease across ordinary combat. An actual refusal
+-- immediately restores native art for physical controller input; protected
+-- mouse restoration is deferred until unlocked and the existing stock
+-- keyboard presentation remains independently available on device change.
+local function restoreVisual(token)
     local ok=true
-    for _,art in ipairs(row.skin or {}) do if not pcall(art.SetAlpha,art,0) then ok=false end end
+    for _,row in ipairs(token.bars) do
+        if row.touched then
+            if alphaWrite(row,row.frame,row.alpha) then row.touched=false else ok=false end
+        end
+    end
+    for _,row in ipairs(token.decor) do
+        if row.touched then
+            if barArtWrite(row,row.alpha) then row.touched=false else ok=false end
+        end
+    end
+    token.hidden=false;token.visualRestored=ok
     return ok
 end
-local COMBAT_RESTORE=[[
-    if newstate=="combat" and self:GetAttribute("lease") then
-        for i=1,self:GetAttribute("barCount") do
-            local f=self:GetFrameRef("bar"..i)
-            if f then f:SetAlpha(self:GetAttribute("alpha"..i)) end
-        end
-        for i=1,self:GetAttribute("mouseCount") do
-            local f=self:GetFrameRef("mouse"..i)
-            if f then f:EnableMouse(true) end
-        end
-        self:SetAttribute("lease",false)
-        self:SetAttribute("restored",true)
-    end
-]]
-local function setup(token)
-    if not unlocked() or type(RegisterStateDriver)~="function" or type(UnregisterStateDriver)~="function" then return false end
-    local ok=pcall(function()
-        local driver=Crossbar.driver or CreateFrame("Frame",nil,UIParent,"SecureHandlerStateTemplate")
-        Crossbar.driver=driver
-        token.driver=driver
-        driver:SetAttribute("_onstate-logrescrossbar",COMBAT_RESTORE)
-        driver:SetAttribute("barCount",#token.bars);driver:SetAttribute("mouseCount",#token.mouse)
-        for i,row in ipairs(token.bars) do driver:SetFrameRef("bar"..i,row.frame);driver:SetAttribute("alpha"..i,row.alpha) end
-        for i,row in ipairs(token.mouse) do driver:SetFrameRef("mouse"..i,row.frame) end
-        token.registered=true
-        local result=RegisterStateDriver(driver,"logrescrossbar","[combat] combat; rest")
-        if not ordinary(result) or result==false then error("driver-refused") end
-        driver:SetAttribute("restored",false);driver:SetAttribute("lease",true)
-    end)
-    return ok and unlocked()
-end
-local function restore(token)
+local function restoreMouse(token)
     if not unlocked() then return false end
     local ok=true
-    -- P0666: geometry has a separate session lifetime. Restoring visible
-    -- native input on a transient refusal must not move its controls.
-    -- Restore art first, then input; no invisible click regions during
-    -- rollback. All captured owners are attempted even after a refusal.
-    -- Decorative textures are not secure frame handles. Restore their
-    -- captured alpha OOC; the secure combat edge already restores actual
-    -- control containers and mouse input.
-    for _,row in ipairs(token.decor) do if row.touched and not barArtWrite(row,row.alpha) then ok=false end end
-    if not token.driver or call(token.driver,"GetAttribute","restored")~=true then
-        for _,row in ipairs(token.bars) do if row.touched and not write(row.frame,"SetAlpha",row.alpha) then ok=false end end
-        for _,row in ipairs(token.mouse) do if row.touched and not write(row.frame,"EnableMouse",row.enabled) then ok=false end end
+    for _,row in ipairs(token.mouse) do
+        if row.touched then
+            if write(row.frame,"EnableMouse",row.enabled) then row.touched=false else ok=false end
+        end
     end
-    if ok and token.driver then
-        local success=pcall(function()
-            token.driver:SetAttribute("lease",false)
-            if token.registered then UnregisterStateDriver(token.driver,"logrescrossbar") end
-            -- SecureHandlerSetFrameRef rejects nil. Retain one inert,
-            -- bounded driver and overwrite its references on next lease.
-        end)
-        ok=success
-    end
+    if ok then token.mouseHeld=false end
     return ok
 end
-function Crossbar:ReturnGeometry()
-    if not self.transport then return true end
-    if self.writing or not unlocked() then self.cornerReason="corner-return-deferred";self.cornerPending=true;return false end
-    local ok=true
-    for _,row in ipairs(self.transport) do
-        if not releaseNativeSkin(row) then ok=false end
-        if row.touched and not transportWrite(row,true) then ok=false end
+function Crossbar:VisualRestored()
+    return self.token==nil or self.token.visualRestored==true
+end
+local function finishRetainedView(owner)
+    local hud=Logres.ControllerHUDLive
+    if owner:VisualRestored() and hud and not hud.armed and hud.shown
+        and hud.reason=="stock-visual-restore-refused" and type(hud.FinishHidden)=="function" then
+        hud:FinishHidden("stock-restored-after-refusal")
     end
-    if ok then self.transport=nil;self.transportUnit=nil;self.cornerPending=false;self.cornerReason="corner-stock-restored";return true end
-    self.cornerPending=true;self.cornerReason="corner-return-refused";return false
 end
 function Crossbar:Release()
     self.wanted=false
+    if not self.token then self.pending=false;self.reason="stock";return true end
+    self.pending=true
     if self.writing then return false,"stock-release-in-progress" end
-    if not self.token then self.reason="stock";return true end
-    if not unlocked() then self.reason="stock-combat-restore-requested";self.pending=true;return false end
     self.writing=true
-    local ok=restore(self.token)
+    local token=self.token
+    local visible=restoreVisual(token)
+    if not visible then
+        self.writing=false;self.refused=true;self.reason="stock-alpha-restore-refused";return false
+    end
+    -- Do not reveal invisible click regions. Only restore native mouse
+    -- after all alpha restores succeeded, and only while unlocked.
+    if not unlocked() then
+        self.writing=false;self.reason="stock-visible-mouse-deferred";finishRetainedView(self);return true
+    end
+    local ok=restoreMouse(token)
     self.writing=false
-    if ok then self.token=nil;self.pending=false;self.reason="stock-restored";return true end
-    self.pending=true;self.refused=true;self.reason="stock-restore-refused";return false
+    if ok then
+        self.token=nil;self.pending=false;self.reason="stock-restored"
+        finishRetainedView(self)
+        if self.cleanup and self.cleanupRegistered then
+            pcall(self.cleanup.UnregisterEvent,self.cleanup,"PLAYER_REGEN_ENABLED")
+            self.cleanupRegistered=false
+        end
+        return true
+    end
+    self.refused=true;self.reason="stock-mouse-restore-refused";finishRetainedView(self);return false
+end
+function Crossbar:Suspend()
+    self.wanted=false
+    if self.pending then return self:Release() end
+    if not self.token then return true end
+    if self.writing then return false end
+    self.writing=true
+    local ok=restoreVisual(self.token)
+    self.writing=false
+    if not ok then self.pending=true;self.refused=true;self.reason="stock-alpha-restore-refused";return false end
+    self.reason="stock-visible-mouse-lease-held";return true
+end
+local function setupCleanup(owner)
+    if not unlocked() then return false end
+    local ok=pcall(function()
+        if not owner.cleanup then
+            local frame=CreateFrame("Frame")
+            frame:SetScript("OnEvent",function(_,event)
+                if event~="PLAYER_REGEN_ENABLED" or not unlocked() then return end
+                local token=owner.token
+                if token and (owner.pending or not token.hidden) then
+                    owner:Release()
+                    local hud=Logres.ControllerHUDLive
+                    if owner:VisualRestored() and hud and not hud.armed and hud.shown then hud:FinishHidden("stock-restored") end
+                end
+            end)
+            owner.cleanup=frame
+        end
+        local result=owner.cleanup:RegisterEvent("PLAYER_REGEN_ENABLED")
+        if not ordinary(result) or result==false then error("cleanup-event-refused") end
+        owner.cleanupRegistered=true
+    end)
+    return ok and unlocked()
+end
+local function concealVisual(owner,token)
+    token.visualRestored=false
+    for _,row in ipairs(token.bars) do
+        if not owner.wanted or owner.pending then return false end
+        row.touched=true;if not alphaWrite(row,row.frame,0) then return false end
+    end
+    for _,row in ipairs(token.decor) do
+        if not owner.wanted or owner.pending then return false end
+        row.touched=true;if not barArtWrite(row,0) then return false end
+    end
+    if not owner.wanted or owner.pending then return false end
+    token.hidden=true
+    return true
 end
 -- P0658: six source-identified decorative shoulder regions. They are
 -- textures, not the actual input bindings or targeting action bars.
@@ -2516,65 +2444,69 @@ function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
     self.modifierReason="normal-modifier-prompts-concealed";return true
 end
 function Crossbar:Begin()
-    if not self:Release() then return false end
-    if not self:ReturnGeometry() then return false end
+    if not unlocked() or not self:Release() then return false end
     if not self:ReleaseShoulders() then return false end
     if not self:ReleaseModifierPrompts() then return false end
     self.refused=false;self.refusalReason=nil;self.shoulderRefused=false;self.modifierRefused=false;return true
 end
-function Crossbar:Reconcile(unit,wanted,sourceGate,view)
-    if not wanted then return self:Release() end
-    if not unlocked() then return self:Release() end
+function Crossbar:Reconcile(unit,wanted,sourceGate)
+    local locked=read(InCombatLockdown)
+    if not wanted then
+        if locked==true and self.token then self:Suspend() else self:Release() end
+        return false
+    end
+    if locked~=true and locked~=false then self:Suspend();return false end
     if self.writing then return false end
-    -- Native flyout remains independently visible; do not begin a lease
-    -- while its page unit is already in the flyout context.
+    -- Owner identity and normal context are established by the admitted
+    -- model; flyouts remain independently visible. No protected fields
+    -- or mouse flags are interrogated in combat to prove the lease.
     local known,flyout=pcall(function() return unit.activeFlyoutButton end)
     if read(sourceGate)~=true or field(field(_G,"GamepadMainActionBarFrame"),"PageUnit")~=unit
-        or Logres.controllerKeyboardYielded~=true or not known or not ordinary(flyout) or flyout~=nil then return self:Release() end
-    if self.token then
-        if self.pending or self.token.unit~=unit or call(self.token.driver,"GetAttribute","restored")~=false then
-            if not self:Release() then return false end
-        else return true end
+        or Logres.controllerKeyboardYielded~=true or not known or not ordinary(flyout) or flyout~=nil then
+        if locked and self.token and self.token.unit==unit then self:Suspend() else self:Release() end
+        return false
+    end
+    if self.token and (self.pending or self.token.unit~=unit) then
+        if not self:Release() or self.token then return false end
     end
     if self.refused then self.reason=self.refusalReason or "stock-refused-until-rearm";return false end
-    local token,why=capture(unit)
+    local token=self.token
+    if token then
+        if token.hidden and token.mouseHeld then self.wanted=true;return true end
+        if not token.mouseHeld then self:Release();return false end
+        -- Re-admit visual data on a legitimate event. The mouse lease is
+        -- the same previously admitted lease; only ordinary alpha changes.
+        self.wanted=true;self.writing=true
+        local ok=concealVisual(self,token)
+        self.writing=false
+        if not ok then self.refused=true;self:Release();self.refusalReason="stock-alpha-lease-refused";return false end
+        self.reason="normal-bars-concealed-session";return true
+    end
+    -- Never acquire a native mouse lease during or immediately before
+    -- lockdown. Until OOC admission succeeds, stock alone remains visible.
+    if locked or not unlocked() then self.reason="stock-no-unlocked-lease";return false end
+    local why;token,why=capture(unit)
     if not token then self.refused=true;self.refusalReason=why;self.reason=why or "stock-mouse-or-geometry-unadmitted";return false end
-    if self.transport and (self.transportUnit~=unit or self.cornerPending) then
-        if not self:ReturnGeometry() then return false end
-    end
-    local newTransport=not self.transport and transportPlan(unit,view) or nil
-    if not self.transport and not newTransport then self.refused=true;self.refusalReason="stock-corner-geometry-unadmitted";self.reason=self.refusalReason;return false end
-    self.wanted=true;self.writing=true;self.token=token
-    local ok=setup(token)
-    -- Mouse regions must be disabled before their visual parent fades.
-    if ok then for _,row in ipairs(token.mouse) do
-        if not self.wanted then ok=false;break end
+    if not setupCleanup(self) then self.refused=true;self.refusalReason="stock-cleanup-unavailable";self.reason=self.refusalReason;return false end
+    token.visualRestored=true;self.wanted=true;self.writing=true;self.token=token
+    local ok=true
+    for _,row in ipairs(token.mouse) do
+        if not self.wanted or self.pending then ok=false;break end
         row.touched=true;if not write(row.frame,"EnableMouse",false) then ok=false;break end
-    end end
-    if ok and newTransport then
-        self.transport=newTransport;self.transportUnit=unit
-        for _,row in ipairs(newTransport) do
-            if not self.wanted then ok=false;break end
-            row.touched=true;if not transportWrite(row,false) or not skinNativeRoot(self,row) then ok=false;break end
-        end
-        if ok then self.cornerReason="corner-session-held" end
     end
-    if ok then for _,row in ipairs(token.bars) do
-        if not self.wanted then ok=false;break end
-        row.touched=true;if not write(row.frame,"SetAlpha",0) then ok=false;break end
-    end end
-    if ok then for _,row in ipairs(token.decor) do
-        if not self.wanted then ok=false;break end
-        row.touched=true;if not barArtWrite(row,0) then ok=false;break end
-    end end
+    if ok and self.wanted and not self.pending then token.mouseHeld=true;ok=concealVisual(self,token) else ok=false end
     self.writing=false
-    if not ok or not self.wanted or not unlocked() then
-        self.refused=true;self:Release();if newTransport then self:ReturnGeometry() end;self.reason=self.pending and "stock-restore-refused" or "stock-lease-refused-restored";self.refusalReason=self.reason;return false
+    if not ok or not self.wanted or self.pending then
+        self.refused=true;self:Release();self.refusalReason="stock-lease-refused-restored";return false
     end
-    self.reason="normal-bars-concealed-ooc";return true
+    self.reason="normal-bars-concealed-session";return true
 end
 function Crossbar:GetAudit()
-    return {cornerReason=self.cornerReason,cornerGeometry=self.transport~=nil and not self.cornerPending,cornerPending=self.cornerPending==true,reason=self.reason,leased=self.token~=nil and not self.pending and call(self.token.driver,"GetAttribute","restored")==false,refused=self.refused,pending=self.pending==true,shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true,modifierReason=self.modifierReason,modifierLeased=self.modifierTokens~=nil and self.modifierWanted==true}
+    local token=self.token
+    return {reason=self.reason,leased=token~=nil and token.hidden==true and token.mouseHeld==true and not self.pending,
+        refused=self.refused,pending=self.pending==true,mouseLease=token~=nil and token.mouseHeld==true,
+        visualRestored=self:VisualRestored(),shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true,
+        modifierReason=self.modifierReason,modifierLeased=self.modifierTokens~=nil and self.modifierWanted==true}
 end
 end
 -- End P0657 normal crossbar presentation owner.
@@ -3007,7 +2939,25 @@ local function blockedIdentifier(value)
     return "unavailable"
 end
 function HUD:Hide(reason)
-    if Logres.ControllerCrossbar then Logres.ControllerCrossbar:Release() end
+    if Logres.ControllerCrossbar then
+        local stock=Logres.ControllerCrossbar
+        local transient=reason=="combat-state-unverified" or reason=="native-core-inactive"
+            or reason=="native-layer-unavailable" or (type(reason)=="string" and reason:match("^slot%-")~=nil)
+        local locked=read(InCombatLockdown)
+        local mayResume=self.armed and reason~="native-interface-unavailable" and reason~="page-owner-unavailable"
+        if mayResume and (locked~=false or transient) then stock:Suspend() else stock:Release() end
+        -- Do not withdraw the last usable visual surface on a failed
+        -- actual alpha restore. Controller execution still stays native.
+        if not stock:VisualRestored() and self.shown then
+            if self.view then self.view.paintAbort=true end
+            self.reason="stock-visual-restore-refused";self.normalPresentationOwner="logres-last-known"
+            return
+        end
+    end
+    self:FinishHidden(reason)
+end
+function HUD:FinishHidden(reason)
+    self.normalPresentationOwner="native"
     self:ClearPresses()
     if self.view then self.view.paintAbort=true;self.view:Hide() end
     self.shown=false;self.reason=reason;self.page=nil;self.layer=nil
@@ -3020,7 +2970,6 @@ function HUD:Stop(reason)
     if Logres.ControllerCrossbar then
         Logres.ControllerCrossbar:ReleaseShoulders()
         Logres.ControllerCrossbar:ReleaseModifierPrompts()
-        Logres.ControllerCrossbar:ReturnGeometry()
     end
     self.nativePetPreferred=false;self.nativePetAligned=nil
     self:AlignAllies(nil)
@@ -3042,7 +2991,13 @@ function HUD:Refresh(reason)
     -- Requalify only the explicitly armed, noninteractive comparison in
     -- combat. Unknown state fails open; no new native execution ownership.
     local locked=read(InCombatLockdown)
-    if (locked~=true and locked~=false) or (reason=="PLAYER_REGEN_DISABLED" and locked~=true) then
+    -- PLAYER_REGEN_DISABLED is delivered before actual lockdown on this
+    -- API. A healthy existing presentation must not be torn down on that
+    -- early edge (nor acquire native ownership while combat is imminent).
+    if reason=="PLAYER_REGEN_DISABLED" and locked==false then
+        self.earlyCombatRetained=(self.earlyCombatRetained or 0)+1;return
+    end
+    if locked~=true and locked~=false then
         self:PetYield(false);self:Hide("combat-state-unverified");return
     end
     -- Preserve the prepared geometry during ordinary combat. A real layout
@@ -3059,10 +3014,6 @@ function HUD:Refresh(reason)
         if self.geometryDirty then
             self.refreshStage="geometry"
             if read(InCombatLockdown)~=false then self:PetYield(false);self:Hide("layout-combat-deferred");return true end
-            if Logres.ControllerCrossbar then
-                local stock=Logres.ControllerCrossbar
-                if not stock:Release() or not stock:ReturnGeometry() then self:Hide("corner-geometry-release-refused");return true end
-            end
             local plan,why=Logres.ControllerHUDVisual.Plan();if not plan then self:PetYield(false);self:Hide(why);return true end
             Logres.ControllerHUDVisual.ApplyPlan(self.view,plan,Logres.Theme.action);self.geometryDirty=false
             self:AlignAllies(plan)
@@ -3109,8 +3060,9 @@ function HUD:Refresh(reason)
                 if self.petRadialActive then self:PetYield(false) else self:PetYield(petCovered==true) end
             elseif not petCovered then self:PetYield(false) end
         end
-        -- Only a visible, complete normal comparison can lease native
-        -- presentation; combat and contextual fade deliberately fail open.
+        -- The exact same owned normal presentation remains the default
+        -- in combat once admitted. Actual source refusal restores stock;
+        -- mere combat is not a reason to switch visual owners.
         if Logres.ControllerCrossbar then
             self.refreshStage="stock-presentation"
             if self.armed and not locked and combat==false then
@@ -3118,13 +3070,11 @@ function HUD:Refresh(reason)
                 if self.armed then Logres.ControllerCrossbar:ReconcileModifierPrompts(source.unit,nativeBuild) end
             end
             local stock=Logres.ControllerCrossbar
-            local admitted=stock:Reconcile(source.unit,self.armed and not locked and combat==false
-                and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild,self.view)
-            -- Exactly one normal presentation owner. If stock is visible
-            -- (combat, refusal, contextual mode), suppress only our own
-            -- four mirrored groups; never hide native execution feedback.
-            local replicate=admitted==true and not locked and combat==false and stock.token~=nil and stock.wanted==true and not stock.pending
-            self.normalPresentationOwner=replicate and "logres" or "native"
+            local admitted=stock:Reconcile(source.unit,self.armed
+                and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild)
+            if not self.armed then return true end
+            local replicate=admitted==true or not stock:VisualRestored()
+            self.normalPresentationOwner=admitted==true and "logres" or (replicate and "logres-restore-refused" or "native")
             for _,key in ipairs({"primary","secondary","bar4","utility"}) do
                 self.view.groups[key]:SetShown(replicate and model[key]~=nil)
             end
@@ -3172,7 +3122,7 @@ function HUD:Toggle()
     local source,why=self:Source();if not source then self.reason=why;return false,why end
     local visual=Logres.ControllerHUDVisual
     local plan,reason=visual.Plan();if not plan then return false,reason end
-    if Logres.ControllerCrossbar then Logres.ControllerCrossbar:Begin() end
+    if Logres.ControllerCrossbar and not Logres.ControllerCrossbar:Begin() then return false,"stock-restore-pending" end
     local registry=EventRegistry
     if not registry or not field(source.unit,"RegisterCallback") or not field(source.unit,"UnregisterCallback")
         or not field(registry,"RegisterCallback") or not field(registry,"UnregisterCallback") then return false,"callback-api-unavailable" end
@@ -3211,7 +3161,7 @@ end
 function HUD:GetAudit()
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     local stock=Logres.ControllerCrossbar and Logres.ControllerCrossbar:GetAudit() or {}
-    return {normalPresentationOwner=self.normalPresentationOwner,cornerReason=stock.cornerReason,cornerGeometry=stock.cornerGeometry,cornerPending=stock.cornerPending,stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
+    return {normalPresentationOwner=self.normalPresentationOwner,earlyCombatRetained=self.earlyCombatRetained or 0,stockMouseLease=stock.mouseLease,stockVisualRestored=stock.visualRestored,stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,combatCooldownTransfers=self.view and self.view.combatCooldownTransfers or 0,

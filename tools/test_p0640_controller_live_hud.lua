@@ -241,16 +241,34 @@ combat=false;probe:RequestControllerRadial(nil);assert(not probe.controllerPetRa
 -- P0658: user-approved native-only pet presentation retains stock-first
 -- lease even with uncovered slot; no new secure radial acquisition.
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
-Logres.ControllerCrossbar={preferNativePet=true,Begin=function() end,Release=function() end,ReturnGeometry=function() end,ReleaseShoulders=function() end,
-    ReconcileShoulders=function() end,ReconcileModifierPrompts=function() end,ReleaseModifierPrompts=function() end,Reconcile=function(self,unit,wanted) self.token=wanted and {} or nil;self.wanted=wanted;return true end,GetAudit=function() return {} end}
+Logres.ControllerCrossbar={preferNativePet=true,Begin=function() return true end,Release=function(self) self.token=nil;self.hidden=false;return true end,
+    Suspend=function(self) self.hidden=false;return true end,VisualRestored=function(self) return not self.hidden end,ReleaseShoulders=function() end,
+    ReconcileShoulders=function() end,ReconcileModifierPrompts=function() end,ReleaseModifierPrompts=function() end,
+    Reconcile=function(self,unit,wanted)
+        if not wanted then self:Suspend();return false end
+        if not self.token and combat~=false then return false end
+        self.token=self.token or {};self.hidden=true;return true
+    end,GetAudit=function() return {} end}
 unknownSlot=true;local beforeRadial=radialWrites;assert(h:Toggle())
 assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and radialWrites==beforeRadial)
 assert(h.petSlotClasses=="CCCCCCSUEE");assert(h.normalPresentationOwner=="logres" and h.view.groups.primary.shown)
+-- PLAYER_REGEN_DISABLED can be delivered before the lockdown flips.
+-- No early native lease withdrawal, model parse, or visual switch.
+local original=Logres.ControllerCrossbar.token;local beforeEarly=h.refreshes
+h:OnEvent("PLAYER_REGEN_DISABLED")
+assert(h.shown and h.normalPresentationOwner=="logres" and h.view.groups.primary.shown and h.earlyCombatRetained==1 and h.refreshes==beforeEarly)
+assert(Logres.ControllerCrossbar.token==original and Logres.ControllerCrossbar.hidden)
 -- A transient refusal immediately before lockdown must not release the
 -- already-restored native fallback or resurrect the keyboard pet grid.
 local before=probe.acquisitions;restrictedSlot=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED")
 assert(h.armed and not h.shown and probe.controllerPetYielded and probe.wanted and h.petYieldReason=="native-pet-lease-retained")
 restrictedSlot=false;combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and probe.wanted and probe.acquisitions==before)
-assert(h.normalPresentationOwner=="native");for _,key in ipairs({"primary","secondary","bar4","utility"}) do assert(h.view.groups[key].shown==false) end
+assert(h.normalPresentationOwner=="logres");for _,key in ipairs({"primary","secondary","bar4","utility"}) do assert(h.view.groups[key].shown==true) end
+assert(Logres.ControllerCrossbar.token==original and Logres.ControllerCrossbar.hidden)
+-- True combat model refusal falls back, and the full model returns to
+-- the exact same Logres presentation without a new protected lease.
+restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(not h.shown and not Logres.ControllerCrossbar.hidden and Logres.ControllerCrossbar.token==original)
+restrictedUsability=false;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(h.shown and h.normalPresentationOwner=="logres" and Logres.ControllerCrossbar.token==original)
+combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.shown and h.normalPresentationOwner=="logres" and Logres.ControllerCrossbar.token==original)
 combat=false;h:Toggle();assert(not h.armed and not probe.controllerPetYielded and not h.nativePetPreferred)
 print("P0640/P0650/P0655/P0658 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")

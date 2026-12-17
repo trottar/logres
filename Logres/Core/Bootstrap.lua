@@ -5,7 +5,7 @@ if type(Logres) ~= "table" then
 end
 
 Logres.NAME = addonName
-Logres.VERSION = "0.0.522-dev"
+Logres.VERSION = "0.0.523-dev"
 Logres.DEVELOPMENT = true
 
 local eventFrame = CreateFrame("Frame")
