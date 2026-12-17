@@ -105,9 +105,17 @@ local Context = Logres:RegisterModule("ActionContext", {
         self.disableEventFrame = CreateFrame("Frame")
         self.disableEventFrame:SetScript("OnEvent", function(_, event, name)
             if event == "INPUT_DEVICE_INTERFACE_TRANSITION" or event == "PLAYER_ENTERING_WORLD"
+                or event == "BINDINGS_LOADED" or event == "VARIABLES_LOADED"
                 or (event == "UPDATE_BINDINGS" and self.controllerActionWaitingForCore)
-                or (event == "ADDON_LOADED" and name == "Blizzard_GamepadActionBars") then
-                if self:IsEnabled() then self:ReconcileControllerActions(event) end
+                or (event == "ADDON_LOADED" and (name == "Blizzard_GamepadActionBars" or name == "Blizzard_Gamepad")) then
+                if self:IsEnabled() then
+                    self:BindControllerStartupPageOwner()
+                    self:ReconcileControllerActions(event)
+                    -- Native Core.lua can activate its binding context AFTER
+                    -- our immediate callback. Settle the ownership itself,
+                    -- not merely HUD startup after a successful first read.
+                    self:ScheduleControllerHUDStart(event,true)
+                end
                 return
             end
             if event == "ADDON_LOADED" or event == "UPDATE_BINDINGS" then return end
@@ -155,7 +163,7 @@ local Context = Logres:RegisterModule("ActionContext", {
         -- can run before secure combat lockdown actually lifts.
         self.disableEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         self.disableEventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
-        for _, event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION", "PLAYER_ENTERING_WORLD", "ADDON_LOADED", "UPDATE_BINDINGS"}) do
+        for _, event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION", "PLAYER_ENTERING_WORLD", "ADDON_LOADED", "UPDATE_BINDINGS", "BINDINGS_LOADED", "VARIABLES_LOADED"}) do
             pcall(self.disableEventFrame.RegisterEvent, self.disableEventFrame, event)
         end
         if self.SubscribePreferences then
@@ -171,7 +179,10 @@ local Context = Logres:RegisterModule("ActionContext", {
         end)
 
         self:ApplyState(Logres:GetState())
+        self:BindControllerStartupCallbacks()
+        self:BindControllerStartupPageOwner()
         self:ReconcileControllerActions("module-enable")
+        self:ScheduleControllerHUDStart("module-enable",true)
     end,
 
     OnDisable = function(self)
@@ -346,7 +357,7 @@ function Context:FinishPendingDisable()
     self.pendingDisableReconcile = false
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     self.disableEventFrame:UnregisterEvent("PLAYER_REGEN_DISABLED")
-    for _, event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION", "PLAYER_ENTERING_WORLD", "ADDON_LOADED", "UPDATE_BINDINGS"}) do
+    for _, event in ipairs({"INPUT_DEVICE_INTERFACE_TRANSITION", "PLAYER_ENTERING_WORLD", "ADDON_LOADED", "UPDATE_BINDINGS", "BINDINGS_LOADED", "VARIABLES_LOADED"}) do
         pcall(self.disableEventFrame.UnregisterEvent, self.disableEventFrame, event)
     end
     -- Releasing the per-cluster handlers is OOC-only, before the shared
@@ -396,7 +407,7 @@ function Context:RestoreControllerKeyboardPresentation()
     return true
 end
 
-function Context:ReconcileControllerActions(reason)
+function Context:ReconcileControllerActions(reason,settled)
     if self.controllerActionReconciling then return end
     if Logres.Layout and Logres.Layout.ReconcileControllerScale then Logres.Layout.ReconcileControllerScale() end
     if not InputUtil and not Logres.controllerKeyboardYielded and not self.controllerActionNative
@@ -415,6 +426,7 @@ function Context:ReconcileControllerActions(reason)
         if stock.modifierTokens then stock:ReleaseModifierPrompts() end
     end
     local native, capability = Logres:NativeControllerActionsReady()
+    self.controllerCapability=capability
     self.controllerActionWaitingForCore = capability == "native-context-unverified"
     local hadNative = self.controllerActionNative == true
     self.controllerActionNative = native
@@ -422,7 +434,7 @@ function Context:ReconcileControllerActions(reason)
         and not self.controllerActionPending then
         self:ReconcileControllerPalette(false)
         self:ReconcileControllerPresentation(false)
-        if self.controllerActionWaitingForCore then self.controllerActionReason = capability end
+        self.controllerActionReason = capability
         return
     end
     local immersion = Logres:GetPreference("immersionEnabled") == true
@@ -490,31 +502,101 @@ function Context:ReconcileControllerActions(reason)
         and result ~= "keyboard-presentation-restored" and result ~= "immersion-off")
     self:ReconcileControllerPalette(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)
     self:ReconcileControllerPresentation(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)
-    if ok and result=="native-controller-owned" and Logres.controllerKeyboardYielded==true then
+    if not settled and ok and result=="native-controller-owned" and Logres.controllerKeyboardYielded==true then
         self:ScheduleControllerHUDStart(reason)
     end
 end
 
--- The accepted normal HUD is production controller presentation, not just
--- a dev toggle. Reuse authoritative keyboard yield, on a single post-event
--- edge so native/HUD world/device teardown order cannot race the first arm.
-function Context:ScheduleControllerHUDStart(reason)
+-- One coalesced event-derived edge for both native handoff and renderer
+-- startup. Read the core context AFTER the native lifecycle dispatch, even
+-- when the immediate read failed. No polling, native writes or retries on
+-- actual renderer failure. The same seam handles a temporary modal refusal.
+function Context:ScheduleControllerHUDStart(reason,reconcile)
     local hud=Logres.ControllerHUDLive
     local lifecycle=reason=="PLAYER_ENTERING_WORLD" or reason=="INPUT_DEVICE_INTERFACE_TRANSITION"
-    if not hud or type(hud.StartAutomatic)~="function" or hud.blocked or hud.autoSuppressed
-        or self.controllerHUDStartTicket or (hud.armed and not lifecycle)
-        or (hud.autoAttempted and not lifecycle) then return end
-    if type(Logres.DeferControllerEvent)~="function" then return end
-    local ticket={}
+    if not reconcile and (not hud or type(hud.StartAutomatic)~="function" or hud.blocked or hud.autoSuppressed
+        or (hud.armed and not lifecycle) or (hud.autoAttempted and not lifecycle)) then return false end
+    local ticket=self.controllerHUDStartTicket
+    if ticket then
+        if reconcile then ticket.reconcile=true;ticket.reason=reason end
+        return true
+    end
+    if type(Logres.DeferControllerEvent)~="function" then return false end
+    ticket={reconcile=reconcile,reason=reason}
     self.controllerHUDStartTicket=ticket
     local ok=Logres:DeferControllerEvent(function()
         if self.controllerHUDStartTicket~=ticket then return end
         self.controllerHUDStartTicket=nil
-        if self:IsEnabled() and self.controllerActionReason=="native-controller-owned"
+        if not self:IsEnabled() then return end
+        self.controllerStartupReason=ticket.reason
+        if ticket.reconcile then
+            self.controllerStartupReconciles=(self.controllerStartupReconciles or 0)+1
+            self:ReconcileControllerActions(ticket.reason,true)
+        end
+        if hud and not hud.armed and not hud.blocked and not hud.autoSuppressed and not hud.autoAttempted
+            and self.controllerActionReason=="native-controller-owned"
             and Logres.controllerKeyboardYielded==true and Logres:GetPreference("immersionEnabled")==true
             and Logres:NativeControllerActionsReady() then hud:StartAutomatic() end
     end)
     if not ok then self.controllerHUDStartTicket=nil end
+    return ok==true
+end
+
+function Context:WakeControllerStartup(reason)
+    local hud=Logres.ControllerHUDLive
+    if not self:IsEnabled() or not hud or hud.armed or hud.blocked or hud.autoSuppressed or hud.autoAttempted
+        or not InputUtil or controllerRead(InputUtil.IsGamepadUIEnabled)~=true then return end
+    self:ScheduleControllerHUDStart(reason,true)
+end
+
+-- The same source-established PageUnit event used by the active HUD is
+-- available before HUD admission. This also handles a native context that
+-- becomes available later than the login edge. Never query native visuals.
+function Context:BindControllerStartupPageOwner()
+    if type(self.OwnCleanup)~="function" then return end
+    local unit=controllerRead(function() return _G.GamepadMainActionBarFrame.PageUnit end)
+    if not unit or self.controllerStartupUnit==unit then return end
+    local register=controllerRead(function() return unit.RegisterCallback end)
+    local unregister=controllerRead(function() return unit.UnregisterCallback end)
+    if type(register)~="function" or type(unregister)~="function" then return end
+    local old=self.controllerStartupUnit
+    if old then
+        local ok,result=pcall(self.controllerStartupUnregister,old,"ACTIVE_ACTION_BAR_UPDATED_EVENT",self)
+        if not ok or not controllerOrdinary(result) or result==false then return end
+        self.controllerStartupUnit=nil
+    end
+    local ok,result=pcall(register,unit,"ACTIVE_ACTION_BAR_UPDATED_EVENT",function()
+        self:WakeControllerStartup("native-layer-ready")
+    end,self)
+    if ok and controllerOrdinary(result) and result~=false then
+        self.controllerStartupUnit=unit;self.controllerStartupUnregister=unregister
+    end
+end
+
+function Context:BindControllerStartupCallbacks()
+    -- Do not acquire callback ownership without a corresponding cleanup seam.
+    if type(self.OwnCleanup)~="function" then return end
+    local registry=EventRegistry
+    local register=controllerRead(function() return registry.RegisterCallback end)
+    local unregister=controllerRead(function() return registry.UnregisterCallback end)
+    local events={"Gamepad.HideMainMenu","UIParentPanelManager.HideUIPanel","UIParentPanelManager.ForcePanelHide",
+        "ContainerFrame.CloseBag","MenuProxy.OnClose","WorldMapOnHide"}
+    local owners={};local token={}
+    if type(register)=="function" and type(unregister)=="function" then
+        for _,event in ipairs(events) do
+            local name=event
+            local ok,result=pcall(register,registry,name,function() self:WakeControllerStartup(name) end,token)
+            if ok and controllerOrdinary(result) and result~=false then owners[#owners+1]=name end
+        end
+    end
+    self.controllerStartupCallbacks=#owners
+    self:OwnCleanup(function()
+        self.controllerHUDStartTicket=nil
+        for _,name in ipairs(owners) do pcall(unregister,registry,name,token) end
+        local unit=self.controllerStartupUnit
+        if unit then pcall(self.controllerStartupUnregister,unit,"ACTIVE_ACTION_BAR_UPDATED_EVENT",self) end
+        self.controllerStartupUnit=nil;self.controllerStartupUnregister=nil;self.controllerStartupCallbacks=0
+    end)
 end
 
 function Context:ResolvePolicyName(state)
@@ -1084,6 +1166,12 @@ function Context:GetDebugStatus()
         controllerKeyboardYielded = Logres.controllerKeyboardYielded == true,
         controllerActionPending = self.controllerActionPending == true,
         controllerActionReason = self.controllerActionReason or "not-attempted",
+        controllerCapability=self.controllerCapability or "not-attempted",
+        controllerStartupReason=self.controllerStartupReason or "not-attempted",
+        controllerStartupReconciles=self.controllerStartupReconciles or 0,
+        controllerStartupPending=self.controllerHUDStartTicket~=nil,
+        controllerStartupCallbacks=self.controllerStartupCallbacks or 0,
+        controllerStartupPageOwner=self.controllerStartupUnit~=nil,
         controllerPaletteReason = self.controllerPaletteReason or "not-attempted",
         controllerPaletteCaptured = self.controllerPaletteCaptured or 0,
         controllerPaletteLeased = self.controllerPaletteLeased or 0,
@@ -1447,6 +1535,8 @@ function Focus:NotifyHUD()
     local hud=Logres.ControllerHUDLive
     if hud and hud.armed and type(hud.Refresh)=="function" then
         pcall(hud.Refresh,hud,"owned-panel-focus-changed")
+    elseif hud and not self.token and not self.pending and Context then
+        Context:WakeControllerStartup("owned-panel-return")
     end
 end
 
@@ -3366,6 +3456,14 @@ end
 function HUD:Start(startReason)
     if self.armed then return true,self.reason end
     if self.blocked or self.refreshing or read(InCombatLockdown)~=false or not Logres:NativeControllerActionsReady() then return false,"live-context-refused" end
+    -- A manual request may prove native core is already ready while the
+    -- stored keyboard lease still reflects the earlier login refusal.
+    -- Run the same OOC ownership handoff, never bypass its positive proof.
+    if Logres.controllerKeyboardYielded~=true then
+        local ok,context=pcall(Logres.GetModule,Logres,"ActionContext")
+        if ok and context and context:IsEnabled() then context:ReconcileControllerActions("hud-start-request",true) end
+        if Logres.controllerKeyboardYielded~=true then self.reason="keyboard-owner-not-yielded";return false,self.reason end
+    end
     self.bindings=nil
     local source,why=self:Source();if not source then self.reason=why;return false,why end
     local visual=Logres.ControllerHUDVisual

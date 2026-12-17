@@ -344,3 +344,16 @@ assert(not h:StartAutomatic() and not h.armed);mode=true
 assert(h:StartAutomatic());assert(h.armed and h.autoAttempted)
 h:Stop("user-stopped")
 print("P0671 production automatic HUD start, actual explicit stop, lifecycle reentry, no repeat and mode refusal PASS")
+
+-- Actual manual Start must recover a stale keyboard lease through Context,
+-- and refuse rather than bypass it when existing ownership cannot yield.
+assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
+combat=false;mode=true;core=true;shown=0;Logres.controllerKeyboardYielded=false
+local oldGet=Logres.GetModule;local calls=0;local permit=false
+local context={IsEnabled=function()return true end,ReconcileControllerActions=function(_,reason,settled)
+ assert(reason=="hud-start-request" and settled==true);calls=calls+1;if permit then Logres.controllerKeyboardYielded=true end end}
+function Logres:GetModule(k) if k=="ActionContext" then return context end;return oldGet(self,k)end
+local ok,why=h:Toggle();assert(not ok and why=="keyboard-owner-not-yielded" and calls==1 and not h.armed)
+permit=true;assert(h:Toggle());assert(h.armed and h.shown and calls==2 and Logres.controllerKeyboardYielded)
+h:Stop("user-stopped");Logres.GetModule=oldGet
+print("P0672 actual manual HUD start reuses current ownership, refusal PASS")

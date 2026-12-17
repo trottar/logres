@@ -22,42 +22,9 @@ assert 'self:Stop("user-stopped")' in c and 'self.autoAttempted=true' in c
 live=c.split('-- Begin P0640 live controller HUD adapter.',1)[1].split('-- End P0640 live controller HUD adapter.',1)[0]
 assert 'C_Timer' not in live and 'NewTicker' not in live
 engine=os.getenv('LOGRES_LUA') or shutil.which('lua5.4') or shutil.which('lua');assert engine
-# Directly exercise the production one-shot Context scheduler, incl. duplicate
-# events, stale ticket, failed readiness, device reentry, explicit OFF.
-fn=c.split('function Context:ScheduleControllerHUDStart(reason)',1)[1].split('\nfunction Context:ResolvePolicyName',1)[0]
-fixture=r"""
-local Context={controllerActionReason="native-controller-owned"}
-local ready,enabled,immersion=true,true,true
-local calls=0
-local hud={StartAutomatic=function(self) calls=calls+1;self.armed=true end}
-local Logres={ControllerHUDLive=hud,controllerKeyboardYielded=true}
-function Logres:GetPreference(k)assert(k=="immersionEnabled");return immersion end
-function Logres:NativeControllerActionsReady()return ready end
-function Context:IsEnabled()return enabled end
-local function controllerOrdinary(v)return true end
-local timers={}
-C_Timer={After=function(delay,fn)assert(delay==0);timers[#timers+1]=fn end}
-local function field(owner,key)return owner[key] end
-local function write(fn,...)return pcall(fn,...) end
-"""
-fixture+='function Logres:DeferControllerEvent(callback)'+c.split('function Logres:DeferControllerEvent(callback)',1)[1].split('\n-- A passive visual',1)[0]+'\n'
-fixture+='function Context:ScheduleControllerHUDStart(reason)'+fn+r"""
-Context:ScheduleControllerHUDStart("module-enable");Context:ScheduleControllerHUDStart("UPDATE_BINDINGS")
-assert(#timers==1 and calls==0);timers[1]();assert(calls==1 and hud.armed)
-timers[1]();assert(calls==1)
-Context:ScheduleControllerHUDStart("UPDATE_BINDINGS");assert(#timers==1)
-Context:ScheduleControllerHUDStart("PLAYER_ENTERING_WORLD");assert(#timers==2)
-hud.armed=false;timers[2]();assert(calls==2)
-hud.armed=false;hud.autoSuppressed=true;Context:ScheduleControllerHUDStart("PLAYER_ENTERING_WORLD");assert(#timers==2)
-hud.autoSuppressed=false;Context:ScheduleControllerHUDStart("INPUT_DEVICE_INTERFACE_TRANSITION")
-ready=false;timers[3]();assert(calls==2)
-ready=true;Context:ScheduleControllerHUDStart("UPDATE_BINDINGS")
-Logres.controllerKeyboardYielded=false;timers[4]();assert(calls==2)
-Logres.controllerKeyboardYielded=true;Context:ScheduleControllerHUDStart("UPDATE_BINDINGS");timers[5]();assert(calls==3)
-print("P0671 actual Context one-shot production HUD scheduler PASS")
-"""
-with tempfile.NamedTemporaryFile(mode='w',suffix='.lua') as f:
-    f.write(fixture);f.flush();subprocess.run([engine,f.name],cwd=r,check=True)
+# P0672: actual full Context event -> late native core -> keyboard handoff ->
+# StartAutomatic, including source-modal refusal/return and generation cancel.
+subprocess.run([engine,str(r/'tools/test_p0616_controller_action_handoff.lua'),str(r)],cwd=r,check=True)
 assert 'GetFirstGamepadActionBarStorageSlotIndexForActiveStance' in live
 assert 'HasBonusActionBar' in live and 'GamepadStanceBarOverride' in live
 assert 'stanceID or api(GamepadActionBarBindingUtil' in live

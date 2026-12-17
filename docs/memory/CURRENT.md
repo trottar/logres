@@ -7,7 +7,7 @@ project: logres
 ## Active Objective
 Alpha blocked:D-046/047/048
 ## Current Work Item
-P0655P0656P0657P0658P0659P0660P0661P0662P0663P0664P0665P0666P0667P0668 PASS;P0669 PARTIAL;P0670 claim PASS;P0671 R1/L-099 OPEN.
+P0655P0656P0657P0658P0659P0660P0661P0662P0663P0664P0665P0666P0667P0668 PASS;P0669 PARTIAL;P0670 claim PASS;P0671 stance PASS/start FAIL;P0672 OPEN.
 **P0486** q35 PASS;P0487 PASS
 P0489 PASS;P0490 hover PASS/combat FAIL
 P0491 P0492 P0493 P0494;P0499 L-055 scoped PASS
@@ -57,7 +57,7 @@ P0409 R1/P0404 PASS;P0403 UNVERIFIED
 ## Do Not Reopen Without New Evidence
 P0321/P0329,camera,secure actions,q237.No polling/secret reads
 ## Relevant References
-- docs/memory/evidence/P0671.md
+- docs/memory/evidence/P0672.md
 docs/memory/evidence/P0649_PET_ROW_COMBAT.md
 docs/memory/evidence/P0648_COMBAT_ATTRIBUTION.md
 docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md
@@ -83,22 +83,22 @@ docs/memory/evidence/P0484_QUEST_ELIGIBILITY_FALLBACK.md
 docs/memory/evidence/P0581_PLAYER_MARKER_HOVER.md
 - docs/memory/decisions/D-049_IMMERSIVE_NAMES_AND_DEFAULTS.md
 docs/memory/evidence/P0465_WORLD_AURA_STYLE.md
-- docs/memory/evidence/P0464_PER_UNIT_NATIVE_WORLD_AURAS.md
-- docs/memory/evidence/P0463_AURA_ACTIVATION_TRACKER_REPAIR.md
-- docs/memory/evidence/P0451_SECONDARY_THREAT_QUALIFICATION.md
-- docs/memory/evidence/P0450_WORLD_AURA_OWNERSHIP_HANDOFF.md
-- docs/memory/evidence/P0449_NATIVE_WORLD_AURA_CONTAINER.md
-- docs/memory/evidence/P0448_WORLD_AURA_ATTACH_REFRESH.md
-- docs/memory/evidence/P0426_NPC_VISUAL_AND_COMPASS_INTAKE.md
+docs/memory/evidence/P0464_PER_UNIT_NATIVE_WORLD_AURAS.md
+docs/memory/evidence/P0463_AURA_ACTIVATION_TRACKER_REPAIR.md
+docs/memory/evidence/P0451_SECONDARY_THREAT_QUALIFICATION.md
+docs/memory/evidence/P0450_WORLD_AURA_OWNERSHIP_HANDOFF.md
+docs/memory/evidence/P0449_NATIVE_WORLD_AURA_CONTAINER.md
+docs/memory/evidence/P0448_WORLD_AURA_ATTACH_REFRESH.md
+docs/memory/evidence/P0426_NPC_VISUAL_AND_COMPASS_INTAKE.md
 - docs/design/navigation/COMPASS_IDENTITY_AND_PROVIDER_FRESHNESS.md
 - docs/DEPENDENCIES.md
 - P0424
 - docs/design/layout/NPC_MERCHANT_COMPACT_V1.md
-- docs/memory/evidence/P0421_V6_SCREEN_REFINEMENTS.md
+docs/memory/evidence/P0421_V6_SCREEN_REFINEMENTS.md
 - docs/design/layout/SCREEN_MAP_V6.json
 - docs/design/layout/SCREEN_MAP_V6.md
-- docs/memory/evidence/P0419_H2_ACTION_FOOTPRINT_CALIBRATION.md
-- docs/memory/evidence/P0418_APPROVED_SCREEN_MAP_TRANSLATION.md
+docs/memory/evidence/P0419_H2_ACTION_FOOTPRINT_CALIBRATION.md
+docs/memory/evidence/P0418_APPROVED_SCREEN_MAP_TRANSLATION.md
 - docs/design/layout/SCREEN_MAP_V5.md
 - docs/design/layout/SCREEN_MAP_V5.json
 - docs/memory/evidence/P0417_PET_STOCK_GATE_REPAIR.md

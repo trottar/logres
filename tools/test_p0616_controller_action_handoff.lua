@@ -54,3 +54,54 @@ log={};run();assertShown();assert(not L.controllerKeyboardYielded and not c.cont
 mode=true;core=true;run();assertHidden();immersion=false;run();assertShown();assert(not L.controllerKeyboardYielded and c.controllerActionReason=='immersion-off');assert(L:ControllerActionYield())
 immersion=true;run();assertHidden();assert(c:RestoreControllerKeyboardPresentation());assertShown();assert(not L.controllerKeyboardYielded)
 print('P0616 actual-source OOC handoff, native owner opacity, failed restore, retained route, hide rollback, combat deferral, native mode and MKB restore PASS')
+
+
+-- Reproduce P0671 session513: immediate native core false, becomes true
+-- AFTER the login callback, no second raw interface transition. Use real
+-- OnInitialize/OnEnable event wiring, actual handoff and StartAutomatic.
+local timers={};env.C_Timer={After=function(delay,fn)assert(delay==0);timers[#timers+1]=fn end}
+local function flush() local q=timers;timers={};for _,fn in ipairs(q)do fn()end;assert(#timers==0,"recursive scheduler") end
+local eventFrame
+env.CreateFrame=function() local f={events={}};function f:SetScript(_,fn)self.onEvent=fn end
+ function f:RegisterEvent(e)self.events[e]=true end;function f:UnregisterEvent(e)self.events[e]=nil end
+ eventFrame=f;return f end
+local callbacks={};env.EventRegistry={RegisterCallback=function(_,name,fn,owner)callbacks[name]={fn=fn,owner=owner}end,
+ UnregisterCallback=function(_,name,owner)assert(callbacks[name].owner==owner);callbacks[name]=nil end}
+local nativeOwner={PageUnit={}}
+function nativeOwner.PageUnit:RegisterCallback(name,fn,owner)assert(name=="ACTIVE_ACTION_BAR_UPDATED_EVENT");self.cb=fn;self.owner=owner end
+function nativeOwner.PageUnit:UnregisterCallback(name,owner)assert(name=="ACTIVE_ACTION_BAR_UPDATED_EVENT" and self.owner==owner);self.cb=nil end
+env.GamepadMainActionBarFrame=nativeOwner
+local cleanups={};function c:OwnCleanup(fn)cleanups[#cleanups+1]=fn end
+function c:SubscribeState()end;function c:InstallHoverHooks()end;function c:InstallCombatDriver()end;function c:ApplyState()end
+function L:GetState()return{}end
+mode=true;core=false;locked=false;immersion=true
+local hud=L.ControllerHUDLive;local starts=0;local modal=false
+hud.armed=false;hud.autoAttempted=false;hud.autoSuppressed=false;hud.blocked=false
+L.ControllerHUDVisual={}
+function hud:Source()assert(L.controllerKeyboardYielded);if modal then return nil,"native-modal" end;return {} end
+function hud:Start(reason)assert(reason=="automatic-start" and L.controllerKeyboardYielded and core);starts=starts+1;self.armed=true;return true,"started" end
+c.controllerActionNative=nil;c.controllerActionPending=nil;c.controllerActionReason=nil;c.controllerHUDStartTicket=nil
+c:OnInitialize();c:OnEnable();assert(eventFrame.events.BINDINGS_LOADED and eventFrame.events.VARIABLES_LOADED and callbacks["Gamepad.HideMainMenu"])
+assert(c.controllerActionReason=="native-context-unverified" and not L.controllerKeyboardYielded and #timers==1,tostring(c.controllerActionReason).." timers="..#timers)
+eventFrame.onEvent(eventFrame,"PLAYER_ENTERING_WORLD");assert(#timers==1)
+core=true;flush();assertHidden();assert(starts==1 and hud.armed and c.controllerStartupReconciles==1)
+nativeOwner.PageUnit.cb();assert(#timers==0)
+-- Native modal at initial admission: actual StartAutomatic rejects without
+-- latching; exact native close event wakes the unarmed controller owner.
+hud.armed=false;hud.autoAttempted=false;modal=true
+c:WakeControllerStartup("native-layer-ready");flush();assert(not hud.armed and not hud.autoAttempted and hud.autoReason=="native-modal")
+modal=false;callbacks["Gamepad.HideMainMenu"].fn();flush();assert(hud.armed and starts==2)
+-- Explicit opt-out and real failures must not restart on unrelated callback.
+hud.armed=false;hud.autoAttempted=false;hud.autoSuppressed=true;nativeOwner.PageUnit.cb();assert(#timers==0)
+hud.autoSuppressed=false;hud.blocked=true;nativeOwner.PageUnit.cb();assert(#timers==0);hud.blocked=false
+-- A late native-layer callback independently wakes stale core state.
+mode=false;core=false;c:ReconcileControllerActions("fixture",true);assertShown()
+mode=true;core=false;c:ReconcileControllerActions("fixture",true);assert(not L.controllerKeyboardYielded)
+core=true;nativeOwner.PageUnit.cb();flush();assertHidden();assert(starts==3)
+-- Device departure and cleanup cancel the pending generation and restore
+-- the existing keyboard route, never acquire native mouse on lockdown.
+hud.armed=false;hud.autoAttempted=false;mode=false;core=false
+eventFrame.onEvent(eventFrame,"INPUT_DEVICE_INTERFACE_TRANSITION");flush();assertShown();assert(not L.controllerKeyboardYielded)
+mode=true;core=false;eventFrame.onEvent(eventFrame,"INPUT_DEVICE_INTERFACE_TRANSITION");assert(#timers==1)
+for _,fn in ipairs(cleanups)do fn()end;core=true;flush();assert(not L.controllerKeyboardYielded and nativeOwner.PageUnit.cb==nil and next(callbacks)==nil)
+print("P0672 actual Context login/core ordering, modal return, late native layer, device restore, cancellation PASS")

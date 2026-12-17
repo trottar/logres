@@ -11,7 +11,7 @@ for token in ('(build == "71309" or build == "71346" or build == "71427")', 'own
 for forbidden in ('SetBinding','SetOverrideBinding','ClearOverrideBindings','SetCVar','SaveBindings','C_Timer','OnUpdate','SetAttribute','GetAttribute','SetPoint','SetAllPoints','ClearAllPoints','SetScale','SetSize','SetParent','SetAlpha','SetAtlas','SetTexture','SetNormalAtlas','SetShown','SetScript','RegisterForClicks','EnableMouse','EnableGamePad','GetActionInfo','GetAlpha','IsShown','GetEffectiveAlpha','GetButtonState','GamepadMode:','FrameControlsManager','SmartNavigation','SlotArt','ButtonIcon','SpecialActionIcon','HighlightTexture','CircleShadowFocus','SquareShadowFocus','CheckedTexture','PossessBar','StanceBar','TargetingActionBar'):
     assert forbidden not in lease,forbidden
 assert lease.count('"GetVertexColor"')==1 and lease.count('"SetVertexColor"')==1
-handoff=c.split('function Context:ReconcileControllerActions(reason)',1)[1].split('function Context:ResolvePolicyName(state)',1)[0]
+handoff=c.split('function Context:ReconcileControllerActions(reason,settled)',1)[1].split('function Context:ResolvePolicyName(state)',1)[0]
 assert 'self:ReconcileControllerPalette(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)' in handoff
 assert 'self:ReconcileControllerPalette(false)' in c.split('function Context:FinishPendingDisable()',1)[1].split('function Context:RestoreControllerKeyboardPresentation()',1)[0]
 assert 'controllerPaletteLeased = self.controllerPaletteLeased or 0' in c

@@ -519,7 +519,8 @@ function Logres:CaptureBugIncident()
         "combatEnteredEvents", "combatLeftEvents", "combatEventLastPolicy",
         "secureRootDriverCount", "secureRootDriverLastResult", "secureRootAckCount",
         "combatEventLastDriver", "controllerActionNative", "controllerKeyboardYielded",
-        "controllerActionPending", "controllerActionReason", "controllerPaletteReason",
+        "controllerActionPending", "controllerActionReason", "controllerCapability", "controllerStartupReason",
+        "controllerStartupReconciles", "controllerStartupPending", "controllerStartupCallbacks", "controllerStartupPageOwner", "controllerPaletteReason",
         "controllerPaletteCaptured", "controllerPaletteLeased", "controllerResourceReason",
         "controllerLegendReason", "controllerLegendLeased"})
     incident.snapshot.mainActionReplacement = pickTraceStatus(ownedTraceStatus(function()
