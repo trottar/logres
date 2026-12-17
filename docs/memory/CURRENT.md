@@ -7,7 +7,7 @@ project: logres
 ## Active Objective
 Alpha blocked:D-046/047/048
 ## Current Work Item
-P0655P0656P0657P0658P0659P0660P0661P0662P0663P0664P0665P0666P0667P0668 PASS;P0669/L-099 OPEN.
+P0655P0656P0657P0658P0659P0660P0661P0662P0663P0664P0665P0666P0667P0668 PASS;P0669 PARTIAL;P0670/L-099 OPEN.
 **P0486** q35 PASS;P0487 PASS
 P0489 PASS;P0490 hover PASS/combat FAIL
 P0491 P0492 P0493 P0494;P0499 L-055 scoped PASS
@@ -57,20 +57,20 @@ P0409 R1/P0404 PASS;P0403 UNVERIFIED
 ## Do Not Reopen Without New Evidence
 P0321/P0329,camera,secure actions,q237.No polling/secret reads
 ## Relevant References
-- docs/memory/evidence/P0669.md
+- docs/memory/evidence/P0670.md
 docs/memory/evidence/P0649_PET_ROW_COMBAT.md
 docs/memory/evidence/P0648_COMBAT_ATTRIBUTION.md
 docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md
 docs/memory/evidence/P0577_SERVICE_MARKER_ART.md
 docs/memory/evidence/P0564_MAP_MENU_PET_CONTINUITY.md
-- docs/memory/evidence/P0563_MINIMAP_COMBAT_CONTINUITY.md
-- docs/memory/evidence/P0558_OPENMAP_MINIMAP_SOURCE_AUDIT.md
+docs/memory/evidence/P0563_MINIMAP_COMBAT_CONTINUITY.md
+docs/memory/evidence/P0558_OPENMAP_MINIMAP_SOURCE_AUDIT.md
 - docs/design/navigation/P0534_ADVENTURERS_CHART_ARCHITECTURE.md
-- docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md
-- docs/memory/evidence/P0497_AURA_ANCHOR_WORLD_CAST_PLACEMENT.md
-- docs/memory/evidence/P0496_NATIVE_BUFF_AND_WORLD_CAST.md
-- docs/memory/evidence/P0494_KEYBIND_BUTTON_OWNER.md
-- docs/memory/evidence/P0493_SECURE_KEYBIND_ALPHA.md
+docs/memory/evidence/P0498_QUEST_STAGE_BRIDGE_AND_ACTION_EVENTS.md
+docs/memory/evidence/P0497_AURA_ANCHOR_WORLD_CAST_PLACEMENT.md
+docs/memory/evidence/P0496_NATIVE_BUFF_AND_WORLD_CAST.md
+docs/memory/evidence/P0494_KEYBIND_BUTTON_OWNER.md
+docs/memory/evidence/P0493_SECURE_KEYBIND_ALPHA.md
 - docs/memory/evidence/P0500_CORPSE_COMPASS_AND_BAG_BACKLOG.md
 - docs/memory/evidence/P0499_COMBAT_BAR_DIRECT_ROOT_DRIVERS.md
 - docs/memory/evidence/P0491_SECURE_ACTION_COMBAT_REVEAL.md

@@ -10,7 +10,12 @@ assert '(build == "71309" or build == "71346" or build == "71427")' in c
 # P0640 adds a separately admitted read-only controller HUD source, not a
 # widening of the P0617 palette lease or P0618/P0629 chart build gate.
 legacy,live=c.split('-- Begin P0640 live controller HUD adapter.',1)
-assert all(n.count(build)==1 and legacy.count(build)==1 for build in ('"71346"','"71427"'))
+# P0670's separately qualified ordinary cursor texture lease is not
+# a palette or core action admission. Preserve exact original build count.
+cursor=legacy.split('function Focus:ConcealNativeCursor(token)',1)[1].split('function Focus:GetAudit()',1)[0]
+assert cursor.count('"71427"')==1 and 'build~="71427"' in cursor and '"71346"' not in cursor
+legacy_admission=legacy.replace(cursor,'')
+assert all(n.count(build)==1 and legacy_admission.count(build)==1 for build in ('"71346"','"71427"'))
 assert live.count('"71427"')==1 and 'build=="71427" and interface==16001' in live and '"71346"' not in live
 assert 'if ok and ordinary(v) then\n                if v == nil then return initial end' in p
 for text in ('ownedField(Logres,"controllerKeyboardYielded",false)','ownedField(actionContext,"controllerActionReason","not-attempted")','ownedField(actionContext,"controllerPaletteReason","not-attempted")','ownedField(actionContext,"controllerPaletteCaptured",0)','ownedField(actionContext,"controllerPaletteLeased",0)'):

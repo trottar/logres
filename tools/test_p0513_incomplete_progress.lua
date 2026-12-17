@@ -184,7 +184,8 @@ ready=false;d=controllerFresh();d:HandleQuestProgress()
 assert(d.progressOwned and d.progressReadOnly and not node("continue"))
 local backCalls=0
 function QuestGoodbyeButton_OnClick() assertNative();backCalls=backCalls+1 end
-assert(F.token.spec.back());assertNative();assert(not F.token and backCalls==1)
+local oldCloseCalls=closeCalls
+assert(F.token.spec.back());assertNative();assert(not F.token and closeCalls==oldCloseCalls+1 and backCalls==0)
 ready=true;d=controllerFresh();d:HandleQuestProgress()
 local old=F.token.spec;assert(old.fallback("native-modal"));assertNative();assert(not F.token)
 -- Old generation fallback cannot dismiss a newer stage.
@@ -264,3 +265,15 @@ assert(d:BeginQuestControllerFocus("quest-greeting"));assert(node("option-1").ru
 d.presentationGeneration=d.presentationGeneration+1;assert(F.token.spec.ready())
 session.model={};assert(not F.token.spec.ready());assert(F.token.spec.fallback("old-model"));F:EndFor(d.root)
 print("P0669 actual quest adapter: hidden controller progress, incomplete, choice/claim, offer gate/action, greeting models, secret/build/mode/refusal, restore, stale generation PASS")
+
+
+-- P0670: click Goodbye on a READY progress page or completion; the same
+-- existing guarded stock restoration/native close path is used by Back.
+Logres.QuestGreetingControl=nil
+QuestFrame.children={QuestFrameProgressPanel,QuestFrameCompleteButton,extra}
+ready=true;mode=true;QuestFrameCompleteButton.enabled=true
+d=controllerFresh();d:HandleQuestProgress()
+assert(d.progressOwned and d:Goodbye());assertNative();assert(backCalls==1 and not F.token)
+d=controllerFresh();d:HandleQuestProgress()
+assert(d.progressOwned and F.token.spec.back());assertNative();assert(backCalls==2 and not F.token)
+print("P0670 shared mouse Goodbye and controller Back restore stock then native close PASS")

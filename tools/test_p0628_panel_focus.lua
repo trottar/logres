@@ -224,3 +224,76 @@ F.blocked=nil;competingKey=nil
 failKey=GAMEPAD_DPAD_LEFT;open();assertStock();assert(F.blocked=="focus-acquire-refused")
 failKey=nil;open();assertStock();assert(F.blocked=="focus-acquire-refused")
 print("P0628 actual-source focus PASS: directional/confirm/Back, stale selection, quest link, narrative/options pages, modal restore, stale callback, secret/refusal, keyboard transition, combat cleanup, effective binding conflict and loss, partial binding rollback")
+
+
+-- P0670: the actual shared controller input owner and actual production
+-- Dialogue/CompletionControl: choose reward -> focus Complete -> next X claims.
+F.blocked=nil;failKey=nil;competingKey=nil;mode=true;combat=false;count=1
+function GetBuildInfo()return "1.60.1","71427",nil,16001 end
+local modules={}
+Logres.Theme={panelSurface={colors={}},questOfferControls={colors={},y=0,height=38}}
+Logres.PanelConfigs={quest={presentation={height=330,colors={pageActive={1,1,1,1},pageInactive={1,1,1,1}}}}}
+function Logres:RegisterModule(name) local m={};modules[name]=m;return m end
+function Logres:GetModule(name)return modules[name] end
+loadSource("Logres/Quest/CompletionControl.lua")
+loadSource("Logres/Quest/Dialogue.lua")
+local D=modules.QuestDialogue
+QuestFrame=frame(UIParent);QuestFrameRewardPanel=frame(QuestFrame);QuestFrameCompleteQuestButton=frame(QuestFrameRewardPanel)
+QuestFrameCompleteQuestButton:Hide();function QuestFrameCompleteQuestButton:IsEnabled()return true end
+function GetQuestID()return 89 end
+function GetNumQuestChoices()return 3 end
+function GetQuestMoneyToGet()return 0 end
+QuestInfoFrame={}
+activeFrame=QuestFrame;GamepadMode.FrameControlsManager.isUIFocused=true
+local stockRestored=true
+modules.QuestOfferStockSuppression={
+    CaptureOfferPresentation=function()return {frame=QuestFrame,alpha=1,mouseFrames={{frame=QuestFrame,mouseEnabled=true}}} end,
+    SuppressOfferPresentation=function()stockRestored=false end,
+    RestoreOfferPresentation=function()stockRestored=true end,
+    EmergencyRestoreOfferPresentation=function()stockRestored=true;return true end
+}
+local icon=frame(UIParent);local cursor=frame(icon)
+cursor.alpha=.78
+function cursor:GetParent()return icon end
+function cursor:GetObjectType()return "Texture" end
+function cursor:IsForbidden()return false end
+function cursor:GetAlpha()return self.alpha end
+function cursor:SetAlpha(n)self.alpha=n end
+SmartNavigation={Pointer={Icon=icon}};icon.Cursor=cursor
+local hudEdges={}
+Logres.ControllerHUDLive={armed=true,Refresh=function(_,why)
+    hudEdges[#hudEdges+1]=F:PresentationOwned()
+end}
+local function target(parent,x,y,scale)
+    local b=frame(parent)
+    function b:GetCenter()return x/scale,y/scale end
+    function b:GetEffectiveScale()return scale end
+    return b
+end
+local q=setmetatable({root=frame(UIParent),moduleEnabled=true,immersionEnabled=true,
+    presentationShown=true,completionActive=true,lastPresentationReason="QUEST_COMPLETE",lastQuestID=89,
+    presentationGeneration=100,pages={"reward"},currentPage=1}, {__index=D})
+q.offerActionRoot=frame(UIParent);q.acceptButton=target(q.offerActionRoot,300,100,1.25)
+q.goodbyeButton=target(q.root,540,400,1)
+q.completionRewardCards={{nativeChoiceIndex=1},{nativeChoiceIndex=2},{nativeChoiceIndex=3}}
+local cards={target(q.root,180,280,1.25),target(q.root,420,280,1.25),target(q.root,180,220,1.25)}
+for i,c in ipairs(cards) do c.nativeChoiceIndex=i end
+q.rewardVisual={slots=cards,SetLiveChoiceHandler=function(_,fn,idx)assert(type(fn)=="function" and idx==3) end}
+function q:SetOfferActionFeedback(v)assert(v==nil) end
+function q:BeginNativeQuestHandoff()error("unexpected post-claim hold") end
+q.completionControl=Logres.QuestCompletionControl.New(q,q.offerActionRoot)
+local claims=0
+function QuestRewardCompleteButton_OnClick()
+    assert(stockRestored and bindingsCount()==0 and cursor.alpha==.78 and QuestInfoFrame.itemChoice==3)
+    claims=claims+1;q.presentationGeneration=q.presentationGeneration+1
+end
+assert(q.completionControl:Activate());assert(q:BeginQuestControllerFocus("quest-completion"));flush()
+assert(F:GetAudit().selected=="reward:1" and cursor.alpha==0 and hudEdges[#hudEdges]==true)
+assert(not F:SelectFor(q.root,"complete")) -- no choice yet, no hidden action
+press(GAMEPAD_DPAD_BOTTOM);assert(F:GetAudit().selected=="reward:3")
+press(GAMEPAD_FACE_BOTTOM)
+assert(claims==0 and q.completionControl.selectedChoiceIndex==3 and F:GetAudit().selected=="complete")
+assert(F:GetAudit().advances==1 and F:GetAudit().lastTarget=="reward:3")
+press(GAMEPAD_FACE_BOTTOM);assert(claims==1 and stockRestored and not F.token and cursor.alpha==.78)
+assert(hudEdges[#hudEdges]==false)
+print("P0670 actual combined controller Dialogue/CompletionControl/F: scaled direction, select -> explicit Complete, second confirm single native claim, native cursor restoration and shared HUD owner PASS")

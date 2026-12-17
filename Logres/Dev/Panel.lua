@@ -572,7 +572,8 @@ function Logres:CaptureBugIncident()
         "hudRefreshes","keyboardYielded","paletteLeased","legendLeased","rootDrivers","combatEntries","combatExits"})
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
-    end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked"})
+    end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked",
+        "lastCommand","lastTarget","advances","cursorReason","cursorLeased"})
     incident.snapshot.parking = pickTraceStatus(ownedTraceStatus(function()
         return self.NPCGossipStockParking.GetAudit()
     end), {"enabled", "parked", "pending", "attempts", "parks", "restores",
@@ -633,7 +634,7 @@ function Logres:CaptureBugIncident()
         return status.completionControl
     end), {"applied", "shown", "lastReason", "lastResult",
         "applyCount", "restoreCount", "blockedCount",
-        "clickCount", "claimCalls"})
+        "clickCount", "claimCalls", "choiceCount", "selectedChoiceIndex"})
 
     -- P0388: Logres-owned native objective information gate, no Blizzard frame read.
     incident.snapshot.objectiveInfo = pickTraceStatus(ownedTraceStatus(function()

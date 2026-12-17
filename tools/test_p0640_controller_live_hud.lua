@@ -197,7 +197,16 @@ wrongBinding=true;h:OnEvent("UPDATE_BINDINGS");assert(not h.view.shown and h.rea
 pet=false;h:OnEvent("UNIT_PET");assert(h.view.shown and not h.view.model.pet and h.petCommands==0 and not h.petYielded)
 EventRegistry:emit("Gamepad.ShowMainMenu");assert(not h.view.shown);unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(not h.view.shown)
 core=false;EventRegistry:emit("Gamepad.HideMainMenu");assert(not h.view.shown and h.reason=="native-core-inactive");core=true;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.view.shown)
-shown=1;EventRegistry:emit("UIParentPanelManager.ShowUIPanel");assert(not h.view.shown);shown=0;Logres.MinimapLiveActive=true;EventRegistry:emit("UIParentPanelManager.HideUIPanel")
+shown=1;EventRegistry:emit("UIParentPanelManager.ShowUIPanel");assert(not h.view.shown)
+-- True owned focus can display the same ordinary Logres model during the
+-- native-backed panel without transferring any gameplay action input.
+Logres.ControllerPanelFocus={token={},PresentationOwned=function()return true end}
+h:Refresh("owned-panel-focus-changed")
+assert(h.shown and h.reason=="logres-owned-panel")
+Logres.ControllerPanelFocus.PresentationOwned=function()return false end
+h:Refresh("owned-panel-focus-changed");assert(not h.shown and h.reason=="native-modal")
+Logres.ControllerPanelFocus=nil
+shown=0;Logres.MinimapLiveActive=true;EventRegistry:emit("UIParentPanelManager.HideUIPanel")
 assert(not h.view.shown and h.reason=="logres-panel-focus");Logres.MinimapLiveActive=false
 h:OnEvent("ACTIONBAR_UPDATE_STATE");assert(h.view.shown)
 local beforeScale=planWrites;local beforeScaleRead=#queried
@@ -254,6 +263,16 @@ assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pe
 assert(h.petSlotClasses=="CCCCCCSUEE");assert(h.normalPresentationOwner=="logres" and h.view.groups.primary.shown)
 -- PLAYER_REGEN_DISABLED can be delivered before the lockdown flips.
 -- No early native lease withdrawal, model parse, or visual switch.
+-- The existing P0668 real visual owner seam must also conceal native art
+-- during qualified OOC panel focus (and restore it on actual refusal).
+shown=1;EventRegistry:emit("UIParentPanelManager.ShowUIPanel")
+Logres.ControllerPanelFocus={token={},PresentationOwned=function()return true end}
+h:Refresh("owned-panel-focus-changed")
+assert(h.shown and h.normalPresentationOwner=="logres" and Logres.ControllerCrossbar.hidden and h.reason=="logres-owned-panel")
+Logres.ControllerPanelFocus=nil;h:Refresh("owned-panel-focus-changed")
+assert(not h.shown and not Logres.ControllerCrossbar.hidden)
+shown=0;EventRegistry:emit("UIParentPanelManager.HideUIPanel")
+assert(h.shown and h.normalPresentationOwner=="logres")
 local original=Logres.ControllerCrossbar.token;local beforeEarly=h.refreshes
 h:OnEvent("PLAYER_REGEN_DISABLED")
 assert(h.shown and h.normalPresentationOwner=="logres" and h.view.groups.primary.shown and h.earlyCombatRetained==1 and h.refreshes==beforeEarly)

@@ -623,29 +623,12 @@ function Dialogue:BeginQuestControllerFocus(kind)
     end
     local function back()
         if not ready() then return false end
-        if kind=="quest-greeting" then return self:Goodbye() end
-        local handler=kind=="quest-completion" and _G.QuestRewardCancelButton_OnClick
-            or _G.QuestGoodbyeButton_OnClick
-        if not ordinaryProgress(handler) or type(handler)~="function" then return false end
-        -- Restore all native input before invoking the exact native cancel.
-        if not self:HidePresentation("quest-controller-back") then return false end
-        local ok,id=pcall(GetQuestID)
-        local combatOK,combat=pcall(InCombatLockdown)
-        if not ok or not ordinaryProgress(id) or id~=questID or not combatOK
-            or not ordinaryProgress(combat) or combat~=false
-            or nativeProgressFrame("QuestFrame")~=nativeRoot then return false end
-        return pcall(handler)
+        return self:Goodbye() -- same action as visible Goodbye, no parallel exit
     end
     local function targets()
         local nodes={}
         local function add(id,button,x,y,run)
             if button and button:IsShown() then
-                -- These are addon-owned controls, not native frame geometry.
-                if type(button.GetCenter)=="function" then
-                    local ok,cx,cy=pcall(button.GetCenter,button)
-                    if ok and ordinaryProgress(cx) and ordinaryProgress(cy)
-                        and type(cx)=="number" and type(cy)=="number" then x,y=cx,-cy end
-                end
                 nodes[#nodes+1]={id=id,button=button,x=x,y=y,run=run}
             end
         end
@@ -682,6 +665,18 @@ function Dialogue:BeginQuestControllerFocus(kind)
             add("narrative-previous",self.previousButton,160,340,function() return self:PreviousPage() end)
         end
         add("goodbye",self.goodbyeButton,460,12,back)
+        -- All rendered centers in common screen units OR all semantic
+        -- coordinates, never mixed logical values from different frames.
+        local centers={}
+        local measured=type(focus.TargetCenter)=="function"
+        if measured then
+            for i,node in ipairs(nodes) do
+                local x,y=focus:TargetCenter(node.button)
+                if x==nil or y==nil then measured=false;break end
+                centers[i]={x,y}
+            end
+        end
+        if measured then for i,node in ipairs(nodes) do node.x,node.y=centers[i][1],centers[i][2] end end
         return nodes
     end
     return focus:Begin({kind=kind,root=self.root,nativeRoot=nativeRoot,questGeneration=generation,questModel=model,
@@ -1285,7 +1280,12 @@ function Dialogue:HandleLiveRewardChoice(index)
         self.rewardVisual:SetLiveChoiceHandler(function(choice)
             self:HandleLiveRewardChoice(choice)
         end, self.completionControl.selectedChoiceIndex)
-        self:SetOfferActionFeedback("Reward selected. Complete Quest to claim.")
+        -- The selected card already communicates the choice. Advance only
+        -- the controller selector to the explicit claim button; the next
+        -- user confirm (or click) remains required for the actual claim.
+        self:SetOfferActionFeedback(nil)
+        local focus=Logres.ControllerPanelFocus
+        if focus and type(focus.SelectFor)=="function" then focus:SelectFor(self.root,"complete") end
     elseif not ok then
         self:ShowCompletionStockFallback(reason)
     end
@@ -1418,7 +1418,34 @@ function Dialogue:Goodbye()
         end
         return true, "native-goodbye-available"
     end
-    self:HidePresentation("goodbye")
+    local stage=self.lastPresentationReason
+    local panelName,handler
+    if stage=="QUEST_DETAIL" then
+        panelName,handler="QuestFrameDetailPanel",_G.QuestGoodbyeButton_OnClick
+    elseif stage=="QUEST_PROGRESS" then
+        panelName,handler="QuestFrameProgressPanel",_G.QuestGoodbyeButton_OnClick
+    elseif stage=="QUEST_COMPLETE" then
+        panelName,handler="QuestFrameRewardPanel",_G.QuestRewardCancelButton_OnClick
+    end
+    local nativeRoot=nativeProgressFrame("QuestFrame")
+    local panel=panelName and nativeProgressFrame(panelName)
+    local questID=self.lastQuestID
+    local function closeReady()
+        if not panel or not nativeRoot or nativeProgressFrame("QuestFrame")~=nativeRoot
+            or not nativeProgressFlag(nativeRoot,"IsShown") or not nativeProgressFlag(panel,"IsShown")
+            or not ordinaryProgress(handler) or type(handler)~="function" then return false end
+        local ok,id=pcall(GetQuestID)
+        local combatOK,combat=pcall(InCombatLockdown)
+        return ok and ordinaryProgress(id) and type(id)=="number" and id>0 and id==questID
+            and combatOK and ordinaryProgress(combat) and combat==false
+    end
+    local canClose=closeReady()
+    if not self:HidePresentation("goodbye") then return false,"stock-restoration-pending" end
+    if canClose and closeReady() then
+        local closed=pcall(handler)
+        Logres:TraceEvent("quest","goodbye-native-close",{questID=questID,reason=stage,result=closed})
+        if closed then return true,"native-close-requested" end
+    end
     return true, "closed"
 end
 
@@ -2483,6 +2510,8 @@ function Dialogue:SetPage(index)
     if self.optionSession then
         self.optionSession:OnNarrativePageChanged()
     end
+    local focus=Logres.ControllerPanelFocus
+    if focus and type(focus.RefreshFor)=="function" then focus:RefreshFor(self.root) end
 
     return true, "page-shown"
 end

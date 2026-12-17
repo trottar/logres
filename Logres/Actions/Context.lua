@@ -1380,15 +1380,78 @@ local CANCEL={"PLAYER_REGEN_DISABLED","PLAYER_LOGOUT","PLAYER_ENTERING_WORLD",
 function Focus:Trace(reason)
     self.reason=reason
     if type(Logres.TraceEvent)=="function" then
-        pcall(Logres.TraceEvent,Logres,"controller-panel-focus","state",{reason=reason,result=self.confirms})
+        local t=self.token
+        pcall(Logres.TraceEvent,Logres,"controller-panel-focus","state",{reason=reason,result=self.confirms,
+            kind=t and t.selected or self.lastTarget,source=self.lastCommand,phase=t and t.spec.kind or "none"})
     end
+end
+
+-- P0670: normalized screen geometry is common to every controller panel.
+-- Never mix raw logical coordinates from differently-scaled sibling frames.
+function Focus:TargetCenter(button)
+    if call(button,"IsVisible")~=true then return nil end
+    local fn=field(button,"GetCenter")
+    if type(fn)~="function" then return nil end
+    local ok,x,y=pcall(fn,button)
+    local scale=call(button,"GetEffectiveScale")
+    local function finite(n)
+        return ordinary(n) and type(n)=="number" and n==n and math.abs(n)<10000000
+    end
+    if ok and finite(x) and finite(y) and finite(scale) and scale>0 then return x*scale,-y*scale end
+end
+
+-- Real owner, not just a visible Logres frame. The native core/page model
+-- must still qualify independently before the standard HUD is painted.
+function Focus:PresentationOwned()
+    local t=self.token
+    return t~=nil and t.bound==true and not self.pending and eligible(t) and bindingsOwned(self)
+end
+function Focus:NotifyHUD()
+    local hud=Logres.ControllerHUDLive
+    if hud and hud.armed and type(hud.Refresh)=="function" then
+        pcall(hud.Refresh,hud,"owned-panel-focus-changed")
+    end
+end
+
+-- Forever SmartNavigation's root alpha is STATE (IsCursorHidden). Do not
+-- touch it, its focus, animations or stack. The exact independent Cursor
+-- texture is decorative; its ordinary alpha can be restored by captured
+-- SetAlpha even if a combat event interrupts the unlocked acquisition.
+function Focus:RestoreNativeCursor()
+    local lease=self.cursorLease
+    if not lease then return true end
+    if not write(lease.setter,lease.texture,lease.alpha) then
+        self.cursorReason="restore-refused";return false
+    end
+    self.cursorLease=nil;self.cursorReason="restored";return true
+end
+function Focus:ConcealNativeCursor(token)
+    if self.token~=token or not token.bound or token.spec.nativeRoot==nil or not unlocked()
+        or self.cursorLease or not self:PresentationOwned() then return end
+    local ok,version,build,_,interface=pcall(GetBuildInfo)
+    if not ok or not ordinary(version) or version~="1.60.1" or not ordinary(build) or build~="71427"
+        or not ordinary(interface) or interface~=16001 then self.cursorReason="build-unqualified";return end
+    local pointer=field(SmartNavigation,"Pointer")
+    local icon=field(pointer,"Icon")
+    local texture=field(icon,"Cursor")
+    local alpha=call(texture,"GetAlpha")
+    local setter=field(texture,"SetAlpha")
+    if not texture or call(texture,"GetParent")~=icon or call(texture,"GetObjectType")~="Texture"
+        or call(texture,"IsForbidden")~=false or type(alpha)~="number" or alpha~=alpha or alpha<0 or alpha>1
+        or type(setter)~="function" then self.cursorReason="cursor-unqualified";return end
+    self.cursorLease={texture=texture,setter=setter,alpha=alpha}
+    if not write(setter,texture,0) then
+        self:RestoreNativeCursor();self.cursorReason="conceal-refused";return
+    end
+    if self.token==token then self.cursorReason="owned-decoration-concealed" else self:RestoreNativeCursor() end
 end
 function Focus:GetAudit()
     local t=self.token
     return {active=t~=nil and t.bound==true,pending=(t~=nil and not t.bound) or self.pending==true,
         owner=t and t.spec.kind or "none",selected=t and t.selected or "none",reason=self.reason,
         moves=self.moves,confirms=self.confirms,backs=self.backs,failures=self.failures,
-        blocked=self.blocked or "none"}
+        blocked=self.blocked or "none",lastCommand=self.lastCommand or "none",lastTarget=self.lastTarget or "none",
+        advances=self.advances or 0,cursorReason=self.cursorReason or "not-attempted",cursorLeased=self.cursorLease~=nil}
 end
 function Focus:ClearVisual(token)
     local visual=token and self.visuals[token.spec.root]
@@ -1404,6 +1467,7 @@ end
 function Focus:End(reason)
     local t=self.token
     self.token=nil -- invalidate old callbacks before any native restoration
+    self:RestoreNativeCursor()
     if t then
         self:ClearVisual(t)
         if t.registry then
@@ -1421,7 +1485,7 @@ function Focus:End(reason)
         end
         self.bindingAttempted=false;self.pending=false
     end
-    if t then self:Trace(reason or "released") end
+    if t then self:Trace(reason or "released");self:NotifyHUD() end
     return true
 end
 function Focus:EndFor(root,reason)
@@ -1473,7 +1537,8 @@ function Focus:EnsureOwner()
         self.events=events
         events:SetScript("OnEvent",function(_,event,kind)
             if event=="PLAYER_REGEN_ENABLED" then
-                if self.pending then self:End("regen-cleanup") end
+                if self.pending then self:End("regen-cleanup")
+                elseif self.cursorLease and not self.token then self:RestoreNativeCursor() end
                 return
             end
             local t=self.token
@@ -1636,10 +1701,27 @@ function Focus:RefreshFor(root)
         if not eligible(token) or not self:Refresh(token) then self:ClearVisual(token) end
     end
 end
+-- Deliberate focus advancement after a successful authored action. This
+-- never executes the next action and refuses an absent/recycled target.
+function Focus:SelectFor(root,id)
+    local t=self.token
+    if not t or t.spec.root~=root or not t.bound or type(id)~="string"
+        or not eligible(t) or not bindingsOwned(self) or not self:Refresh(t) then return false end
+    for _,node in ipairs(t.nodes) do
+        if node.id==id then
+            t.selected=id;t.invalidated=nil
+            if not self:Refresh(t) then return false end
+            self.advances=(self.advances or 0)+1;self:Trace("advanced-to-next-action")
+            return true
+        end
+    end
+    return false
+end
 function Focus:Dispatch(command)
     local t=self.token
     if not t or not t.bound or t.dispatching then return end
     local selected,button=t.selected,t.current and t.current.button
+    self.lastCommand=command;self.lastTarget=selected
     local invalidated=t.invalidated;t.invalidated=nil
     if not eligible(t) or not self:Refresh(t) then self:Abort(t,"input-context-refused");return end
     if not bindingsOwned(self) then self:Abort(t,"effective-binding-lost");return end
@@ -1711,12 +1793,15 @@ function Focus:Acquire(token)
         if self.token==token then self:Abort(token,self.blocked) else self:End(self.blocked) end
         return
     end
+    self:ConcealNativeCursor(token)
+    if self.token~=token then return end
     self:Trace("focus-acquired")
+    self:NotifyHUD()
 end
 function Focus:Begin(spec)
     if self:Mode()==false then return true,"keyboard" end
     if self:Mode()~=true or not unlocked() or read(spec.buildReady)~=true or self.blocked or self.pending
-        or not self:EnsureOwner() then self:Trace("focus-capability-refused");return false end
+        or self.cursorLease or not self:EnsureOwner() then self:Trace("focus-capability-refused");return false end
     if self.token then self:Trace("focus-owner-already-active");return false end
     local registry=EventRegistry
     local token={spec=spec,registry=registry,bound=false}
@@ -1815,10 +1900,7 @@ local function click(f)
     return pcall(fn,f,"LeftButton",false)
 end
 local function center(f)
-    if not visible(f) then return end
-    local ok,x,y=pcall(function() return f:GetCenter() end)
-    local scale=call(f,"GetEffectiveScale")
-    if ok and finite(x) and finite(y) and finite(scale) and scale>0 then return x*scale,-y*scale end
+    return Logres.ControllerPanelFocus:TargetCenter(f)
 end
 local function pinIdentity(f)
     if not f.choices or #f.choices==0 then return nil end
@@ -2769,7 +2851,13 @@ function HUD:Source()
     local context=field(field(Enum,"BindingContext"),"GamepadModeInGameCore")
     if not integer(context,0,1024) or api(C_KeyBindings,"IsBindingContextActive",context)~=true then return nil,"native-core-inactive" end
     local manager=field(GamepadMode,"FrameControlsManager")
-    if call(manager,"GetShownFrameCount")~=0 or read(IsAnyBagOpen)~=false or self.radial or self.modalOpen then return nil,"native-modal" end
+    local focus=Logres.ControllerPanelFocus
+    local ownedPanel=focus and read(focus.PresentationOwned,focus)==true
+    -- A qualified Logres panel is not a stock interaction surface. Retain
+    -- the existing normal renderer (no new input route) while its actual
+    -- binding owner is coherent. Other native modal/refusal stays stock.
+    if read(IsAnyBagOpen)~=false or self.radial
+        or ((call(manager,"GetShownFrameCount")~=0 or self.modalOpen) and not ownedPanel) then return nil,"native-modal" end
     -- P0669: a directly requested prepared combat chart is a view, not a
     -- controller input owner. Keep P0668's identical gameplay presentation
     -- only for that explicit owned visibility intent. All native modal and
@@ -2778,8 +2866,8 @@ function HUD:Source()
     local directView=Logres.ControllerDirectCombatChartView==true and read(InCombatLockdown)==true
         and not (chartBack and (chartBack.lease or chartBack.pending))
         and not (Logres.ControllerPanelFocus and Logres.ControllerPanelFocus.pending)
-    if (Logres.MinimapLiveActive==true and not directView)
-        or (Logres.ControllerPanelFocus and Logres.ControllerPanelFocus.token) then return nil,"logres-panel-focus" end
+    if not ownedPanel and ((Logres.MinimapLiveActive==true and not directView)
+        or (Logres.ControllerPanelFocus and Logres.ControllerPanelFocus.token)) then return nil,"logres-panel-focus" end
     for _,name in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do
         if api(C_ActionBar,name)~=false then return nil,"native-special-action" end
     end
@@ -2806,7 +2894,7 @@ function HUD:Source()
     end
     if not self.bindings then self.bindings=expectedBindings() end
     if not self.bindings then return nil,"native-binding-layout-unverified" end
-    return {unit=unit,page=page,layer=layer}
+    return {unit=unit,page=page,layer=layer,ownedPanel=ownedPanel==true}
 end
 function HUD:Model(source)
     local model,slots,populated={},0,0
@@ -3051,7 +3139,7 @@ function HUD:Refresh(reason)
         end
         if not self.armed then return true end
         self.view:Show();if not self.armed then self.view:Hide();return true end
-        self.shown=true;self.reason="live-comparison";self.page=source.page;self.layer=source.layer
+        self.shown=true;self.reason=source.ownedPanel and "logres-owned-panel" or "live-comparison";self.page=source.page;self.layer=source.layer
         self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
         self.petReason=petReason;self.petSlotClasses=petSlots;self.petNativeOwners=petOwners==true;self.petSlotEvidence=petEvidence
         self.refreshStage="pet-handoff"
@@ -3093,8 +3181,14 @@ function HUD:Refresh(reason)
     self.refreshing=false;self.refreshStage=nil
     if self.armed and (not ok or result~=true) then self.blocked=true;self.failures=self.failures+1;self:Stop("live-render-refused") end
 end
-function HUD:Modal(event)
+function HUD:Modal(event,frame)
     if not self.armed then return end
+    local focus=Logres.ControllerPanelFocus
+    if event=="UIParentPanelManager.ShowUIPanel" and focus and focus.token
+        and controllerOrdinary(frame) and frame==focus.token.spec.nativeRoot
+        and read(focus.PresentationOwned,focus)==true then
+        self.modalOpen=true;self:Refresh("owned-panel-show");return
+    end
     if event=="Gamepad.ShowMainMenu" then self.radial=true end
     if event=="Gamepad.HideMainMenu" then self.radial=false end
     if event=="Gamepad.ShowMainMenu" or event=="UIParentPanelManager.ShowUIPanel" or event=="ContainerFrame.OpenBag"
@@ -3156,7 +3250,7 @@ function HUD:Toggle()
         if not controllerOrdinary(result) or result==false then error("page-callback-registration") end
         for _,event in ipairs(MODALS) do
             local name=event
-            local v=registry:RegisterCallback(event,function() self:Modal(name) end,self)
+            local v=registry:RegisterCallback(event,function(_,frame) self:Modal(name,frame) end,self)
             if not controllerOrdinary(v) or v==false then error("modal-callback-registration") end
         end
         self.unsubscribe=Logres:SubscribePreferences(function(current)

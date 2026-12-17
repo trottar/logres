@@ -10,7 +10,7 @@ p=(r/'Logres/Dev/Panel.lua').read_text()
 for t in ('shown==false and self:QuestControllerMode()','b=="71427"','kind=kind,root=self.root,nativeRoot=nativeRoot',
           'self:IncompleteProgressGate()','self:ProgressGate()','self:HandleLiveRewardChoice(index)',
           'self:EndQuestControllerFocus("quest-continue-dispatch")','self:EndQuestControllerFocus("quest-claim-dispatch")',
-          'self:HidePresentation("quest-controller-back")','quest-controller-focus-fallback'):
+          'return self:Goodbye() -- same action as visible Goodbye','quest-controller-focus-fallback'):
     assert t in d,t
 assert d.count('not self:QuestControllerButtonAvailable(nativeProgressFrame("QuestFrameCompleteButton"))')==2
 assert 'dialogue:QuestControllerButtonAvailable(_G.QuestFrameCompleteQuestButton)' in c
