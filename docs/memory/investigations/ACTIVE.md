@@ -3150,3 +3150,6 @@ P0664 `0ccfcefa` verified; #60611 combat transfer 238, #60618 postcombat 1442, n
 
 ## P0666 — Separate native corner session lease (2026-12-16)
 P0665 `a942ab49` verified; #60713 OOC clean; #60719/#60724 combat center duplicates FAIL, stock lease absent (reason stock, pending=false); 924/966 cooldown transfers, no failures. P0666 separates geometry session lifetime from transient visual lease; retain stock input at corner on OOC release/combat, return original geometry on explicit stop or reflow. L-098 OPEN; docs/memory/evidence/P0666.md.
+
+## P0667 — Single combat presentation owner (2026-12-16)
+P0666 `63cabc86` verified; #60812/#60817/#60823 combat retained cornerGeometry=true but native/Logres overlap, visual FAIL. Native ActionBarStyles.lua rewrites per-button geometry on pressing/expansion/collapse. P0667 root-only transport and a single normal presentation owner: Logres mirrors only with admitted OOC concealment; native controls with Logres ornamental border during combat or refusal. L-098 OPEN; docs/memory/evidence/P0667.md.

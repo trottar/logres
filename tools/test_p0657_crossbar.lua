@@ -10,7 +10,10 @@ local function frame(mouse,alpha)
     function f:GetNumPoints() return #self.points end
     function f:GetPoint(i) return table.unpack(self.points[i]) end
     function f:GetSize() return self.w,self.h end
-    function f:GetEffectiveScale() return 1 end
+    function f:GetEffectiveScale() return self.scale or 1 end
+    function f:GetScale() return self.scale or 1 end
+    function f:SetScale(v) assert(not locked);self.scale=v end
+    function f:CreateTexture() assert(not locked);local t={alpha=0};function t:SetAllPoints() end;function t:SetTexture() end;function t:SetAlpha(v) assert(not locked);self.alpha=v end;return t end
     function f:ClearAllPoints() assert(not locked);self.points={} end
     function f:SetPoint(...) assert(not locked);self.points[#self.points+1]={...} end
     function f:SetSize(w,h) assert(not locked);self.w=w;self.h=h end
@@ -42,7 +45,7 @@ for _,key in ipairs({"TopCenteredAnchor","LeftCenteredAnchor","RightCenteredAnch
         for i=1,4 do local b=frame(true);c["ActionButton"..i]=b;function b:GetParent() return c end;c.children[#c.children+1]=b;buttons[#buttons+1]=b end
     end
 end
-local Logres={controllerKeyboardYielded=true}
+local Logres={controllerKeyboardYielded=true,Theme={action={assets={frame="LogresFrame"}}}}
 GamepadMainActionBarFrame={PageUnit=unit}
 local f=assert(io.open(root.."/Logres/Actions/Context.lua"));local source=f:read("*a");f:close()
 local body=assert(source:match("(%-%- Begin P0657 normal crossbar presentation owner.-)%-%- End P0657 normal crossbar presentation owner%."))
@@ -50,13 +53,17 @@ assert(load("local Logres=...\n"..body))(Logres);local x=Logres.ControllerCrossb
 local view={groups={}}
 for gi,key in ipairs({"primary","secondary","bar4","utility"}) do
     local group={tiles={}};view.groups[key]=group
-    for i=1,8 do local t=frame(false);local x,y=100+gi*100+i*20,100+gi*80;function t:GetCenter() return x,y end;t.w,t.h=20,20;group.tiles[i]=t end
+    for i=1,8 do local t=frame(false);local x,y=100+gi*100+i*20,100+gi*80+(i%3)*20;function t:GetCenter() return x,y end;t.w,t.h=20,20;group.tiles[i]=t end
 end
 local function reconcile(wanted) return x:Reconcile(unit,wanted,function() return true end,view) end
 writes=0;assert(x:Begin());assert(reconcile(true));assert(x:GetAudit().leased)
 for _,b in ipairs(bars) do assert(b.alpha==.8 and not b.mouse) end;for _,b in ipairs(buttons) do assert(not b.mouse) end
 for _,b in ipairs(containers) do assert(b.alpha==0) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
 local n=writes;assert(reconcile(true) and writes==n)
+local b=buttons[1];local art=x.skinCache[b];assert(art and art.alpha==1)
+b:ClearAllPoints();b:SetPoint("CENTER",bars[1],"CENTER",-92,0);b:SetSize(32,32)
+assert(reconcile(true) and b.points[1][2]==bars[1] and b.w==32 and bars[1].points[1][2]==UIParent and art.alpha==1)
+b:ClearAllPoints();b:SetPoint("CENTER",b,"CENTER",0,0);b:SetSize(50,50)
 -- Native L1/R1 delayed fade AND next-frame restore modify root alpha.
 -- No Logres write/reassertion is required; child content remains hidden.
 for _,alpha in ipairs({.25,1,.25,1}) do
@@ -68,11 +75,11 @@ end
 locked=true;secure=true;assert(load("local self,newstate=...\n"..driver.attrs["_onstate-logrescrossbar"]))(driver,"combat");secure=false
 for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
 for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==0) end
-for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.w==20) end
+for _,b in ipairs(bars) do assert(b.points[1][2]==UIParent and b.scale>0) end;for _,b in ipairs(buttons) do assert(b.points[1][2]==b and b.w==50) end
 n=writes;assert(not x:Release() and writes==n and x:GetAudit().pending)
 locked=false;assert(x:Release());assert(not x:GetAudit().leased);assert(x:GetAudit().cornerGeometry)
-for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.w==20 and b.mouse) end
-assert(x:ReturnGeometry());for _,b in ipairs(buttons) do assert(b.points[1][2]==b and b.w==50) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
+for _,b in ipairs(bars) do assert(b.points[1][2]==UIParent and b.mouse) end
+assert(x:ReturnGeometry());for _,b in ipairs(bars) do assert(b.points[1][2]==b and b.scale==1) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
 local extra=frame(true);bars[1].children[#bars[1].children+1]=extra;n=writes
 assert(x:Begin());assert(not reconcile(true) and writes==n and x:GetAudit().reason=="stock-unknown-interactive-child");table.remove(bars[1].children)
 assert(x:Begin());fail=containers[2];assert(not reconcile(true));for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end;for _,b in ipairs(buttons) do assert(b.mouse) end
@@ -80,9 +87,9 @@ for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor)
 assert(x:Begin());fail=decor[3];assert(not reconcile(true));for _,b in ipairs(containers) do assert(b.alpha==1) end;for _,b in ipairs(decor) do assert(b.alpha==.6) end
 assert(x:Begin());assert(reconcile(true));assert(reconcile(false));for _,b in ipairs(bars) do assert(b.alpha==1 and b.mouse) end
 -- Reproduce transient OOC display release immediately before combat.
-assert(not x.token and x:GetAudit().cornerGeometry);for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.mouse) end
-locked=true;assert(x:Release());assert(x:GetAudit().cornerGeometry);for _,b in ipairs(buttons) do assert(b.points[1][2]==UIParent and b.mouse) end
-assert(not x:ReturnGeometry() and x:GetAudit().cornerPending);locked=false;assert(x:ReturnGeometry());for _,b in ipairs(buttons) do assert(b.points[1][2]==b and b.w==50) end
+assert(not x.token and x:GetAudit().cornerGeometry);for _,b in ipairs(bars) do assert(b.points[1][2]==UIParent and b.mouse) end
+locked=true;assert(x:Release());assert(x:GetAudit().cornerGeometry);for _,b in ipairs(bars) do assert(b.points[1][2]==UIParent and b.mouse) end
+assert(not x:ReturnGeometry() and x:GetAudit().cornerPending);locked=false;assert(x:ReturnGeometry());for _,b in ipairs(bars) do assert(b.points[1][2]==b and b.scale==1) end
 -- Ordinary refresh may reacquire art without recapturing native geometry.
 assert(x:Begin());assert(reconcile(true));local geometry=x.transport;assert(reconcile(false));assert(reconcile(true));assert(x.transport==geometry);assert(x:Release());assert(x:ReturnGeometry())
 locked=secret;n=writes;assert(not reconcile(true) or not x:GetAudit().leased);assert(writes==n)

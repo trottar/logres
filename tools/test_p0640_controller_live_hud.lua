@@ -110,14 +110,14 @@ function Logres:SubscribePreferences(cb) self.pref=cb;return function() self.pre
 local Visual=Logres.ControllerHUDVisual;Visual.Recipes={}
 for _,k in ipairs({"primary","secondary","utility","bar4","bar5","pet"}) do Visual.Recipes[#Visual.Recipes+1]={key=k,alpha=k=="primary" and 1 or .85} end
 local plan={};function Visual.Plan() return plan,"ready" end
-function Visual.Build(view) for _,r in ipairs(Visual.Recipes) do view.groups[r.key]={SetAlpha=function(self,v) self.alpha=v end} end end
+function Visual.Build(view) for _,r in ipairs(Visual.Recipes) do view.groups[r.key]={SetAlpha=function(self,v) self.alpha=v end,SetShown=function(self,v) self.shown=v end} end end
 local planWrites=0
 function Visual.ApplyPlan(view,p) assert(combat==false and p==plan);planWrites=planWrites+1;view.plan=p end
 local cancelDuringPaint=false
 function Visual.Highlight(view,layer) view.highlight=layer end
 function Visual.Pressed(view,layer,index,v) view.pressed=view.pressed or {};view.pressed[layer..index]=v end
 function Visual.ClearPressed(view) view.pressed={} end
-function Visual.Paint(view,model) view.model=model;if cancelDuringPaint then Logres.ControllerHUDLive:OnEvent("ADDON_ACTION_BLOCKED","Logres","SetCooldownFromDurationObject") end end
+function Visual.Paint(view,model) view.model=model;if cancelDuringPaint then Logres.ControllerHUDLive:OnEvent("ADDON_ACTION_BLOCKED","Logres","SetCooldownFromDurationObject") end;return 37 end
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres)
 local h=Logres.ControllerHUDLive
 local ok,reason=h:Toggle();assert(ok,reason);assert(h.armed and h.view.shown and h.compare and h.slots==28 and h.petCommands==6)
@@ -242,14 +242,15 @@ combat=false;probe:RequestControllerRadial(nil);assert(not probe.controllerPetRa
 -- lease even with uncovered slot; no new secure radial acquisition.
 assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
 Logres.ControllerCrossbar={preferNativePet=true,Begin=function() end,Release=function() end,ReturnGeometry=function() end,ReleaseShoulders=function() end,
-    ReconcileShoulders=function() end,ReconcileModifierPrompts=function() end,ReleaseModifierPrompts=function() end,Reconcile=function() end,GetAudit=function() return {} end}
+    ReconcileShoulders=function() end,ReconcileModifierPrompts=function() end,ReleaseModifierPrompts=function() end,Reconcile=function(self,unit,wanted) self.token=wanted and {} or nil;self.wanted=wanted;return true end,GetAudit=function() return {} end}
 unknownSlot=true;local beforeRadial=radialWrites;assert(h:Toggle())
 assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and radialWrites==beforeRadial)
-assert(h.petSlotClasses=="CCCCCCSUEE")
+assert(h.petSlotClasses=="CCCCCCSUEE");assert(h.normalPresentationOwner=="logres" and h.view.groups.primary.shown)
 -- A transient refusal immediately before lockdown must not release the
 -- already-restored native fallback or resurrect the keyboard pet grid.
 local before=probe.acquisitions;restrictedSlot=true;h:OnEvent("ACTIONBAR_SLOT_CHANGED")
 assert(h.armed and not h.shown and probe.controllerPetYielded and probe.wanted and h.petYieldReason=="native-pet-lease-retained")
 restrictedSlot=false;combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and probe.wanted and probe.acquisitions==before)
+assert(h.normalPresentationOwner=="native");for _,key in ipairs({"primary","secondary","bar4","utility"}) do assert(h.view.groups[key].shown==false) end
 combat=false;h:Toggle();assert(not h.armed and not probe.controllerPetYielded and not h.nativePetPreferred)
 print("P0640/P0650/P0655/P0658 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")

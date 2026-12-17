@@ -2228,26 +2228,33 @@ local function transportPlan(unit,view)
     if not finite(originX) or not finite(originY) or not finite(rootScale) or rootScale<=0 or not screenW or screenW<=0 or screenH<=0 then return nil end
     originX,originY=originX*rootScale,originY*rootScale
     local rows,seen={},{}
-    local function add(frame,bounds,parent)
-        if not safe(frame) or seen[frame] or call(frame,"GetParent")~=parent or not bounds then return false end
-        local points=pointToken(frame);local w,h=pair(frame,"GetSize");local scale=call(frame,"GetEffectiveScale")
-        if not points or not w or w<=0 or h<=0 or not finite(scale) or scale<=0 then return false end
-        if bounds.left<originX-1 or bounds.bottom<originY-1 or bounds.right>originX+screenW*rootScale+1 or bounds.top>originY+screenH*rootScale+1 then return false end
-        seen[frame]=true;rows[#rows+1]={frame=frame,parent=parent,points=points,w=w,h=h,
-            x=((bounds.left+bounds.right)/2-originX)/scale,y=((bounds.bottom+bounds.top)/2-originY)/scale,
-            newW=(bounds.right-bounds.left)/scale,newH=(bounds.top-bounds.bottom)/scale}
-        return true
-    end
+    -- Native ActionBarStyles.lua reanchors/resizes every button on press,
+    -- expansion and collapse. Never compete with that secure lifecycle.
+    -- Fit the maximum native expanded footprint (including glyph/shadow)
+    -- inside the existing owned corner envelope by transforming root only.
     for i,key in ipairs(BAR_KEYS) do
         local anchor=field(unit,key);local bar=field(anchor,"Bar");local group=view.groups[TRANSPORT_GROUPS[i]]
-        if not group or not group.tiles then return nil end
-        local bounds,all={},{nil,nil};local total
-        for j=1,8 do local b=tileBounds(group.tiles[j]);if not b then return nil end;bounds[j]=b;local side=j<=4 and 1 or 2;all[side]=union(all[side],b);total=union(total,b) end
-        if not add(bar,total,anchor) then return nil end
-        for j,side in ipairs({"Left","Right"}) do
-            local container=field(bar,side);if not add(container,all[j],bar) then return nil end
-            for k=1,4 do if not add(field(container,"ActionButton"..k),bounds[(j-1)*4+k],container) then return nil end end
+        if not group or not group.tiles or not safe(bar) or seen[bar] or call(bar,"GetParent")~=anchor then return nil end
+        local bounds
+        for j=1,8 do local b=tileBounds(group.tiles[j]);if not b then return nil end;bounds=union(bounds,b) end
+        if not bounds or bounds.left<originX-1 or bounds.bottom<originY-1 or bounds.right>originX+screenW*rootScale+1 or bounds.top>originY+screenH*rootScale+1 then return nil end
+        local points=pointToken(bar);local scale=call(bar,"GetScale");local effective=call(bar,"GetEffectiveScale")
+        if not points or not finite(scale) or scale<=0 or not finite(effective) or effective<=0 then return nil end
+        local target=math.min((bounds.right-bounds.left)/320,(bounds.top-bounds.bottom)/140)
+        local relative=target*scale/effective
+        if not finite(relative) or relative<.2 or relative>3 then return nil end
+        local buttons={}
+        for _,side in ipairs({"Left","Right"}) do
+            local container=field(bar,side)
+            if not safe(container) or call(container,"GetParent")~=bar then return nil end
+            for k=1,4 do
+                local button=field(container,"ActionButton"..k)
+                if not safe(button) or call(button,"GetParent")~=container or seen[button] then return nil end
+                seen[button]=true;buttons[#buttons+1]=button
+            end
         end
+        seen[bar]=true;rows[#rows+1]={frame=bar,parent=anchor,points=points,scale=scale,newScale=relative,buttons=buttons,
+            x=((bounds.left+bounds.right)/2-originX)/target,y=((bounds.bottom+bounds.top)/2-originY)/target}
     end
     return rows
 end
@@ -2257,14 +2264,46 @@ local function transportWrite(row,restoring)
         local f=row.frame
         f:ClearAllPoints()
         if restoring then
-            f:SetSize(row.w,row.h)
+            f:SetScale(row.scale)
             for _,p in ipairs(row.points) do f:SetPoint(unpack(p)) end
         else
-            f:SetSize(row.newW,row.newH)
+            f:SetScale(row.newScale)
             f:SetPoint("CENTER",UIParent,"BOTTOMLEFT",row.x,row.y)
         end
     end)
     return ok and unlocked()
+end
+-- P0667: our border region follows the actual native button, never a
+-- mirrored icon. Native masks, cooldowns, range, counts, press and glyph
+-- remain Blizzard-owned. Only create/style owned decoration unlocked.
+local function skinNativeRoot(owner,row)
+    if not unlocked() then return false end
+    local asset=Logres.Theme and Logres.Theme.action and Logres.Theme.action.assets and Logres.Theme.action.assets.frame
+    if type(asset)~="string" or asset=="" then return false end
+    owner.skinCache=owner.skinCache or {}
+    row.skin={}
+    for _,button in ipairs(row.buttons) do
+        if not safe(button) then return false end
+        local ok=pcall(function()
+            local art=owner.skinCache[button]
+            if not art then
+                art=button:CreateTexture(nil,"OVERLAY",nil,1)
+                owner.skinCache[button]=art
+                art:SetAllPoints(button)
+                art:SetTexture(asset)
+            end
+            row.skin[#row.skin+1]=art
+            art:SetAlpha(1)
+        end)
+        if not ok or not unlocked() then return false end
+    end
+    return true
+end
+local function releaseNativeSkin(row)
+    if not unlocked() then return false end
+    local ok=true
+    for _,art in ipairs(row.skin or {}) do if not pcall(art.SetAlpha,art,0) then ok=false end end
+    return ok
 end
 local COMBAT_RESTORE=[[
     if newstate=="combat" and self:GetAttribute("lease") then
@@ -2328,6 +2367,7 @@ function Crossbar:ReturnGeometry()
     if self.writing or not unlocked() then self.cornerReason="corner-return-deferred";self.cornerPending=true;return false end
     local ok=true
     for _,row in ipairs(self.transport) do
+        if not releaseNativeSkin(row) then ok=false end
         if row.touched and not transportWrite(row,true) then ok=false end
     end
     if ok then self.transport=nil;self.transportUnit=nil;self.cornerPending=false;self.cornerReason="corner-stock-restored";return true end
@@ -2515,7 +2555,7 @@ function Crossbar:Reconcile(unit,wanted,sourceGate,view)
         self.transport=newTransport;self.transportUnit=unit
         for _,row in ipairs(newTransport) do
             if not self.wanted then ok=false;break end
-            row.touched=true;if not transportWrite(row,false) then ok=false;break end
+            row.touched=true;if not transportWrite(row,false) or not skinNativeRoot(self,row) then ok=false;break end
         end
         if ok then self.cornerReason="corner-session-held" end
     end
@@ -3077,8 +3117,17 @@ function HUD:Refresh(reason)
                 Logres.ControllerCrossbar:ReconcileShoulders(source.unit,nativeBuild)
                 if self.armed then Logres.ControllerCrossbar:ReconcileModifierPrompts(source.unit,nativeBuild) end
             end
-            Logres.ControllerCrossbar:Reconcile(source.unit,self.armed and not locked and combat==false
+            local stock=Logres.ControllerCrossbar
+            local admitted=stock:Reconcile(source.unit,self.armed and not locked and combat==false
                 and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild,self.view)
+            -- Exactly one normal presentation owner. If stock is visible
+            -- (combat, refusal, contextual mode), suppress only our own
+            -- four mirrored groups; never hide native execution feedback.
+            local replicate=admitted==true and not locked and combat==false and stock.token~=nil and stock.wanted==true and not stock.pending
+            self.normalPresentationOwner=replicate and "logres" or "native"
+            for _,key in ipairs({"primary","secondary","bar4","utility"}) do
+                self.view.groups[key]:SetShown(replicate and model[key]~=nil)
+            end
         end
         return true
     end)
@@ -3162,7 +3211,7 @@ end
 function HUD:GetAudit()
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     local stock=Logres.ControllerCrossbar and Logres.ControllerCrossbar:GetAudit() or {}
-    return {cornerReason=stock.cornerReason,cornerGeometry=stock.cornerGeometry,cornerPending=stock.cornerPending,stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
+    return {normalPresentationOwner=self.normalPresentationOwner,cornerReason=stock.cornerReason,cornerGeometry=stock.cornerGeometry,cornerPending=stock.cornerPending,stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,combatCooldownTransfers=self.view and self.view.combatCooldownTransfers or 0,
