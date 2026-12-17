@@ -2770,7 +2770,16 @@ function HUD:Source()
     if not integer(context,0,1024) or api(C_KeyBindings,"IsBindingContextActive",context)~=true then return nil,"native-core-inactive" end
     local manager=field(GamepadMode,"FrameControlsManager")
     if call(manager,"GetShownFrameCount")~=0 or read(IsAnyBagOpen)~=false or self.radial or self.modalOpen then return nil,"native-modal" end
-    if Logres.MinimapLiveActive==true or (Logres.ControllerPanelFocus and Logres.ControllerPanelFocus.token) then return nil,"logres-panel-focus" end
+    -- P0669: a directly requested prepared combat chart is a view, not a
+    -- controller input owner. Keep P0668's identical gameplay presentation
+    -- only for that explicit owned visibility intent. All native modal and
+    -- panel focus gates remain authoritative, including pending Back release.
+    local chartBack=Logres.ControllerChartBack
+    local directView=Logres.ControllerDirectCombatChartView==true and read(InCombatLockdown)==true
+        and not (chartBack and (chartBack.lease or chartBack.pending))
+        and not (Logres.ControllerPanelFocus and Logres.ControllerPanelFocus.pending)
+    if (Logres.MinimapLiveActive==true and not directView)
+        or (Logres.ControllerPanelFocus and Logres.ControllerPanelFocus.token) then return nil,"logres-panel-focus" end
     for _,name in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do
         if api(C_ActionBar,name)~=false then return nil,"native-special-action" end
     end

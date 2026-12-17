@@ -138,3 +138,129 @@ assert(d.acceptButton.label.text=='Continue' and QuestFrame.alpha==0)
 assert(d:HandleProgressContinue());assert(continueCalls==1 and d.progressContinuePending and #timers==1)
 timers[1]();assertNative();assert(not d.presentationShown)
 print('P0513 actual-source incomplete progress: PASS (requirements, ownership, fallback, Goodbye, secret/protected, changes, original Continue)')
+
+
+-- P0669: controller-hidden native button still has ordinary stage readiness.
+-- The actual shared Focus binding/lifecycle is independently tested by P0628.
+-- This stub captures the real adapter spec and executes its owned callbacks.
+local mode,build=true,"71427"
+InputUtil={IsGamepadUIEnabled=function() return mode end}
+function GetBuildInfo() return "1.60.1",build,"",16001 end
+local F={refuse=false}
+function F:Mode() return mode end
+function F:Begin(spec)
+    if self.refuse then return false end
+    assert(not self.token and spec.nativeRoot==QuestFrame and spec.buildReady() and spec.ready()==true)
+    self.token={spec=spec};return true
+end
+function F:EndFor(r)
+    assert(self.token and self.token.spec.root==r)
+    self.token=nil;return true
+end
+Logres.ControllerPanelFocus=F
+local function controllerFresh()
+    local obj=fresh();obj.goodbyeButton=frame();QuestFrameCompleteButton.shown=false
+    return obj
+end
+local function node(id)
+    for _,target in ipairs(F.token.spec.targets()) do if target.id==id then return target end end
+end
+timers={};continueCalls=0;ready=true
+d=controllerFresh();d:HandleQuestProgress()
+assert(d.progressOwned and F.token.spec.kind=="quest-progress" and QuestFrame.alpha==0)
+assert(node("continue") and node("goodbye"))
+assert(node("continue").run());assert(not F.token and continueCalls==1 and d.progressContinuePending)
+timers[1]();assertNative()
+-- Unknown/secret visibility must never be treated as controller-hidden.
+d=controllerFresh();QuestFrameCompleteButton.shown=secret;d:HandleQuestProgress()
+assertNative();assert(not F.token and not d.presentationShown)
+-- Exact build and controller mode are mandatory; preserve keyboard guard.
+build="99999";d=controllerFresh();d:HandleQuestProgress();assertNative();assert(not F.token)
+build="71427";mode=false;d=controllerFresh();d:HandleQuestProgress();assertNative();assert(not F.token)
+mode=true;F.refuse=true;d=controllerFresh();d:HandleQuestProgress()
+assertNative();assert(not F.token and not d.presentationShown);F.refuse=false
+-- Incomplete progress never acquires a confirm transaction.
+ready=false;d=controllerFresh();d:HandleQuestProgress()
+assert(d.progressOwned and d.progressReadOnly and not node("continue"))
+local backCalls=0
+function QuestGoodbyeButton_OnClick() assertNative();backCalls=backCalls+1 end
+assert(F.token.spec.back());assertNative();assert(not F.token and backCalls==1)
+ready=true;d=controllerFresh();d:HandleQuestProgress()
+local old=F.token.spec;assert(old.fallback("native-modal"));assertNative();assert(not F.token)
+-- Old generation fallback cannot dismiss a newer stage.
+d=controllerFresh();d:HandleQuestProgress();assert(old.fallback("late"));assert(F.token and d.progressOwned)
+d:HidePresentation("test");assertNative();assert(not F.token)
+
+-- Same source-qualified exception for the next reward stage, with actual
+-- existing completion controller and explicit reward ordinal selection.
+assert(loadfile(root..'Logres/Quest/CompletionControl.lua'))('Logres',Logres)
+local Control=Logres.QuestCompletionControl
+QuestFrameRewardPanel=frame();QuestFrameCompleteQuestButton=frame()
+QuestFrameCompleteQuestButton.shown=false;QuestFrameCompleteQuestButton.enabled=true
+local rewardRoot=QuestFrameRewardPanel
+local rewardBtn=QuestFrameCompleteQuestButton
+QuestFrame.children={rewardRoot,rewardBtn}
+QuestInfoFrame={}
+local choices=2
+function GetNumQuestChoices()return choices end
+local claims=0
+function QuestRewardCompleteButton_OnClick()
+    assert(QuestFrame.alpha==0.8 and QuestFrame.mouse and rewardRoot.mouse and rewardBtn.mouse)
+    assert(QuestInfoFrame.itemChoice==2);claims=claims+1
+end
+d=fresh();d.goodbyeButton=frame();d.lastQuestID=questID;d.lastPresentationReason="QUEST_COMPLETE"
+d.presentationShown=true;d.completionActive=true;d.pages={"reward"};d.currentPage=1
+d.completionRewardCards={{nativeChoiceIndex=1},{nativeChoiceIndex=2}}
+d.completionControl=Control.New(d,d.offerActionRoot)
+local slot1,slot2=frame(),frame();slot1.nativeChoiceIndex=1;slot2.nativeChoiceIndex=2
+d.rewardVisual={slots={slot1,slot2},SetLiveChoiceHandler=function()end,Reset=function()end}
+QuestFrameCompleteQuestButton.shown=secret;assert(not d.completionControl:Gate())
+QuestFrameCompleteQuestButton.shown=false;QuestFrameCompleteQuestButton.enabled=false
+assert(not d.completionControl:Gate());QuestFrameCompleteQuestButton.enabled=true
+assert(d.completionControl:Activate());assert(d:BeginQuestControllerFocus("quest-completion"))
+assert(node("reward:1") and node("reward:2") and not node("complete"))
+assert(node("reward:2").run());assert(node("complete"))
+assert(node("complete").run());assert(claims==1 and not F.token and not d.completionControl.applied)
+
+-- Same exact native Init hides offer buttons. Check the real stock gate,
+-- retain the confirmation/autoaccept/mixed/disabled qualifications.
+QuestFrameDetailPanel=frame();QuestFrameAcceptButton=frame();QuestFrameDeclineButton=frame()
+QuestFrameAcceptButton.shown=false;QuestFrameDeclineButton.shown=false
+QuestFrameAcceptButton.enabled=true;QuestFrameDeclineButton.enabled=true
+local auto,pvp=false,false
+function QuestGetAutoAccept()return auto end
+function QuestFlagsPVP()return pvp end
+assert(stock:CheckSupportedOffer());mode=false;assert(not stock:CheckSupportedOffer());mode=true
+QuestFrameDeclineButton.shown=true;assert(not stock:CheckSupportedOffer());QuestFrameDeclineButton.shown=false
+QuestFrameDeclineButton.enabled=false;assert(not stock:CheckSupportedOffer());QuestFrameDeclineButton.enabled=true
+pvp=true;assert(not stock:CheckSupportedOffer());pvp=false;auto=true;assert(not stock:CheckSupportedOffer());auto=false
+local function offerFresh()
+    local o=fresh();o.goodbyeButton=frame();o.lastQuestID=questID;o.lastPresentationReason="QUEST_DETAIL"
+    o.presentationShown=true;o.activeDetail={questID=questID,title="Offer"};o.pages={"offer"};o.currentPage=1
+    o.offerActionsEnabled=true;o.stockOfferSuppressionApplied=true;o.offerActionClickCount=0
+    return o
+end
+for _,kind in ipairs({"accept","decline"}) do
+    d=offerFresh()
+    modules.QuestOfferActionProbe={TriggerProductionAction=function(_,actual,id,title)
+        assert(not F.token and actual==kind and id==questID and title=="Offer")
+        d.presentationGeneration=d.presentationGeneration+1;return true,"fixture-dispatched"
+    end}
+    assert(d:MaybeBeginOfferControllerFocus() and F.token.spec.kind=="quest-offer")
+    assert(node("accept") and node("decline") and node(kind).run() and not F.token)
+end
+d=offerFresh();F.refuse=true;assert(d:MaybeBeginOfferControllerFocus());assert(not d.presentationShown);F.refuse=false
+
+-- Greeting uses the shared existing OptionList target contract and its
+-- model identity across pagination, not the changing narrative generation.
+QuestFrameGreetingPanel=frame()
+d=fresh();d.goodbyeButton=frame();d.presentationShown=true;d.lastQuestID=questID;d.pages={"menu"};d.currentPage=1
+local greeting={};local session={active=true,questGreeting=true,model=greeting,Gate=function()return true end}
+d.optionSession=session;local parked=true
+Logres.QuestGreetingControl={IsParked=function()return parked end}
+local row=frame();local selected=0
+d.optionView={ControllerTargets=function()return {{id="option-1",button=row,x=10,y=12,run=function()selected=selected+1;return true end}} end}
+assert(d:BeginQuestControllerFocus("quest-greeting"));assert(node("option-1").run() and selected==1)
+d.presentationGeneration=d.presentationGeneration+1;assert(F.token.spec.ready())
+session.model={};assert(not F.token.spec.ready());assert(F.token.spec.fallback("old-model"));F:EndFor(d.root)
+print("P0669 actual quest adapter: hidden controller progress, incomplete, choice/claim, offer gate/action, greeting models, secret/build/mode/refusal, restore, stale generation PASS")

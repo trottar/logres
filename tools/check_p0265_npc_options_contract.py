@@ -63,7 +63,7 @@ for label,txt in (('model',M),('view',V),('session',S)):
                    'InCombatLockdown(', 'DynamicCam', 'RegisterEvent(',
                    'C_Timer.', 'SetScript("OnUpdate"'):
   need(forbidden not in txt,label+' may not own gameplay/native actions: '+forbidden)
-need('if self.completionControl then\n        self.completionControl:Restore("new-presentation")' in D,
+need('if self.completionControl then\n        if self.completionControl:Restore("new-presentation")==false then' in D,
      'native completion restore preserved')
 need('self.rewardVisual:Present(model.cards, model.footer)' in D,'reward preview retained')
 need('self:RequestStockOfferSuppression(' in D,'stock offer source retained')

@@ -265,6 +265,18 @@ assert(h.armed and not h.shown and probe.controllerPetYielded and probe.wanted a
 restrictedSlot=false;combat=true;h:OnEvent("PLAYER_REGEN_DISABLED");assert(h.shown and h.nativePetPreferred and h.petYielded and not h.view.model.pet and probe.wanted and probe.acquisitions==before)
 assert(h.normalPresentationOwner=="logres");for _,key in ipairs({"primary","secondary","bar4","utility"}) do assert(h.view.groups[key].shown==true) end
 assert(Logres.ControllerCrossbar.token==original and Logres.ControllerCrossbar.hidden)
+-- P0669 direct chart visibility is not a controller input modal.
+Logres.MinimapLiveActive=true;Logres.ControllerDirectCombatChartView=true
+h:OnEvent("ACTIONBAR_UPDATE_USABLE")
+assert(h.shown and h.normalPresentationOwner=="logres" and Logres.ControllerCrossbar.token==original)
+Logres.ControllerPanelFocus={token={}}
+local source,why=h:Source();assert(not source and why=="logres-panel-focus")
+Logres.ControllerPanelFocus={pending=true};source,why=h:Source();assert(not source and why=="logres-panel-focus")
+Logres.ControllerPanelFocus=nil
+Logres.ControllerChartBack={pending=true};source,why=h:Source();assert(not source and why=="logres-panel-focus")
+Logres.ControllerChartBack=nil;shown=1;source,why=h:Source();assert(not source and why=="native-modal");shown=0
+Logres.ControllerDirectCombatChartView=false;source,why=h:Source();assert(not source and why=="logres-panel-focus")
+Logres.MinimapLiveActive=false
 -- True combat model refusal falls back, and the full model returns to
 -- the exact same Logres presentation without a new protected lease.
 restrictedUsability=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(not h.shown and not Logres.ControllerCrossbar.hidden and Logres.ControllerCrossbar.token==original)

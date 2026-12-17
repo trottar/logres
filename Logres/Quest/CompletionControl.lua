@@ -102,7 +102,9 @@ function Control:Gate()
     if type(_G.QuestRewardCompleteButton_OnClick) ~= "function" then
         return false, "native-handler-unavailable" end
     if not shown(_G.QuestFrame) or not shown(_G.QuestFrameRewardPanel)
-        or not shown(_G.QuestFrameCompleteQuestButton)
+        or (not shown(_G.QuestFrameCompleteQuestButton)
+            and not (type(dialogue.QuestControllerButtonAvailable)=="function"
+                and dialogue:QuestControllerButtonAvailable(_G.QuestFrameCompleteQuestButton)))
     then return false, "native-reward-not-shown" end
     local button = _G.QuestFrameCompleteQuestButton
     if type(button.IsEnabled) ~= "function" then

@@ -2357,6 +2357,7 @@ function NativeAccess:WritePreparedVisibility(wanted)
         end
     end
     self.liveMapVisible=wanted
+    if not wanted then Logres.ControllerDirectCombatChartView=false end
     Logres.MinimapLiveActive=wanted
     if not wanted and Logres.RefreshControllerChartPlayerMenu then Logres:RefreshControllerChartPlayerMenu() end
     return true,wanted and "prepared-visible" or "prepared-hidden"
@@ -2448,6 +2449,7 @@ function NativeAccess:PrepareLiveMinimap()
 end
 
 function NativeAccess:ReleaseLiveMinimap(reason)
+    Logres.ControllerDirectCombatChartView=false
     if Logres.ControllerChartFocus then Logres.ControllerChartFocus:CancelReturn(self) end
     if Logres.ControllerChartBack then Logres.ControllerChartBack:ReleaseFor(self,"chart-lease-release") end
     -- A visibility close is not a release. Actual invalidation/stock/OFF
@@ -2898,6 +2900,7 @@ function NativeAccess:ChartControllerUtility(kind)
 end
 
 function NativeAccess:RequestLiveMinimap(wanted, source)
+    if not wanted or source~="binding" then Logres.ControllerDirectCombatChartView=false end
     if not wanted and source~="world-map-priority" and Logres.ControllerChartFocus then
         Logres.ControllerChartFocus:CancelReturn(self)
     end
@@ -3082,7 +3085,36 @@ BINDING_NAME_LOGRES_TOGGLE_MINIMAP = "Toggle Logres Minimap"
 function Logres_ToggleMinimap()
     local owner = Logres:GetModule("NativeAccess")
     if owner and owner:IsEnabled() then
-        local _, reason = owner:ToggleLiveMinimap("binding")
+        local focus=Logres.ControllerPanelFocus
+        local combatOK,locked=pcall(InCombatLockdown)
+        local combat=combatOK and mapOrdinary(locked) and locked==true
+        local viewOnly=focus and focus:Mode()==true and combat and owner.liveMapPrepared==true
+            and not owner.liveMapPreparedInvalid and not owner.liveMapVisible and not owner.worldMapPriorityOpen
+        Logres.ControllerDirectCombatChartView=viewOnly==true
+        local ok, reason = owner:ToggleLiveMinimap("binding")
+        if not (viewOnly and ok and owner.liveMapVisible==true and owner.liveMapPrepared==true
+            and not owner.liveMapPreparedInvalid and not owner.worldMapPriorityOpen) then
+            Logres.ControllerDirectCombatChartView=false
+        end
+        -- Direct user binding avoids dispatching Blizzard's full world map.
+        -- OOC, reuse the exact prepared-chart focus admission. During lockdown
+        -- visibility only is supported: never acquire/clear an override or
+        -- close a Blizzard UIPanel. The same binding closes the chart.
+        if focus and focus:Mode()==true then
+            local open=ok and owner.liveMapVisible==true and owner.liveMapPrepared==true
+            if owner.worldMapPriorityOpen then
+                owner.controllerDirectChartReason="direct-world-map-priority"
+            elseif open and mapUnlocked() and Logres.ControllerChartFocus then
+                owner.controllerDirectChartReason=Logres.ControllerChartFocus:Begin(owner,nil)
+                    and "direct-focus-requested" or "direct-focus-refused"
+            elseif open and combat then
+                owner.controllerDirectChartReason="direct-combat-view-only"
+            elseif ok and owner.liveMapVisible==false then
+                owner.controllerDirectChartReason="direct-closed"
+            else owner.controllerDirectChartReason="direct-prepared-chart-unavailable" end
+            Logres:TraceEvent("controller-radial","direct-binding",
+                {reason=owner.controllerDirectChartReason,result=ok==true})
+        end
         print("Logres minimap: " .. reason)
     end
 end
@@ -3363,6 +3395,7 @@ function NativeAccess:GetDebugStatus()
         controllerRadialAutoSuccesses=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialAutoSuccesses or 0,
         controllerRadialAutoCloses=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.controllerRadialAutoCloses or 0,
         controllerRadialSameDispatchSuccesses=Logres.ControllerRadialTrial and Logres.ControllerRadialTrial.sameDispatchSuccesses or 0,
+        controllerDirectChartReason=self.controllerDirectChartReason or "not-attempted",
         controllerChartBackActive=Logres.ControllerChartBack~=nil and Logres.ControllerChartBack.lease~=nil,
         controllerChartBackPending=Logres.ControllerChartBack~=nil and Logres.ControllerChartBack.pending==true,
         controllerChartBackReason=Logres.ControllerChartBack and Logres.ControllerChartBack.reason or "not-attempted",

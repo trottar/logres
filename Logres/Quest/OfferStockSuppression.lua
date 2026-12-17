@@ -172,7 +172,16 @@ function Suppression:CheckSupportedOffer()
     end
 
     if not acceptShown or not declineShown then
-        return false, "stock-buttons-not-shown", false, false
+        -- Exact controller Init hides BOTH mouse controls. Keep ordinary
+        -- enabled state, current offer restrictions and native stage gates.
+        local dialogue=Logres:GetModule("QuestDialogue")
+        if acceptShown~=false or declineShown~=false or not dialogue
+            or type(dialogue.QuestControllerMode)~="function" or not dialogue:QuestControllerMode() then
+            return false, "stock-buttons-not-shown", false, false
+        end
+        local a=safeBoolean("accept-enabled",acceptButton.IsEnabled,acceptButton)
+        local b=safeBoolean("decline-enabled",declineButton.IsEnabled,declineButton)
+        if a~=true or b~=true then return false,"controller-offer-disabled-or-unknown",false,false end
     end
 
     local acceptProtected, acceptProtectedError, acceptProtectedSecret =
@@ -452,6 +461,12 @@ function Suppression:ApplySuppression(reason)
         return false, "capture-failed"
     end
 
+    local dialogue=Logres:GetModule("QuestDialogue")
+    if dialogue and type(dialogue.QuestControllerMode)=="function" and dialogue:QuestControllerMode()
+        and not self:CanBridgeVisual(snapshot.visual) then
+        self:RecordUnsupported("controller-offer-subtree-unqualified",false)
+        return false,"controller-offer-subtree-unqualified"
+    end
     local ok, suppressError = pcall(function()
         self:SuppressButton(snapshot.accept)
         self:SuppressButton(snapshot.decline)
@@ -579,6 +594,9 @@ function Suppression:NotifyDialogue()
     end
 
     pcall(dialogue.UpdateOfferControls, dialogue)
+    if type(dialogue.MaybeBeginOfferControllerFocus)=="function" then
+        pcall(dialogue.MaybeBeginOfferControllerFocus,dialogue)
+    end
 end
 
 function Suppression:Reconcile(reason)

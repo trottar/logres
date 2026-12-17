@@ -375,6 +375,11 @@ function Greeting.TryShow(dialogue)
         dialogue:HidePresentation("greeting-native-stock-owned")
         return false, parkedReason
     end
+    if type(dialogue.BeginQuestControllerFocus)=="function"
+        and not dialogue:BeginQuestControllerFocus("quest-greeting") then
+        dialogue:HidePresentation("greeting-controller-focus-refused")
+        return defer("greeting-controller-focus-refused")
+    end
     attempts = attempts + 1
     shows = shows + 1
     last = "logres-greeting-owned"

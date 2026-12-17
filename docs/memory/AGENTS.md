@@ -74,6 +74,10 @@ Before modification:
 
 Avoid unrelated cleanup.
 
+## Mandatory keyboard/controller parity gate
+
+For every changed live interaction or gameplay presentation, read `docs/memory/investigations/CONTROLLER_PARITY.md` and inspect its keyboard AND controller analog before implementation. Record distinct action/input owner, source/mode eligibility, visible selection/actions, Back/native restoration, combat/device transition, and relevant negative tests. A keyboard PASS does not establish controller PASS (or vice versa). Native controller initialization may intentionally hide mouse controls; use exact source-qualified ordinary readiness, not an unguarded visibility bypass. Reuse the shared controller focus owner for qualified custom views rather than competing bindings. Retain usable native fallback for unsupported sources. Update the matrix and stable issue ID in the same checkpoint; full hardware/visual parity requires natural client evidence, otherwise explicitly mark UNVERIFIED. Passive shared surfaces and intentional native fallback are distinct from missing controller adapters.
+
 ## Mandatory issue-first triage
 
 `docs/memory/investigations/ISSUE_LEDGER.md` is the **mandatory first lookup** before analyzing, changing, deferring, or resolving any reported bug. Look up its stable L-ID; create a new ID before work if none matches. Record user-observed symptom, date/build, reproducibility, affected owner, source and live evidence, attempted fixes (including failures), fallback, and the exact resolution or OPEN reason.

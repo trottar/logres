@@ -343,6 +343,10 @@ function Dialogue:HandleOfferAction(kind)
     -- P0387: this ordinary identity belongs to the clicked offer, not the
     -- next offer Blizzard may open before QUEST_ACCEPTED is delivered.
     -- Set before native dispatch so synchronous events see the same token.
+    if not self:EndQuestControllerFocus("quest-offer-dispatch") then
+        self:HidePresentation("quest-controller-release-refused")
+        return false,"quest-controller-release-refused"
+    end
     self.pendingAcceptedOfferQuestID =
         kind == "accept" and detail.questID or nil
     local generation = self.presentationGeneration
@@ -403,6 +407,7 @@ function Dialogue:HandleOfferAction(kind)
         "Use the standard quest controls."
     )
     self.offerActionRoot:Hide()
+    if self:QuestControllerMode() then self:HidePresentation("quest-controller-offer-action-refused") end
 
     return false, reason
 end
@@ -532,6 +537,189 @@ end
 
 local function nativeProgressFlag(frame, name)
     return nativeProgressBoolean(frame, name) == true
+end
+
+-- P0669: Forever 71427 QuestFrame_InitializeGamepad deliberately hides
+-- mouse buttons. The native controller footer still invokes their action.
+-- A hidden (not unknown) button is allowed ONLY in that exact client mode;
+-- stage, quest identity, ordinary readiness and enabled state stay required.
+function Dialogue:QuestControllerMode()
+    if not ordinaryProgress(InputUtil) or type(InputUtil)~="table"
+        or not ordinaryProgress(InputUtil.IsGamepadUIEnabled)
+        or type(InputUtil.IsGamepadUIEnabled)~="function"
+        or not ordinaryProgress(GetBuildInfo) or type(GetBuildInfo)~="function" then return false end
+    local ok,mode=pcall(InputUtil.IsGamepadUIEnabled)
+    if not ok or not ordinaryProgress(mode) or mode~=true then return false end
+    local valid,v,b,_,i=pcall(GetBuildInfo)
+    return valid and ordinaryProgress(v) and v=="1.60.1"
+        and ordinaryProgress(b) and b=="71427" and ordinaryProgress(i) and i==16001
+end
+
+function Dialogue:QuestControllerButtonAvailable(button)
+    local shown=nativeProgressBoolean(button,"IsShown")
+    return shown==true or (shown==false and self:QuestControllerMode())
+end
+
+function Dialogue:EndQuestControllerFocus(reason)
+    local focus=Logres.ControllerPanelFocus
+    local token=focus and focus.token
+    if token and token.spec.root==self.root
+        and (token.spec.kind=="quest-progress" or token.spec.kind=="quest-completion"
+            or token.spec.kind=="quest-offer" or token.spec.kind=="quest-greeting") then
+        return focus:EndFor(self.root,reason)
+    end
+    return true
+end
+
+-- Adapt the existing panel focus owner, not Blizzard's SmartNavigation or
+-- binding stack. Only the owned buttons for this generation are selectable.
+function Dialogue:BeginQuestControllerFocus(kind)
+    local focus=Logres.ControllerPanelFocus
+    if not focus then return not self:QuestControllerMode() end
+    if focus:Mode()==false then return true end
+    if focus:Mode()~=true or not self:QuestControllerMode() then return false end
+    local generation,questID=self.presentationGeneration,self.lastQuestID
+    local nativeRoot=nativeProgressFrame("QuestFrame")
+    if not nativeRoot then return false end
+    local session=self.optionSession
+    local model=session and session.model
+    local active=focus.token
+    if active and active.spec.root==self.root and active.spec.kind==kind then
+        return kind=="quest-greeting" and active.spec.questModel==model
+            or active.spec.questGeneration==generation
+    end
+    local function same()
+        if kind=="quest-greeting" then
+            return self.optionSession==session and session and session.active and session.model==model
+                and session.questGreeting==true and self.presentationShown
+                and nativeProgressFrame("QuestFrame")==nativeRoot
+        end
+        return self.presentationGeneration==generation and self.lastQuestID==questID
+            and self.presentationShown and nativeProgressFrame("QuestFrame")==nativeRoot
+    end
+    local function ready()
+        if not same() then return false end
+        if kind=="quest-greeting" then
+            return session:Gate() and Logres.QuestGreetingControl.IsParked()
+                and nativeProgressFlag(nativeProgressFrame("QuestFrameGreetingPanel"),"IsShown")
+        elseif kind=="quest-offer" then
+            local ok,id=pcall(GetQuestID)
+            return ok and ordinaryProgress(id) and id==questID and self.activeDetail~=nil
+                and self.activeDetail.questID==id and self.lastPresentationReason=="QUEST_DETAIL"
+                and self.offerActionsEnabled and not self.offerActionPending and self.stockOfferSuppressionApplied
+                and nativeProgressFlag(nativeProgressFrame("QuestFrameDetailPanel"),"IsShown")
+                and self:QuestControllerButtonAvailable(nativeProgressFrame("QuestFrameAcceptButton"))
+                and nativeProgressFlag(nativeProgressFrame("QuestFrameAcceptButton"),"IsEnabled")
+                and self:QuestControllerButtonAvailable(nativeProgressFrame("QuestFrameDeclineButton"))
+                and nativeProgressFlag(nativeProgressFrame("QuestFrameDeclineButton"),"IsEnabled")
+        end
+        if kind=="quest-progress" then
+            if not self.progressOwned or self.progressContinuePending then return false end
+            if self.progressReadOnly then return self:IncompleteProgressGate() end
+            return self:ProgressGate()
+        end
+        return self.completionControl and self.completionControl.applied
+            and self.completionControl:Gate()
+    end
+    local function back()
+        if not ready() then return false end
+        if kind=="quest-greeting" then return self:Goodbye() end
+        local handler=kind=="quest-completion" and _G.QuestRewardCancelButton_OnClick
+            or _G.QuestGoodbyeButton_OnClick
+        if not ordinaryProgress(handler) or type(handler)~="function" then return false end
+        -- Restore all native input before invoking the exact native cancel.
+        if not self:HidePresentation("quest-controller-back") then return false end
+        local ok,id=pcall(GetQuestID)
+        local combatOK,combat=pcall(InCombatLockdown)
+        if not ok or not ordinaryProgress(id) or id~=questID or not combatOK
+            or not ordinaryProgress(combat) or combat~=false
+            or nativeProgressFrame("QuestFrame")~=nativeRoot then return false end
+        return pcall(handler)
+    end
+    local function targets()
+        local nodes={}
+        local function add(id,button,x,y,run)
+            if button and button:IsShown() then
+                -- These are addon-owned controls, not native frame geometry.
+                if type(button.GetCenter)=="function" then
+                    local ok,cx,cy=pcall(button.GetCenter,button)
+                    if ok and ordinaryProgress(cx) and ordinaryProgress(cy)
+                        and type(cx)=="number" and type(cy)=="number" then x,y=cx,-cy end
+                end
+                nodes[#nodes+1]={id=id,button=button,x=x,y=y,run=run}
+            end
+        end
+        local final=self.currentPage==#self.pages
+        if kind=="quest-greeting" then
+            for _,node in ipairs(self.optionView:ControllerTargets()) do
+                add(node.id,node.button,node.x,node.y,node.run)
+            end
+        elseif final and kind=="quest-offer" then
+            add("accept",self.acceptButton,160,370,function() return self:HandleOfferAction("accept") end)
+            add("decline",self.declineButton,340,370,function() return self:HandleOfferAction("decline") end)
+        elseif final and kind=="quest-progress" and not self.progressReadOnly
+            and not self.progressContinuePending then
+            add("continue",self.acceptButton,250,370,function() return self:HandleProgressContinue() end)
+        elseif final and kind=="quest-completion" then
+            local control=self.completionControl
+            if control.choiceCount>0 and self.rewardVisual then
+                for i,slot in ipairs(self.rewardVisual.slots) do
+                    local index=slot.nativeChoiceIndex
+                    if index then
+                        add("reward:"..index,slot,65+((i-1)%2)*200,270+math.floor((i-1)/2)*55,
+                            function() return self:HandleLiveRewardChoice(index) end)
+                    end
+                end
+            end
+            if control.choiceCount==0 or control.selectedChoiceIndex~=nil then
+                add("complete",self.acceptButton,250,370,function() return self:HandleCompletionAction() end)
+            end
+        end
+        if not final then
+            add("narrative-next",self.nextButton,340,340,function() return self:NextPage() end)
+        end
+        if self.currentPage>1 then
+            add("narrative-previous",self.previousButton,160,340,function() return self:PreviousPage() end)
+        end
+        add("goodbye",self.goodbyeButton,460,12,back)
+        return nodes
+    end
+    return focus:Begin({kind=kind,root=self.root,nativeRoot=nativeRoot,questGeneration=generation,questModel=model,
+        buildReady=function() return self:QuestControllerMode() end,
+        ready=ready,targets=targets,back=back,
+        fallback=function(why)
+            if not same() then return true end
+            Logres:TraceEvent("quest","controller-quest-stock-fallback",{questID=questID,reason=why})
+            return self:HidePresentation("quest-controller-focus-fallback")
+        end})
+end
+
+function Dialogue:MaybeBeginOfferControllerFocus()
+    if not self:QuestControllerMode() or not self.presentationShown
+        or self.lastPresentationReason~="QUEST_DETAIL" or not self.activeDetail then return true end
+    if self.stockOfferSuppressionApplied then
+        if self:BeginQuestControllerFocus("quest-offer") then return true end
+    else
+        local stock=Logres:GetModule("QuestOfferStockSuppression")
+        -- Native QuestFrame detail OnShow precedes UIPanel admission. A
+        -- single generation-owned post-event reconciliation may settle it;
+        -- never leave an unbound controller overlay waiting indefinitely.
+        local generation=self.presentationGeneration
+        local ok,combat=pcall(InCombatLockdown)
+        if stock and stock.pending and ok and ordinaryProgress(combat) and combat==false
+            and self.controllerOfferRetryGeneration~=generation and ordinaryProgress(C_Timer)
+            and type(C_Timer)=="table" and ordinaryProgress(C_Timer.After) and type(C_Timer.After)=="function" then
+            self.controllerOfferRetryGeneration=generation
+            local scheduled=pcall(C_Timer.After,0,function()
+                if self.presentationGeneration~=generation or not self.presentationShown
+                    or self.lastPresentationReason~="QUEST_DETAIL" then return end
+                self:UpdateOfferControls()
+                self:MaybeBeginOfferControllerFocus()
+            end)
+            if scheduled then return true end
+        end
+    end
+    return self:HidePresentation("quest-controller-offer-stock-owned")
 end
 
 -- P0503: the native gossip source remains SHOWN and parked for one validated
@@ -789,7 +977,7 @@ function Dialogue:ProgressGate()
     end
     if not nativeProgressFlag(nativeProgressFrame("QuestFrame"), "IsShown")
         or not nativeProgressFlag(nativeProgressFrame("QuestFrameProgressPanel"), "IsShown")
-        or not nativeProgressFlag(nativeProgressFrame("QuestFrameCompleteButton"), "IsShown")
+        or not self:QuestControllerButtonAvailable(nativeProgressFrame("QuestFrameCompleteButton"))
         or not nativeProgressFlag(nativeProgressFrame("QuestFrameCompleteButton"), "IsEnabled")
     then return false, "native-continue-not-usable" end
     return true, "progress-supported"
@@ -827,7 +1015,7 @@ function Dialogue:IncompleteProgressGate()
     end
     if not nativeProgressFlag(nativeProgressFrame("QuestFrame"), "IsShown")
         or not nativeProgressFlag(nativeProgressFrame("QuestFrameProgressPanel"), "IsShown")
-        or not nativeProgressFlag(nativeProgressFrame("QuestFrameCompleteButton"), "IsShown")
+        or not self:QuestControllerButtonAvailable(nativeProgressFrame("QuestFrameCompleteButton"))
         or nativeProgressBoolean(nativeProgressFrame("QuestFrameCompleteButton"), "IsEnabled") ~= false then
         return false, "incomplete-native-continue-not-disabled"
     end
@@ -953,6 +1141,10 @@ function Dialogue:ActivateProgressContinue()
     local captured, captureReason = self:CaptureProgressStock()
     if not captured then return false, captureReason end
     self:PositionProgressAction()
+    if not self:BeginQuestControllerFocus("quest-progress") then
+        self:RestoreProgressStock("quest-controller-focus-refused")
+        return false,"quest-controller-focus-refused"
+    end
     Logres:TraceEvent("quest", "progress-owned", {questID = self.lastQuestID})
     return true, "progress-owned"
 end
@@ -966,6 +1158,10 @@ function Dialogue:ActivateIncompleteProgress(title, body)
     self.progressReadOnlyTitle = title
     self.progressReadOnlyBody = body
     self:UpdateProgressPagePresentation()
+    if not self:BeginQuestControllerFocus("quest-progress") then
+        self:RestoreProgressStock("quest-controller-focus-refused")
+        return false,"quest-controller-focus-refused"
+    end
     Logres:TraceEvent("quest", "incomplete-progress-owned", {questID = self.lastQuestID})
     return true, "incomplete-progress-owned"
 end
@@ -990,6 +1186,12 @@ function Dialogue:HandleProgressContinue()
     -- Blizzard's native handler advances the progress lifecycle. Removing the
     -- Logres panel and restoring native alpha BEFORE the handler caused the
     -- observed visible Blizzard pop during the transition.
+    -- Explicit user dispatch transfers input back before native stage handlers.
+    -- The existing bounded progress bridge still owns the stock snapshot.
+    if not self:EndQuestControllerFocus("quest-continue-dispatch") then
+        self:HidePresentation("quest-controller-release-refused")
+        return false,"quest-controller-release-refused"
+    end
     self.progressContinuePending = true
     self.progressContinueSerial = self.progressContinueSerial + 1
     local serial = self.progressContinueSerial
@@ -1032,6 +1234,11 @@ function Dialogue:HandleCompletionAction()
     if not self.completionControl then
         return false, "control-unavailable"
     end
+    if (self.completionControl.choiceCount==0 or self.completionControl.selectedChoiceIndex~=nil)
+        and not self:EndQuestControllerFocus("quest-claim-dispatch") then
+        self:HidePresentation("quest-controller-release-refused")
+        return false,"quest-controller-release-refused"
+    end
     return self.completionControl:Click()
 end
 
@@ -1044,6 +1251,13 @@ function Dialogue:ShowCompletionStockFallback(reason)
             self:SetOfferActionFeedback("Native controls unavailable. Try /reload.")
             return false, "stock-restoration-failed"
         end
+    end
+    -- A controller fallback must expose the actual native focus and controls,
+    -- not a mouse-only Finish in Blizzard overlay over the native panel.
+    if self:QuestControllerMode() then
+        Logres:TraceEvent("quest","controller-quest-stock-fallback",
+            {questID=self.lastQuestID,reason=reason or "unsupported"})
+        return self:HidePresentation("completion-controller-stock-owned")
     end
     self.completionFallbackActive = true
     if self.rewardVisual then self.rewardVisual:ClearLiveChoiceHandler() end
@@ -1124,12 +1338,21 @@ function Dialogue:HidePresentation(reason)
         if not restored then return false, "greeting-restoration-pending" end
     end
     if self.completionControl then
-        self.completionControl:Restore(reason or "hide-presentation")
+        if self.completionControl:Restore(reason or "hide-presentation")==false then
+            return false,"completion-restoration-pending"
+        end
     end
     self:RequestStockOfferSuppression(
         false,
         reason or "hide-presentation"
     )
+    local focus=Logres.ControllerPanelFocus
+    if (focus and focus.token and focus.token.spec.kind=="quest-offer")
+        or (self:QuestControllerMode() and self.lastPresentationReason=="QUEST_DETAIL") then
+        local stock=Logres:GetModule("QuestOfferStockSuppression")
+        if stock and stock.appliedEnabled then return false,"offer-restoration-pending" end
+    end
+    self:EndQuestControllerFocus(reason or "hide-presentation")
 
     local wasPresented = self.presentationShown == true
     self.presentationGeneration =
@@ -2114,6 +2337,12 @@ function Dialogue:HandleQuestComplete()
         -- and card/footers are known, then on every explicit page change.
         self:UpdateCompletionPagePresentation()
         local pending = self.pendingCompletionItem
+        if self.completionControl and self.completionControl.applied
+            and not self:BeginQuestControllerFocus("quest-completion") then
+            self:ShowCompletionStockFallback("quest-controller-focus-refused")
+            self:EndProgressCompletionBridge("completion-focus-refused")
+            return
+        end
         local fallback = "Review rewards in Blizzard quest window"
         if pending and type(rewardSummary) == "string"
             and rewardSummary:sub(1, #fallback) == fallback
@@ -2349,8 +2578,13 @@ function Dialogue:PresentText(
         end
     end
     if self.completionControl then
-        self.completionControl:Restore("new-presentation")
+        if self.completionControl:Restore("new-presentation")==false then
+            return false,"completion-restoration-pending"
+        end
     end
+    -- Option pagination re-renders the same owned greeting session, not a
+    -- new native stage. Keep its model-scoped token through that operation.
+    if reason~="npc-quest-greeting" then self:EndQuestControllerFocus("new-presentation") end
     self.presentationGeneration =
         self.presentationGeneration + 1
     local generation =
@@ -2536,6 +2770,7 @@ function Dialogue:HandleQuestDetail()
         "QUEST_DETAIL", "offer"
     )
     self:PresentNarrativeModel(model)
+    self:MaybeBeginOfferControllerFocus()
 end
 
 -- P0251 R3: a preference toggle does not emit QUEST_COMPLETE again.

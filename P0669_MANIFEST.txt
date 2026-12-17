@@ -1,0 +1,35 @@
+P0669 Controller quest parity and direct chart access
+Verified baseline: 607a1d716e39bf8742ed1547328aa709e434fcc9
+Candidate runtime version: 0.0.524-dev
+PREWRITE: 493/493 STATIC PASS
+POSTWRITE: 493/493 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Quest/CompletionControl.lua
+Logres/Quest/Dialogue.lua
+Logres/Quest/NPCGossipQuestChoice.lua
+Logres/Quest/OfferStockSuppression.lua
+docs/ROADMAP.md
+docs/memory/AGENTS.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0669.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/CONTROLLER_PARITY.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0265_npc_options_contract.py
+tools/check_p0669_quest_controller_contract.py
+tools/test_p0513_incomplete_progress.lua
+tools/test_p0640_controller_live_hud.lua
+P0669_MANIFEST.txt
