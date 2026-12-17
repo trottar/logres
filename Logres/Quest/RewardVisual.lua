@@ -25,7 +25,7 @@ local function showRewardTooltip(button)
         ok = pcall(tooltip.SetItemByID,tooltip,button.itemID)
     end
     if not ok then pcall(tooltip.Hide,tooltip); return end
-    pcall(tooltip.Show,tooltip)
+    local shown=pcall(tooltip.Show,tooltip)
     -- Shift comparison is a client UI feature, not a gameplay mutation.
     if type(IsShiftKeyDown)=="function" and type(GameTooltip_ShowCompareItem)=="function" then
         local shiftOK,shift = pcall(IsShiftKeyDown)
@@ -33,6 +33,38 @@ local function showRewardTooltip(button)
             pcall(GameTooltip_ShowCompareItem,tooltip,true)
         end
     end
+    return shown
+end
+
+-- Tooltip ownership is shared by real mouse hover and virtual controller
+-- highlight. Only hide a tooltip still owned by the exact reward card.
+local function hideRewardTooltip(button)
+    if button and type(Logres.HideOwnedTooltip)=="function" then Logres:HideOwnedTooltip(button) end
+end
+
+function Visual:ClearControllerInspection()
+    local old=self.controllerInspection
+    self.controllerInspection=nil
+    if old then hideRewardTooltip(old.button) end
+end
+
+function Visual:InspectControllerTarget(button)
+    local valid=false
+    if button then
+        for _,slot in ipairs(self.slots) do
+            if slot==button and slot:IsVisible() and (slot.itemID or slot.itemLink) then valid=true;break end
+        end
+    end
+    if not valid then self:ClearControllerInspection();return false end
+    local old=self.controllerInspection
+    -- Already guarded, addon-owned item identity. Never reassert a tooltip
+    -- on each Refresh, and never steal a later unrelated tooltip.
+    if old and old.button==button and old.id==button.itemID and old.link==button.itemLink then return old.issued end
+    self:ClearControllerInspection()
+    local entry={button=button,id=button.itemID,link=button.itemLink}
+    self.controllerInspection=entry
+    entry.issued=showRewardTooltip(button)==true
+    return entry.issued
 end
 
 function Visual.New(root, objectiveText)
@@ -89,10 +121,8 @@ function Visual.New(root, objectiveText)
             end
             showRewardTooltip(button)
         end)
-        slot:SetScript("OnLeave", function()
-            if GameTooltip and type(GameTooltip.Hide)=="function" then
-                pcall(GameTooltip.Hide,GameTooltip)
-            end
+        slot:SetScript("OnLeave", function(button)
+            hideRewardTooltip(button)
             self:PaintPreviewChoices()
         end)
         slot:SetScript("OnClick", function(button)
@@ -189,6 +219,7 @@ function Visual:SelectPreviewChoice(index)
 end
 
 function Visual:Reset()
+    self:ClearControllerInspection()
     self.previewChoiceHandler = nil
     self.previewSelectedChoice = nil
     self.liveChoiceHandler = nil

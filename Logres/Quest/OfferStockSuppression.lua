@@ -172,16 +172,19 @@ function Suppression:CheckSupportedOffer()
     end
 
     if not acceptShown or not declineShown then
-        -- Exact controller Init hides BOTH mouse controls. Keep ordinary
-        -- enabled state, current offer restrictions and native stage gates.
+        -- Forever 71427 Init hides BOTH mouse controls. Detail text fade
+        -- independently Disable()s Accept until its animation finishes;
+        -- that is not quest acceptance readiness for our fully rendered
+        -- narrative. Retain the SAME ordinary autoaccept/PvP, stage and
+        -- identity restrictions used by the established mouse path.
         local dialogue=Logres:GetModule("QuestDialogue")
         if acceptShown~=false or declineShown~=false or not dialogue
             or type(dialogue.QuestControllerMode)~="function" or not dialogue:QuestControllerMode() then
             return false, "stock-buttons-not-shown", false, false
         end
-        local a=safeBoolean("accept-enabled",acceptButton.IsEnabled,acceptButton)
-        local b=safeBoolean("decline-enabled",declineButton.IsEnabled,declineButton)
-        if a~=true or b~=true then return false,"controller-offer-disabled-or-unknown",false,false end
+        -- Do not read mouse-button enabled state here: it is presentation
+        -- timing, not the native controller prompt's IsQuestAcceptValid.
+        -- Progress/reward are DIFFERENT stages and keep their own gates.
     end
 
     local acceptProtected, acceptProtectedError, acceptProtectedSecret =

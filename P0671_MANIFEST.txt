@@ -1,0 +1,40 @@
+P0671 Controller tooltip, offer parity, default HUD and native stance layers R1
+Verified baseline: 80839422d02998934a50f985fd2c1113565849d0
+Candidate runtime version: 0.0.526-dev
+PREWRITE: 495/495 STATIC PASS
+POSTWRITE: 495/495 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Actions/MainReplacement.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Logres.toc
+Logres/Quest/Dialogue.lua
+Logres/Quest/OfferStockSuppression.lua
+Logres/Quest/RewardVisual.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0671.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/CONTROLLER_PARITY.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0628_panel_focus_contract.py
+tools/check_p0657_crossbar_contract.py
+tools/check_p0660_targeting_fade_contract.py
+tools/check_p0668_controller_combat_continuity_contract.py
+tools/check_p0669_quest_controller_contract.py
+tools/check_p0671_controller_parity_contract.py
+tools/test_p0513_incomplete_progress.lua
+tools/test_p0628_panel_focus.lua
+tools/test_p0640_controller_live_hud.lua
+tools/test_p0657_crossbar.lua
+P0671_MANIFEST.txt

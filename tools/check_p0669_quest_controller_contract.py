@@ -19,7 +19,11 @@ assert 'radialRead(InCombatLockdown)~=false' in p and '"PLAYER_REGEN_DISABLED"' 
 assert 'LOGRES_TOGGLE_MINIMAP' in (r/'Logres/Bindings.xml').read_text()
 assert 'self:MaybeBeginOfferControllerFocus()' in d and 'kind=="quest-greeting"' in d
 offer=(r/'Logres/Quest/OfferStockSuppression.lua').read_text();greet=(r/'Logres/Quest/NPCGossipQuestChoice.lua').read_text()
-assert 'acceptShown~=false or declineShown~=false' in offer and 'controller-offer-disabled-or-unknown' in offer
+assert 'acceptShown~=false or declineShown~=false' in offer
+# P0671: native controller hides both mouse buttons; presentation fade
+# does not determine ordinary quest readiness. Keep auto/PvP and same gate.
+assert 'controller-offer-disabled-or-unknown' not in offer and 'stock:CheckSupportedOffer()==true' in d
+assert 'QuestGetAutoAccept' in offer and 'QuestFlagsPVP' in offer
 assert 'BeginQuestControllerFocus("quest-greeting")' in greet
 parity=(r/'docs/memory/investigations/CONTROLLER_PARITY.md').read_text()
 assert 'Mandatory keyboard/controller parity gate' in (r/'docs/memory/AGENTS.md').read_text()

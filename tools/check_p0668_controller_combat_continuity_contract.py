@@ -10,7 +10,7 @@ for forbidden in ('SetPoint(', 'SetScale(', 'SetSize(', 'SetParent(', 'RegisterS
 assert 'local ok,result=pcall(row.alphaSetter,obj,value)' in b
 mouse=b.split('local function restoreMouse(token)',1)[1].split('function Crossbar:VisualRestored()',1)[0]
 assert 'if not unlocked() then return false end' in mouse and 'write(row.frame,"EnableMouse",row.enabled)' in mouse
-capture=b.split('local function capture(unit)',1)[1].split('local function restoreVisual',1)[0]
+capture=b.split('local function capture(unit,stance)',1)[1].split('local function restoreVisual',1)[0]
 assert 'alphaSetter=setter' in capture and 'IsMouseClickEnabled' in capture
 assert 'if token.hidden and token.mouseHeld then self.wanted=true;return true end' in b
 assert 'if locked or not unlocked() then self.reason="stock-no-unlocked-lease";return false end' in b

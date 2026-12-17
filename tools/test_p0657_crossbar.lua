@@ -134,3 +134,41 @@ unit.CenteredIcons.children={};local prior=unit.LeftIcon.IsMouseClickEnabled;uni
 assert(x:Begin());assert(not x:ReconcileModifierPrompts(unit,function() return true end));assert(x:GetAudit().modifierReason=="modifier-owner-unadmitted:LeftIcon:IsMouseClickEnabled-unavailable")
 unit.LeftIcon.IsMouseClickEnabled=prior;assert(x:Begin());fail=unit.RightIcon;assert(not x:ReconcileModifierPrompts(unit,function() return true end));for _,k in ipairs(promptKeys) do assert(unit[k].alpha==.9) end
 print("P0668 same presentation lease through combat; actual refusal alpha fallback, deferred OOC pointer return, targeting fade, modifier/pet guards PASS")
+
+
+-- P0671 R1 source-backed class stance override: a fifth native bar takes
+-- over the R2 anchor, including the SAME modifier frame. The existing
+-- crossbar lease must cover the actual replacement rather than hiding
+-- an inactive normal source and reporting a false success.
+local classBar=frame(true,.8);local anchor=unit.RightCenteredAnchor;local regular=anchor.Bar
+unit.actionBars={stanceBar=classBar}
+function classBar:GetParent() return anchor end
+function classBar:IsBarActivelyOverridingActionBar(bar) return bar==regular end
+local classArt,classContainers,classButtons={},{},{}
+for _,k in ipairs(artKeys) do
+    local t=frame(false,.6);classBar[k]=t;classArt[#classArt+1]=t
+    function t:GetObjectType() return "Texture" end;function t:GetParent() return classBar end
+end
+for _,side in ipairs({"Left","Right"}) do
+    local c=frame(false);classBar[side]=c;classBar.children[#classBar.children+1]=c;classContainers[#classContainers+1]=c
+    function c:GetParent() return classBar end
+    for i=1,4 do local b=frame(true);c["ActionButton"..i]=b;c.children[#c.children+1]=b;classButtons[#classButtons+1]=b end
+end
+local prompt=unit.RightIcon;classBar.modifierIcon=prompt;local promptParent=classBar
+function prompt:GetParent() return promptParent end
+local stance={bar=classBar,anchor="RightCenteredAnchor",key="bar4",first=1200}
+assert(x:Begin());assert(x:Reconcile(unit,true,function()return true end,stance))
+assert(x:GetAudit().stanceCovered)
+for _,b in ipairs(classContainers) do assert(b.alpha==0) end;for _,b in ipairs(classButtons) do assert(not b.mouse) end
+assert(x:ReconcileModifierPrompts(unit,function()return true end));assert(prompt.alpha==0)
+local retained=x.token;local count=mouseWrites;locked=true
+assert(x:Reconcile(unit,true,function()return true end,stance) and x.token==retained and mouseWrites==count)
+-- A different source while locked never acquires new native mouse state.
+assert(not x:Reconcile(unit,true,function()return true end));assert(x:VisualRestored() and mouseWrites==count)
+for _,b in ipairs(classContainers) do assert(b.alpha==1) end
+locked=false;cleanup.onEvent(cleanup,"PLAYER_REGEN_ENABLED")
+for _,b in ipairs(classButtons) do assert(b.mouse) end
+promptParent=regular;assert(x:ReleaseModifierPrompts());assert(prompt.alpha==.9)
+assert(x:Begin());function classBar:IsBarActivelyOverridingActionBar()return false end
+local before=writes;assert(not x:Reconcile(unit,true,function()return true end,stance));assert(writes==before and x:GetAudit().reason=="stock-stance-owner-unadmitted")
+print("P0671 R1 native class override capture, exact modifier reparent and combat refusal/restore PASS")

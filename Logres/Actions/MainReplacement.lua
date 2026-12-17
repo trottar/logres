@@ -162,6 +162,12 @@ function Main:Engage()
     end
     local primary = Logres:GetModule("PrimaryActions")
     local ready, reason = sourceReady(primary)
+    self.admissionReason = ready and "normal-source-ready" or reason
+    -- Ordinary API evidence from the real OOC admission, not a Report Bug probe.
+    local bonusFn = C_ActionBar and C_ActionBar.HasBonusActionBar
+    local bonusOK, bonus = false, nil
+    if ordinary(bonusFn, "function") then bonusOK, bonus = pcall(bonusFn) end
+    self.admissionBonus = bonusOK and ordinary(bonus, "boolean") and (bonus and "active" or "inactive") or "unverified"
     if not ready then
         -- Expected unavailable/special startup must fail open to native Main,
         -- not turn ordinary source deferral into a diagnostic FAIL.
@@ -384,6 +390,7 @@ function Main:GetDebugStatus()
         activations = self.activations,
         restorations = self.restorations,
         nativeParentTransitions = self.nativeParentTransitions,
+        admissionReason = self.admissionReason or "not-attempted", admissionBonus = self.admissionBonus or "not-attempted",
         lastError = self.lastError,
         specialModeProof = "environmentally-deferred",
     }

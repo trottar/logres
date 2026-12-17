@@ -32,6 +32,12 @@ end
 EventRegistry=registry();local unit=registry()
 unit.TopCenteredAnchor={Bar={}};unit.LeftCenteredAnchor={Bar={}};unit.RightCenteredAnchor={Bar={}};unit.BottomCenteredAnchor={Bar={}}
 local active=unit.TopCenteredAnchor.Bar
+local stanceBar={};unit.actionBars={stanceBar=stanceBar}
+local bonus,stanceIndex,stanceFirst=false,"3",1200
+Enum.GamepadStanceBarOverride={None=1,Page1LeftBar=2,Page1RightBar=3,Page1BottomBar=4,
+    Page2TopBar=5,Page2LeftBar=6,Page2RightBar=7,Page2BottomBar=8,Page3TopBar=9,
+    Page3LeftBar=10,Page3RightBar=11,Page3BottomBar=12}
+function GetCVar(k) assert(k=="GamepadStanceBarOverride");return stanceIndex end
 function unit:GetCurrentPage() return page end;function unit:GetActiveBar() return active end
 GamepadMainActionBarFrame={PageUnit=unit}
 local nativeButtons={};local installs=0;local nativeCalls=0
@@ -58,7 +64,8 @@ GamepadActionBarBindingUtil={GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID
     assert(p==page and (s<=4 or s>=9) and s<=32,"reserved or wrong page requested");queried[#queried+1]={p,s}
     return 1000+28*(p-1)+s-1-(s>=9 and 4 or 0)
 end}
-C_GamepadUI={IsValidGamepadActionStorageSlotIndex=function(id) return id>=1000 and id<1084 end}
+C_GamepadUI={IsValidGamepadActionStorageSlotIndex=function(id) return (id>=1000 and id<1084) or (id>=1200 and id<1208) end,
+    GetFirstGamepadActionBarStorageSlotIndexForActiveStance=function()return stanceFirst end}
 C_ActionBar={HasAction=function(id) if restrictedSlot then return secret end;return id%5~=0 end,
     GetActionTexture=function(id) return restrictedIcon and secret or id+2000 end,
     IsUsableAction=function() if restrictedUsability then return secret,false end;return true,false end,
@@ -67,6 +74,7 @@ C_ActionBar={HasAction=function(id) if restrictedSlot then return secret end;ret
     GetActionDisplayCount=function() return restrictedCount and secret or "2" end,
     GetActionCooldownDuration=function() if combat then forbiddenCooldownQueries=forbiddenCooldownQueries+1;error("protected cooldown query in combat") end;return duration end}
 for _,key in ipairs({"IsPossessBarVisible","HasVehicleActionBar","HasOverrideActionBar","HasTempShapeshiftActionBar","HasExtraActionBar"}) do C_ActionBar[key]=function() return special end end
+C_ActionBar.HasBonusActionBar=function() return bonus end
 local pet=true;local class="HUNTER";local unknownClass=false;function UnitExists() return pet end;function PetHasActionBar() return pet end;function UnitClassBase() return class end;function UnitClass() return "Localized", unknownClass and secret or "HUNTER" end
 NUM_PET_ACTION_SLOTS=10
 local petNames={"PET_ACTION_ATTACK","PET_ACTION_FOLLOW","PET_ACTION_MOVE_TO","PET_MODE_PASSIVE","PET_MODE_DEFENSIVEASSIST","PET_MODE_ASSIST","spell"}
@@ -123,6 +131,22 @@ local h=Logres.ControllerHUDLive
 local ok,reason=h:Toggle();assert(ok,reason);assert(h.armed and h.view.shown and h.compare and h.slots==28 and h.petCommands==6)
 assert(#queried==28 and h.view.model.primary[5].label=="Use" and h.view.model.primary[8].label=="Jump")
 assert(installs==0 and h.pressReason=="combat-failure-observer-withdrawn")
+-- Exact new-character class override fixture; no native storage
+-- changes or alternate renderer. All eight stance slots are native IDs.
+bonus=true;h:OnEvent("UPDATE_BONUS_ACTIONBAR")
+assert(h.shown and h.stanceLayer=="bar4" and h.view.model.bar4[1].slot==1200 and h.view.model.bar4[8].slot==1207)
+assert(h.view.model.secondary[1].slot==1004 and h.slots==28)
+active=stanceBar;unit:emit("ACTIVE_ACTION_BAR_UPDATED_EVENT");assert(h.shown and h.layer=="bar4")
+combat=true;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(h.shown and h.layer=="bar4" and h.view.model.bar4[2].combatCooldown)
+combat=false;stanceFirst=secret;h:OnEvent("UPDATE_BONUS_ACTIONBAR");assert(not h.shown and h.reason=="stance-storage-or-owner-unverified")
+stanceFirst=1200;stanceIndex="5";page=2;h:OnEvent("UPDATE_BONUS_ACTIONBAR")
+assert(h.shown and h.stanceLayer=="primary" and h.slots==32 and h.view.model.primary[8].slot==1207 and not h.view.model.primary[5].label)
+stanceIndex="invalid";h:OnEvent("UPDATE_BONUS_ACTIONBAR");assert(not h.shown and h.reason=="stance-mapping-unverified")
+stanceIndex="1";active=unit.TopCenteredAnchor.Bar;h:OnEvent("UPDATE_BONUS_ACTIONBAR");assert(h.shown and h.stanceLayer=="none")
+bonus=secret;h:OnEvent("UPDATE_BONUS_ACTIONBAR");assert(not h.shown and h.reason=="stance-bonus-unverified")
+bonus=false;active=unit.TopCenteredAnchor.Bar;page=1;h:OnEvent("UPDATE_BONUS_ACTIONBAR")
+assert(h.shown and h.stanceLayer=="none" and h.slots==28 and h.view.model.primary[5].label=="Use")
+print("P0671 R1 actual stance storage model, native layer, page, combat and refusal PASS")
 local top=nativeButtons.TopCenteredAnchor
 local right=nativeButtons.RightCenteredAnchor
 top[1]:ApplyPressedStyle(true);assert(not h.view.pressed.primary1 and nativeCalls==1)
@@ -303,3 +327,20 @@ restrictedUsability=false;h:OnEvent("ACTIONBAR_UPDATE_USABLE");assert(h.shown an
 combat=false;h:OnEvent("PLAYER_REGEN_ENABLED");assert(h.shown and h.normalPresentationOwner=="logres" and Logres.ControllerCrossbar.token==original)
 combat=false;h:Toggle();assert(not h.armed and not probe.controllerPetYielded and not h.nativePetPreferred)
 print("P0640/P0650/P0655/P0658 live source slot/page/layer/pet, ordinary/secret, combat continuity, lifecycle and fallback PASS")
+
+
+-- P0671: actual default start reuses the same HUD Start path; no timer
+-- inside the renderer, no repeat after a real attempt or explicit OFF.
+assert(load("local Logres=...\n"..cap.."\n"..field.."\n"..body))(Logres);h=Logres.ControllerHUDLive
+combat=false;mode=true;core=true;shown=0
+assert(h:StartAutomatic());assert(h.armed and h.shown and h.autoAttempted and h.autoReason=="automatic-started")
+assert(not h:StartAutomatic())
+assert(h:Toggle());assert(not h.armed and h.autoSuppressed and not h:StartAutomatic())
+assert(h:Toggle());assert(h.armed and not h.autoSuppressed)
+h:Stop("PLAYER_ENTERING_WORLD");assert(not h.armed and not h.autoAttempted)
+assert(h:StartAutomatic());assert(h.armed)
+h:Stop("INPUT_DEVICE_INTERFACE_TRANSITION");mode=false
+assert(not h:StartAutomatic() and not h.armed);mode=true
+assert(h:StartAutomatic());assert(h.armed and h.autoAttempted)
+h:Stop("user-stopped")
+print("P0671 production automatic HUD start, actual explicit stop, lifecycle reentry, no repeat and mode refusal PASS")

@@ -604,14 +604,14 @@ function Dialogue:BeginQuestControllerFocus(kind)
                 and nativeProgressFlag(nativeProgressFrame("QuestFrameGreetingPanel"),"IsShown")
         elseif kind=="quest-offer" then
             local ok,id=pcall(GetQuestID)
+            local stock=Logres:GetModule("QuestOfferStockSuppression")
+            -- One authoritative offer admission for BOTH input modes.
+            -- Never duplicate native mouse animation readiness in Focus.
             return ok and ordinaryProgress(id) and id==questID and self.activeDetail~=nil
                 and self.activeDetail.questID==id and self.lastPresentationReason=="QUEST_DETAIL"
                 and self.offerActionsEnabled and not self.offerActionPending and self.stockOfferSuppressionApplied
-                and nativeProgressFlag(nativeProgressFrame("QuestFrameDetailPanel"),"IsShown")
-                and self:QuestControllerButtonAvailable(nativeProgressFrame("QuestFrameAcceptButton"))
-                and nativeProgressFlag(nativeProgressFrame("QuestFrameAcceptButton"),"IsEnabled")
-                and self:QuestControllerButtonAvailable(nativeProgressFrame("QuestFrameDeclineButton"))
-                and nativeProgressFlag(nativeProgressFrame("QuestFrameDeclineButton"),"IsEnabled")
+                and stock and stock.appliedEnabled==true and type(stock.CheckSupportedOffer)=="function"
+                and stock:CheckSupportedOffer()==true
         end
         if kind=="quest-progress" then
             if not self.progressOwned or self.progressContinuePending then return false end
@@ -657,6 +657,14 @@ function Dialogue:BeginQuestControllerFocus(kind)
             if control.choiceCount==0 or control.selectedChoiceIndex~=nil then
                 add("complete",self.acceptButton,250,370,function() return self:HandleCompletionAction() end)
             end
+            if self.rewardVisual then
+                for i,slot in ipairs(self.rewardVisual.slots) do
+                    if not slot.nativeChoiceIndex and (slot.itemID or slot.itemLink) then
+                        add("reward-info:"..i,slot,65+((i-1)%2)*200,270+math.floor((i-1)/2)*55,
+                            function() return true,"inspect-only" end)
+                    end
+                end
+            end
         end
         if not final then
             add("narrative-next",self.nextButton,340,340,function() return self:NextPage() end)
@@ -682,6 +690,25 @@ function Dialogue:BeginQuestControllerFocus(kind)
     return focus:Begin({kind=kind,root=self.root,nativeRoot=nativeRoot,questGeneration=generation,questModel=model,
         buildReady=function() return self:QuestControllerMode() end,
         ready=ready,targets=targets,back=back,
+        onFocus=kind=="quest-completion" and function(node)
+            local view=self.rewardVisual
+            if not view or type(view.InspectControllerTarget)~="function" then return false end
+            local slot
+            if node.id:match("^reward:") or node.id:match("^reward%-info:") then
+                slot=node.button
+            elseif node.id=="complete" and self.completionControl.selectedChoiceIndex~=nil then
+                -- Like a mouse click on a reward, keep the chosen item's
+                -- tooltip while the selector advances to the explicit claim.
+                for _,card in ipairs(view.slots) do
+                    if card.nativeChoiceIndex==self.completionControl.selectedChoiceIndex then slot=card;break end
+                end
+            end
+            return view:InspectControllerTarget(slot)
+        end or nil,
+        clearInspection=kind=="quest-completion" and function()
+            local view=self.rewardVisual
+            if view and type(view.ClearControllerInspection)=="function" then view:ClearControllerInspection() end
+        end or nil,
         fallback=function(why)
             if not same() then return true end
             Logres:TraceEvent("quest","controller-quest-stock-fallback",{questID=questID,reason=why})

@@ -233,12 +233,16 @@ function QuestGetAutoAccept()return auto end
 function QuestFlagsPVP()return pvp end
 assert(stock:CheckSupportedOffer());mode=false;assert(not stock:CheckSupportedOffer());mode=true
 QuestFrameDeclineButton.shown=true;assert(not stock:CheckSupportedOffer());QuestFrameDeclineButton.shown=false
-QuestFrameDeclineButton.enabled=false;assert(not stock:CheckSupportedOffer());QuestFrameDeclineButton.enabled=true
+QuestFrameDeclineButton.enabled=false;QuestFrameAcceptButton.enabled=false
+assert(stock:CheckSupportedOffer(),"both hidden controls may be disabled by native text animation")
+QuestFrameDeclineButton.enabled=true;QuestFrameAcceptButton.enabled=true
 pvp=true;assert(not stock:CheckSupportedOffer());pvp=false;auto=true;assert(not stock:CheckSupportedOffer());auto=false
 local function offerFresh()
     local o=fresh();o.goodbyeButton=frame();o.lastQuestID=questID;o.lastPresentationReason="QUEST_DETAIL"
     o.presentationShown=true;o.activeDetail={questID=questID,title="Offer"};o.pages={"offer"};o.currentPage=1
     o.offerActionsEnabled=true;o.stockOfferSuppressionApplied=true;o.offerActionClickCount=0
+    stock.appliedEnabled=true
+    o.RequestStockOfferSuppression=function(_,wanted) if not wanted then stock.appliedEnabled=false end;return wanted end
     return o
 end
 for _,kind in ipairs({"accept","decline"}) do

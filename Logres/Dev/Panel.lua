@@ -522,6 +522,9 @@ function Logres:CaptureBugIncident()
         "controllerActionPending", "controllerActionReason", "controllerPaletteReason",
         "controllerPaletteCaptured", "controllerPaletteLeased", "controllerResourceReason",
         "controllerLegendReason", "controllerLegendLeased"})
+    incident.snapshot.mainActionReplacement = pickTraceStatus(ownedTraceStatus(function()
+        return self:GetModule("MainActionReplacement"):GetDebugStatus()
+    end), {"sessionArmed","appliedEnabled","pending","editActive","admissionReason","admissionBonus","lastError","activations","restorations"})
     incident.snapshot.controllerScale = pickTraceStatus(ownedTraceStatus(function()
         return self.Layout.GetControllerScaleStatus()
     end), {"factor","scaled","refused","reason","auraTileSize","auraScaleReason"})
@@ -564,7 +567,7 @@ function Logres:CaptureBugIncident()
         "last", "kind", "nativeActions", "questActions", "questBlocked"})
     incident.snapshot.controllerHUDLive = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerHUDLive:GetAudit()
-    end), {"armed","shown","compare","page","layer","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petSlotEvidence","petRadialActive","petRadialReason","allyAlignmentReason","normalPresentationOwner","earlyCombatRetained","stockMouseLease","stockVisualRestored","stockCrossbarReason","stockCrossbarLeased","stockCrossbarPending","stockCrossbarRefused","shoulderReason","shoulderLeased","modifierReason","modifierLeased","combatCooldownTransfers","nativePetPreferred","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
+    end), {"armed","shown","compare","automaticAttempted","automaticSuppressed","automaticReason","page","layer","stanceLayer","stanceReason","stanceCovered","slots","populated","petCommands","petReason","petSlotClasses","petNativeOwners","petSlotEvidence","petRadialActive","petRadialReason","allyAlignmentReason","normalPresentationOwner","earlyCombatRetained","stockMouseLease","stockVisualRestored","stockCrossbarReason","stockCrossbarLeased","stockCrossbarPending","stockCrossbarRefused","shoulderReason","shoulderLeased","modifierReason","modifierLeased","combatCooldownTransfers","nativePetPreferred","petYielded","petYieldReason","glyphRequests","pressReason","pressHooks","pressDowns","pressUps","blockedAddon","blockedOperation","blockedStage","blockedWidget","reason","refreshes","failures"})
     incident.snapshot.controllerCombatAudit = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerCombatAudit:GetAudit()
     end), {"events","logresEvents","otherEvents","unknownEvents","blockedRegistered","forbiddenRegistered","scope",
@@ -573,7 +576,7 @@ function Logres:CaptureBugIncident()
     incident.snapshot.controllerPanelFocus = pickTraceStatus(ownedTraceStatus(function()
         return self.ControllerPanelFocus:GetAudit()
     end), {"active","pending","owner","selected","reason","moves","confirms","backs","failures","blocked",
-        "lastCommand","lastTarget","advances","cursorReason","cursorLeased"})
+        "lastCommand","lastTarget","advances","cursorReason","cursorLeased","inspectionIssued"})
     incident.snapshot.parking = pickTraceStatus(ownedTraceStatus(function()
         return self.NPCGossipStockParking.GetAudit()
     end), {"enabled", "parked", "pending", "attempts", "parks", "restores",

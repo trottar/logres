@@ -22,7 +22,7 @@ local function frame(parent,name)
     local f={parent=parent,shown=true,scripts={},hooks={},points={},enabled=true,name=name,registered={}}
     local methods={}
     for _,k in ipairs({"SetSize","SetAllPoints","SetHeight","SetWidth","SetTexture","SetRotation",
-        "SetVertexColor","SetTextColor","SetJustifyH","SetWordWrap","SetFormattedText","RegisterForClicks"}) do
+        "SetVertexColor","SetTextColor","SetJustifyH","SetJustifyV","SetWordWrap","SetFormattedText","RegisterForClicks"}) do
         methods[k]=function() end
     end
     function methods:IsShown() return self.shown end
@@ -275,10 +275,30 @@ local q=setmetatable({root=frame(UIParent),moduleEnabled=true,immersionEnabled=t
     presentationGeneration=100,pages={"reward"},currentPage=1}, {__index=D})
 q.offerActionRoot=frame(UIParent);q.acceptButton=target(q.offerActionRoot,300,100,1.25)
 q.goodbyeButton=target(q.root,540,400,1)
-q.completionRewardCards={{nativeChoiceIndex=1},{nativeChoiceIndex=2},{nativeChoiceIndex=3}}
-local cards={target(q.root,180,280,1.25),target(q.root,420,280,1.25),target(q.root,180,220,1.25)}
-for i,c in ipairs(cards) do c.nativeChoiceIndex=i end
-q.rewardVisual={slots=cards,SetLiveChoiceHandler=function(_,fn,idx)assert(type(fn)=="function" and idx==3) end}
+-- Use the actual RewardVisual (same renderer as mouse hover), not a stub.
+loadSource("Logres/Quest/RewardVisual.lua")
+q.completionRewardCards={
+    {kind="choice",name="Trousers",quantity=1,itemID=1001,nativeChoiceIndex=1},
+    {kind="choice",name="Gloves",quantity=1,itemID=1002,nativeChoiceIndex=2},
+    {kind="choice",name="Riding Gloves",quantity=1,itemID=1003,nativeChoiceIndex=3}}
+q.rewardVisual=Logres.QuestRewardVisual.New(q.root,frame(q.root))
+assert(q.rewardVisual:Present(q.completionRewardCards,"1550 XP"))
+local cards=q.rewardVisual.slots
+local xy={{180,280},{420,280},{180,220}}
+for i=1,3 do
+    local slot=cards[i];local x,y=xy[i][1],xy[i][2]
+    function slot:GetCenter()return x/1.25,y/1.25 end
+    function slot:GetEffectiveScale()return 1.25 end
+end
+local tip={shows=0,hides=0}
+function tip:SetOwner(slot,anchor)assert(anchor=="ANCHOR_RIGHT");self.owner=slot end
+function tip:IsOwned(slot)return self.owner==slot end
+function tip:SetItemByID(id)self.itemID=id end
+function tip:SetHyperlink(link)self.link=link end
+function tip:Show()self.shows=self.shows+1 end
+function tip:Hide()self.hides=self.hides+1;self.owner=nil end
+GameTooltip=tip
+q.rewardVisual:SetLiveChoiceHandler(function(index)q:HandleLiveRewardChoice(index)end,nil)
 function q:SetOfferActionFeedback(v)assert(v==nil) end
 function q:BeginNativeQuestHandoff()error("unexpected post-claim hold") end
 q.completionControl=Logres.QuestCompletionControl.New(q,q.offerActionRoot)
@@ -289,11 +309,47 @@ function QuestRewardCompleteButton_OnClick()
 end
 assert(q.completionControl:Activate());assert(q:BeginQuestControllerFocus("quest-completion"));flush()
 assert(F:GetAudit().selected=="reward:1" and cursor.alpha==0 and hudEdges[#hudEdges]==true)
+assert(tip.owner==cards[1] and tip.itemID==1001 and tip.shows==1 and F:GetAudit().inspectionIssued)
 assert(not F:SelectFor(q.root,"complete")) -- no choice yet, no hidden action
 press(GAMEPAD_DPAD_BOTTOM);assert(F:GetAudit().selected=="reward:3")
+assert(tip.owner==cards[3] and tip.itemID==1003 and tip.shows==2)
 press(GAMEPAD_FACE_BOTTOM)
+assert(tip.owner==cards[3] and tip.shows==2,"keep selected reward's tooltip at Complete, no reassert")
 assert(claims==0 and q.completionControl.selectedChoiceIndex==3 and F:GetAudit().selected=="complete")
 assert(F:GetAudit().advances==1 and F:GetAudit().lastTarget=="reward:3")
 press(GAMEPAD_FACE_BOTTOM);assert(claims==1 and stockRestored and not F.token and cursor.alpha==.78)
-assert(hudEdges[#hudEdges]==false)
-print("P0670 actual combined controller Dialogue/CompletionControl/F: scaled direction, select -> explicit Complete, second confirm single native claim, native cursor restoration and shared HUD owner PASS")
+assert(hudEdges[#hudEdges]==false and tip.owner==nil)
+-- Native mouse hover uses exactly the same renderer; unrelated later
+-- tooltip owners must survive focus cleanup.
+cards[2].scripts.OnEnter(cards[2]);assert(tip.owner==cards[2] and tip.itemID==1002)
+cards[2].scripts.OnLeave(cards[2]);assert(tip.owner==nil)
+assert(q.rewardVisual:InspectControllerTarget(cards[1]))
+tip.owner=UIParent;local priorHides=tip.hides
+q.rewardVisual:ClearControllerInspection();assert(tip.owner==UIParent and tip.hides==priorHides)
+-- Actual follow-up offer after the confirmed claim. Source-qualified hidden
+-- mouse buttons can be disabled during native text animation; no read of
+-- their enabled state is permitted at either ownership or focus admission.
+loadSource("Logres/Quest/OfferStockSuppression.lua")
+local offerStock=modules.QuestOfferStockSuppression
+QuestFrameDetailPanel=frame(QuestFrame)
+QuestFrameAcceptButton=frame(QuestFrameDetailPanel);QuestFrameAcceptButton:Hide()
+QuestFrameDeclineButton=frame(QuestFrameDetailPanel);QuestFrameDeclineButton:Hide()
+function QuestFrameAcceptButton:IsEnabled()error("native mouse fade state must not gate Logres") end
+function QuestFrameDeclineButton:IsEnabled()error("native mouse state must not gate Logres") end
+function GetQuestID()return 98386 end
+function QuestGetAutoAccept()return false end
+function QuestFlagsPVP()return false end
+assert(offerStock:CheckSupportedOffer());offerStock.appliedEnabled=true
+local o=setmetatable({root=frame(UIParent),moduleEnabled=true,immersionEnabled=true,presentationShown=true,
+    presentationGeneration=102,lastQuestID=98386,lastPresentationReason="QUEST_DETAIL",
+    activeDetail={questID=98386,title="Alther's Mill"},offerActionsEnabled=true,
+    stockOfferSuppressionApplied=true,pages={"follow-up"},currentPage=1,offerActionClickCount=0}, {__index=D})
+o.goodbyeButton=target(o.root,540,400,1);o.acceptButton=target(o.root,180,100,1);o.declineButton=target(o.root,420,100,1)
+local accepted=0
+modules.QuestOfferActionProbe={TriggerProductionAction=function(_,kind,id,title)
+    assert(kind=="accept" and id==98386 and title=="Alther's Mill" and bindingsCount()==0)
+    accepted=accepted+1;o.presentationGeneration=o.presentationGeneration+1;return true,"fixture-dispatched"
+end}
+assert(o:BeginQuestControllerFocus("quest-offer"));flush();assert(F:GetAudit().selected=="accept")
+press(GAMEPAD_FACE_BOTTOM);assert(accepted==1 and not F.token)
+print("P0671 actual shared Focus/Dialogue/CompletionControl/RewardVisual: item hover, choose/advance/claim, ownership-safe cleanup, next hidden-fading offer focus and accept PASS")

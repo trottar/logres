@@ -490,6 +490,31 @@ function Context:ReconcileControllerActions(reason)
         and result ~= "keyboard-presentation-restored" and result ~= "immersion-off")
     self:ReconcileControllerPalette(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)
     self:ReconcileControllerPresentation(ok and result == "native-controller-owned" and Logres.controllerKeyboardYielded == true)
+    if ok and result=="native-controller-owned" and Logres.controllerKeyboardYielded==true then
+        self:ScheduleControllerHUDStart(reason)
+    end
+end
+
+-- The accepted normal HUD is production controller presentation, not just
+-- a dev toggle. Reuse authoritative keyboard yield, on a single post-event
+-- edge so native/HUD world/device teardown order cannot race the first arm.
+function Context:ScheduleControllerHUDStart(reason)
+    local hud=Logres.ControllerHUDLive
+    local lifecycle=reason=="PLAYER_ENTERING_WORLD" or reason=="INPUT_DEVICE_INTERFACE_TRANSITION"
+    if not hud or type(hud.StartAutomatic)~="function" or hud.blocked or hud.autoSuppressed
+        or self.controllerHUDStartTicket or (hud.armed and not lifecycle)
+        or (hud.autoAttempted and not lifecycle) then return end
+    if type(Logres.DeferControllerEvent)~="function" then return end
+    local ticket={}
+    self.controllerHUDStartTicket=ticket
+    local ok=Logres:DeferControllerEvent(function()
+        if self.controllerHUDStartTicket~=ticket then return end
+        self.controllerHUDStartTicket=nil
+        if self:IsEnabled() and self.controllerActionReason=="native-controller-owned"
+            and Logres.controllerKeyboardYielded==true and Logres:GetPreference("immersionEnabled")==true
+            and Logres:NativeControllerActionsReady() then hud:StartAutomatic() end
+    end)
+    if not ok then self.controllerHUDStartTicket=nil end
 end
 
 function Context:ResolvePolicyName(state)
@@ -1335,6 +1360,18 @@ local function write(fn,...)
     local ok,v=pcall(fn,...)
     return ok and ordinary(v) and v~=false
 end
+-- Share the existing guarded, one-shot native event edge between adapters.
+function Logres:DeferControllerEvent(callback)
+    return write(field(C_Timer,"After"),0,callback)
+end
+-- A passive visual must not dismiss another surface's subsequent tooltip.
+-- Only an ordinary affirmative ownership result authorizes cleanup.
+function Logres:HideOwnedTooltip(button)
+    if button and call(GameTooltip,"IsOwned",button)==true then
+        return write(field(GameTooltip,"Hide"),GameTooltip)
+    end
+    return false
+end
 local function unlocked() return read(InCombatLockdown)==false end
 function Focus:Mode()
     return read(field(InputUtil,"IsGamepadUIEnabled"))
@@ -1451,9 +1488,13 @@ function Focus:GetAudit()
         owner=t and t.spec.kind or "none",selected=t and t.selected or "none",reason=self.reason,
         moves=self.moves,confirms=self.confirms,backs=self.backs,failures=self.failures,
         blocked=self.blocked or "none",lastCommand=self.lastCommand or "none",lastTarget=self.lastTarget or "none",
-        advances=self.advances or 0,cursorReason=self.cursorReason or "not-attempted",cursorLeased=self.cursorLease~=nil}
+        advances=self.advances or 0,cursorReason=self.cursorReason or "not-attempted",cursorLeased=self.cursorLease~=nil,
+        inspectionIssued=t~=nil and t.inspectionIssued==true}
 end
 function Focus:ClearVisual(token)
+    if token and type(token.spec.clearInspection)=="function" then
+        pcall(token.spec.clearInspection);token.inspectionIssued=false
+    end
     local visual=token and self.visuals[token.spec.root]
     if visual then
         for _,name in ipairs({"mark","nav","actions"}) do
@@ -1693,6 +1734,11 @@ function Focus:Refresh(token)
         v.nav:Show();v.actions:Show()
         for _,edge in ipairs(v.edges) do edge:Show() end
     end)
+    if painted and type(token.spec.onFocus)=="function" then
+        -- Adapter visual inspection is optional and never an input gate.
+        local ok,issued=pcall(token.spec.onFocus,chosen)
+        token.inspectionIssued=ok and issued==true
+    end
     return painted
 end
 function Focus:RefreshFor(root)
@@ -1817,7 +1863,7 @@ function Focus:Begin(spec)
         end
         -- One event-derived, generation-owned check after native show/focus
         -- ordering has settled. No polling, retry loop or native stack writes.
-        if not write(field(C_Timer,"After"),0,function() self:Acquire(token) end) then error("scheduler") end
+        if not Logres:DeferControllerEvent(function() self:Acquire(token) end) then error("scheduler") end
     end)
     if not ok then self.failures=self.failures+1;self:Abort(token,"focus-schedule-refused");return false end
     self:Trace("focus-requested");return true
@@ -2212,10 +2258,24 @@ end
 -- GetChildren is used only for bounded structural mouse-owner admission.
 -- Never sample action attributes, visibility, native aura or secret data.
 -- Unknown interactive descendants are a refusal, not a suppression target.
-local function capture(unit)
+local function capture(unit,stance)
     local bars,roots,decor,allowed,mouse,seen,artSeen={},{},{},{},{},{},{}
-    for _,key in ipairs(BAR_KEYS) do
-        local bar=field(field(unit,key),"Bar")
+    local targets={}
+    for _,key in ipairs(BAR_KEYS) do targets[#targets+1]=field(field(unit,key),"Bar") or false end
+    -- StanceBar.lua updates the exact native stance bar from its dedicated
+    -- storage and GamepadOverrideBarMixin reparents it to a normal anchor.
+    -- Admit the additional actual native owner only with fresh OOC proof.
+    if stance then
+        local anchor=field(unit,stance.anchor)
+        local normal=field(anchor,"Bar")
+        if not anchor or not normal or field(field(unit,"actionBars"),"stanceBar")~=stance.bar
+            or call(stance.bar,"GetParent")~=anchor
+            or call(stance.bar,"IsBarActivelyOverridingActionBar",normal)~=true then
+            return nil,"stock-stance-owner-unadmitted"
+        end
+        targets[#targets+1]=stance.bar
+    end
+    for _,bar in ipairs(targets) do
         if not safe(bar) or allowed[bar] then return nil,"stock-bar-protection-unadmitted" end
         roots[#roots+1]=bar;allowed[bar]=true
         for _,artKey in ipairs(BAR_ART) do
@@ -2273,7 +2333,8 @@ local function capture(unit)
     end
     for _,bar in ipairs(roots) do if not walk(bar,0) then return nil,refusal end end
     for frame in pairs(allowed) do if not seen[frame] then return nil,"stock-structure-unadmitted" end end
-    return {bars=bars,mouse=mouse,decor=decor,unit=unit}
+    return {bars=bars,mouse=mouse,decor=decor,unit=unit,
+        stanceBar=stance and stance.bar,stanceAnchor=stance and stance.anchor}
 end
 -- P0668: native mouse/alpha are independent. In particular, there is NO
 -- combat-entry restoration driver, native geometry relocation, or skin.
@@ -2447,9 +2508,20 @@ end
 -- normal bar (PageUnit.lua:112-128). Class prompts remain separate.
 local MODIFIER_PROMPTS={"LeftIcon","RightIcon","CenteredIcons"}
 local MODIFIER_BARS={LeftIcon="LeftCenteredAnchor",RightIcon="RightCenteredAnchor",CenteredIcons="BottomCenteredAnchor"}
-local function modifierParent(unit,key,frame)
-    local bar=field(field(unit,MODIFIER_BARS[key]),"Bar")
-    if bar and field(bar,"modifierIcon")==frame and call(frame,"GetParent")==bar then return bar end
+local function modifierParent(unit,key,frame,restoring,covered)
+    local anchor=field(unit,MODIFIER_BARS[key])
+    local bar=field(anchor,"Bar")
+    if not bar or field(bar,"modifierIcon")~=frame then return nil end
+    local parent=call(frame,"GetParent")
+    if parent==bar then return bar end
+    -- Native MoveIconToNewBar moves the SAME prompt into a configured
+    -- stance override. This is not a generic ancestry relaxation.
+    local owners=field(unit,"actionBars")
+    local stance=field(owners,"stanceBar")
+    local possess=restoring and field(owners,"possessBar")
+    if parent and (parent==stance or (restoring and parent==possess))
+        and field(parent,"modifierIcon")==frame and call(parent,"GetParent")==anchor
+        and (restoring or (parent==covered and call(parent,"IsBarActivelyOverridingActionBar",bar)==true)) then return parent end
 end
 local function passivePrompt(frame,depth)
     if depth>2 then return false,"depth" end
@@ -2476,8 +2548,9 @@ local function passivePrompt(frame,depth)
     end
     return children(pcall(fn,frame))
 end
-local function modifierWrite(row,value)
-    if not unlocked() or modifierParent(row.unit,row.key,row.frame)~=row.parent or not passivePrompt(row.frame,0) then return false end
+local function modifierWrite(row,value,restoring)
+    if not unlocked() or not modifierParent(row.unit,row.key,row.frame,restoring,row.stanceBar)
+        or not passivePrompt(row.frame,0) then return false end
     local fn=field(row.frame,"SetAlpha");if type(fn)~="function" then return false end
     local ok,result=pcall(fn,row.frame,value)
     return ok and ordinary(result) and result~=false
@@ -2488,7 +2561,7 @@ function Crossbar:ReleaseModifierPrompts()
     if self.modifierWriting or not unlocked() then self.modifierReason="modifier-restore-deferred";return false end
     self.modifierWriting=true
     local failed={}
-    for _,row in ipairs(self.modifierTokens) do if row.touched and not modifierWrite(row,row.alpha) then failed[#failed+1]=row end end
+    for _,row in ipairs(self.modifierTokens) do if row.touched and not modifierWrite(row,row.alpha,true) then failed[#failed+1]=row end end
     self.modifierWriting=false;self.modifierTokens=#failed>0 and failed or nil
     self.modifierReason=self.modifierTokens and "modifier-restore-refused" or "modifier-stock-restored"
     return self.modifierTokens==nil
@@ -2502,7 +2575,8 @@ function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
     for _,key in ipairs(MODIFIER_PROMPTS) do
         local frame=field(unit,key)
         local admitted,why=false,"reference"
-        local parent=frame and modifierParent(unit,key,frame)
+        local covered=self.token and self.token.stanceBar
+        local parent=frame and modifierParent(unit,key,frame,false,covered)
         if frame then
             if seen[frame] then why="duplicate"
             elseif not parent then why="parent"
@@ -2513,7 +2587,7 @@ function Crossbar:ReconcileModifierPrompts(unit,sourceGate)
         end
         local alpha=call(frame,"GetAlpha")
         if not number(alpha) then self.modifierRefused=true;self.modifierReason="modifier-alpha-unavailable";return false end
-        seen[frame]=true;tokens[#tokens+1]={frame=frame,unit=unit,key=key,parent=parent,alpha=alpha}
+        seen[frame]=true;tokens[#tokens+1]={frame=frame,unit=unit,key=key,parent=parent,stanceBar=covered,alpha=alpha}
     end
     self.modifierTokens=tokens;self.modifierWanted=true;self.modifierWriting=true
     local ok=true
@@ -2531,7 +2605,7 @@ function Crossbar:Begin()
     if not self:ReleaseModifierPrompts() then return false end
     self.refused=false;self.refusalReason=nil;self.shoulderRefused=false;self.modifierRefused=false;return true
 end
-function Crossbar:Reconcile(unit,wanted,sourceGate)
+function Crossbar:Reconcile(unit,wanted,sourceGate,stance)
     local locked=read(InCombatLockdown)
     if not wanted then
         if locked==true and self.token then self:Suspend() else self:Release() end
@@ -2548,7 +2622,12 @@ function Crossbar:Reconcile(unit,wanted,sourceGate)
         if locked and self.token and self.token.unit==unit then self:Suspend() else self:Release() end
         return false
     end
-    if self.token and (self.pending or self.token.unit~=unit) then
+    -- A real class override transition changes the covered native owner.
+    -- Restore the previous lease first; protected mouse acquisition still
+    -- waits for an unlocked event. No side effect on ordinary combat.
+    if self.token and (self.pending or self.token.unit~=unit
+        or self.token.stanceBar~=(stance and stance.bar)
+        or self.token.stanceAnchor~=(stance and stance.anchor)) then
         if not self:Release() or self.token then return false end
     end
     if self.refused then self.reason=self.refusalReason or "stock-refused-until-rearm";return false end
@@ -2567,7 +2646,7 @@ function Crossbar:Reconcile(unit,wanted,sourceGate)
     -- Never acquire a native mouse lease during or immediately before
     -- lockdown. Until OOC admission succeeds, stock alone remains visible.
     if locked or not unlocked() then self.reason="stock-no-unlocked-lease";return false end
-    local why;token,why=capture(unit)
+    local why;token,why=capture(unit,stance)
     if not token then self.refused=true;self.refusalReason=why;self.reason=why or "stock-mouse-or-geometry-unadmitted";return false end
     if not setupCleanup(self) then self.refused=true;self.refusalReason="stock-cleanup-unavailable";self.reason=self.refusalReason;return false end
     token.visualRestored=true;self.wanted=true;self.writing=true;self.token=token
@@ -2587,7 +2666,8 @@ function Crossbar:GetAudit()
     local token=self.token
     return {reason=self.reason,leased=token~=nil and token.hidden==true and token.mouseHeld==true and not self.pending,
         refused=self.refused,pending=self.pending==true,mouseLease=token~=nil and token.mouseHeld==true,
-        visualRestored=self:VisualRestored(),shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true,
+        visualRestored=self:VisualRestored(),stanceCovered=token~=nil and token.stanceBar~=nil and token.hidden==true,
+        shoulderReason=self.shoulderReason,shoulderLeased=self.shoulderTokens~=nil and self.shoulderWanted==true,
         modifierReason=self.modifierReason,modifierLeased=self.modifierTokens~=nil and self.modifierWanted==true}
 end
 end
@@ -2685,8 +2765,8 @@ local function expectedBindings()
     end
     return rows
 end
-local function sampleSlot(page,slot,index)
-    local id=api(GamepadActionBarBindingUtil,"GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID",page,slot)
+local function sampleSlot(page,slot,index,stanceID)
+    local id=stanceID or api(GamepadActionBarBindingUtil,"GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID",page,slot)
     if not integer(id,1,4096) or api(C_GamepadUI,"IsValidGamepadActionStorageSlotIndex",id)~=true then return nil,"slot-unverified" end
     local present=bool(api(C_ActionBar,"HasAction",id))
     if present==nil then return nil,"slot-presence-unverified" end
@@ -2845,6 +2925,34 @@ local function petModel(unit)
     -- Fixed classification codes only, never raw or restricted payloads.
     return count>0 and rows or nil,count,covered and count>0,reason,table.concat(states),owners,table.concat(evidence)
 end
+-- Forever 71427 StanceBar.lua: native bonus storage can replace any
+-- configured nonreserved group. Map only the exact documented enum.
+local function stanceSource(unit,page)
+    local bonus=bool(api(C_ActionBar,"HasBonusActionBar"))
+    if bonus==nil then return nil,"stance-bonus-unverified" end
+    if not bonus then return false,"stance-inactive" end
+    local raw=read(GetCVar,"GamepadStanceBarOverride")
+    local value=type(raw)=="string" and tonumber(raw) or raw
+    local e=field(Enum,"GamepadStanceBarOverride")
+    if not integer(value,1,12) or not e then return nil,"stance-mapping-unverified" end
+    if value==field(e,"None") then return false,"stance-not-mapped" end
+    local nativeNames={"Top","Left","Right","Bottom"}
+    local selected,selectedPage
+    for p=1,3 do
+        for i,spec in ipairs(LAYERS) do
+            if not (p==1 and i==1) and value==field(e,"Page"..p..nativeNames[i].."Bar") then
+                if selected then return nil,"stance-mapping-ambiguous" end
+                selected=spec;selectedPage=p
+            end
+        end
+    end
+    if not selected then return nil,"stance-mapping-unverified" end
+    if selectedPage~=page then return false,"stance-other-page" end
+    local bar=field(field(unit,"actionBars"),"stanceBar")
+    local first=api(C_GamepadUI,"GetFirstGamepadActionBarStorageSlotIndexForActiveStance")
+    if not bar or not integer(first,1,4089) then return nil,"stance-storage-or-owner-unverified" end
+    return {bar=bar,anchor=selected.anchor,key=selected.key,first=first},"stance-mapped"
+end
 function HUD:Source()
     if not nativeBuild() or Logres:GetPreference("immersionEnabled")~=true
         or Logres.controllerKeyboardYielded~=true or api(InputUtil,"IsGamepadUIEnabled")~=true then return nil,"native-interface-unavailable" end
@@ -2877,12 +2985,16 @@ function HUD:Source()
     local page=call(unit,"GetCurrentPage")
     local active=call(unit,"GetActiveBar")
     if not integer(page,1,3) or active==nil then return nil,"native-special-or-unknown-page" end
+    local stance,stanceReason=stanceSource(unit,page)
+    self.stanceReason=stanceReason
+    if stance==nil then return nil,stanceReason end
     local layer
     for _,spec in ipairs(LAYERS) do
         local bar=field(field(unit,spec.anchor),"Bar")
         if not bar then return nil,"native-layer-unavailable" end
         if active==bar then layer=spec.key end
     end
+    if stance and active==stance.bar then layer=stance.key end
     -- P0659: these two exact static override bars preserve the normal
     -- page; their native targeting controls remain visible and operative.
     -- Do not claim an ability layer is active while either is selected.
@@ -2894,19 +3006,21 @@ function HUD:Source()
     end
     if not self.bindings then self.bindings=expectedBindings() end
     if not self.bindings then return nil,"native-binding-layout-unverified" end
-    return {unit=unit,page=page,layer=layer,ownedPanel=ownedPanel==true}
+    return {unit=unit,page=page,layer=layer,ownedPanel=ownedPanel==true,stance=stance or nil}
 end
 function HUD:Model(source)
     local model,slots,populated={},0,0
     local glyphs={};for i,key in ipairs(ACTION_KEYS) do glyphs[i]=glyphFor(key) end
     for _,spec in ipairs(LAYERS) do
         local rows={};model[spec.key]=rows
-        for i=1,spec.count do
-            local row,reason=sampleSlot(source.page,spec.first+i-1,i)
+        local stance=source.stance and source.stance.key==spec.key and source.stance
+        local count=stance and 8 or spec.count
+        for i=1,count do
+            local row,reason=sampleSlot(source.page,spec.first+i-1,i,stance and (stance.first+i-1) or nil)
             if not row then return nil,reason end
             row.glyph=glyphs[i];rows[i]=row;slots=slots+1;if row.present then populated=populated+1 end
         end
-        if spec.key=="primary" then
+        if spec.key=="primary" and not stance then
             for i,label in ipairs(CORE) do rows[4+i]={label=label,glyph=glyphs[4+i]} end
         end
     end
@@ -3058,9 +3172,17 @@ function HUD:FinishHidden(reason)
     self:ClearPresses()
     if self.view then self.view.paintAbort=true;self.view:Hide() end
     self.shown=false;self.reason=reason;self.page=nil;self.layer=nil
-    self.slots=0;self.populated=0;self.petCommands=0;self.glyphRequests=0
+    self.slots=0;self.populated=0;self.petCommands=0;self.glyphRequests=0;self.stanceLayer="none"
 end
 function HUD:Stop(reason)
+    -- Developer preview/explicit stop remains a real opt-out for this
+    -- session. Actual errors remain latched. Real mode/world/immersion
+    -- transitions permit exactly one new admitted automatic start.
+    if reason=="user-stopped" or reason=="preview-opened" then self.autoSuppressed=true end
+    if reason=="PLAYER_ENTERING_WORLD" or reason=="INPUT_DEVICE_INTERFACE_TRANSITION"
+        or reason=="GAME_PAD_DISCONNECTED" or reason=="immersion-off" or reason=="action-context-disabled" then
+        self.autoAttempted=false
+    end
     self.stopAuditStage="hide"
     self.armed=false;self:Hide(reason or "stopped");self.modalOpen=nil;self.radial=nil;self.bindings=nil
     self.stopAuditStage="pet-release"
@@ -3141,6 +3263,7 @@ function HUD:Refresh(reason)
         self.view:Show();if not self.armed then self.view:Hide();return true end
         self.shown=true;self.reason=source.ownedPanel and "logres-owned-panel" or "live-comparison";self.page=source.page;self.layer=source.layer
         self.slots=slots;self.populated=populated;self.petCommands=pet;self.refreshes=self.refreshes+1
+        self.stanceLayer=source.stance and source.stance.key or "none"
         self.petReason=petReason;self.petSlotClasses=petSlots;self.petNativeOwners=petOwners==true;self.petSlotEvidence=petEvidence
         self.refreshStage="pet-handoff"
         -- P0651: resume the existing stock-first handoff only after full
@@ -3162,14 +3285,19 @@ function HUD:Refresh(reason)
         -- mere combat is not a reason to switch visual owners.
         if Logres.ControllerCrossbar then
             self.refreshStage="stock-presentation"
-            if self.armed and not locked and combat==false then
-                Logres.ControllerCrossbar:ReconcileShoulders(source.unit,nativeBuild)
-                if self.armed then Logres.ControllerCrossbar:ReconcileModifierPrompts(source.unit,nativeBuild) end
-            end
             local stock=Logres.ControllerCrossbar
+            local expectedSlots=source.stance and source.stance.key=="primary" and 32 or 28
             local admitted=stock:Reconcile(source.unit,self.armed
-                and self.compare==true and slots==28 and self.glyphRequests>=32,nativeBuild)
+                and self.compare==true and slots==expectedSlots and self.glyphRequests>=32,nativeBuild,source.stance)
             if not self.armed then return true end
+            if self.armed and not locked and combat==false then
+                if admitted then
+                    stock:ReconcileShoulders(source.unit,nativeBuild)
+                    if self.armed then stock:ReconcileModifierPrompts(source.unit,nativeBuild) end
+                else
+                    stock:ReleaseShoulders();stock:ReleaseModifierPrompts()
+                end
+            end
             local replicate=admitted==true or not stock:VisualRestored()
             self.normalPresentationOwner=admitted==true and "logres" or (replicate and "logres-restore-refused" or "native")
             for _,key in ipairs({"primary","secondary","bar4","utility"}) do
@@ -3220,6 +3348,23 @@ function HUD:ToggleFade()
 end
 function HUD:Toggle()
     if self.armed then self:Stop("user-stopped");return true,self.reason end
+    self.autoSuppressed=false;self.autoAttempted=false
+    return self:Start("user-start")
+end
+function HUD:StartAutomatic()
+    if self.armed or self.blocked or self.autoSuppressed or self.autoAttempted then return false,"automatic-ineligible" end
+    if read(InCombatLockdown)~=false or not Logres:NativeControllerActionsReady()
+        or not Logres.ControllerHUDVisual then return false,"automatic-context-unavailable" end
+    self.bindings=nil
+    local source,why=self:Source()
+    if not source then self.autoReason=why;return false,why end
+    self.autoAttempted=true -- once per qualified session; no retry on actual setup failure
+    local ok,result=self:Start("automatic-start")
+    self.autoReason=ok and "automatic-started" or result
+    return ok,result
+end
+function HUD:Start(startReason)
+    if self.armed then return true,self.reason end
     if self.blocked or self.refreshing or read(InCombatLockdown)~=false or not Logres:NativeControllerActionsReady() then return false,"live-context-refused" end
     self.bindings=nil
     local source,why=self:Source();if not source then self.reason=why;return false,why end
@@ -3258,13 +3403,15 @@ function HUD:Toggle()
         end)
     end)
     if not ok then self.blocked=true;self.failures=self.failures+1;self:Stop("live-setup-refused");return false,self.reason end
-    self:Refresh("user-start")
+    self:Refresh(startReason or "user-start")
     return self.armed==true,self.reason
 end
 function HUD:GetAudit()
     local ok,probe=pcall(Logres.GetModule,Logres,"PetActionExecutionProbe")
     local stock=Logres.ControllerCrossbar and Logres.ControllerCrossbar:GetAudit() or {}
-    return {normalPresentationOwner=self.normalPresentationOwner,earlyCombatRetained=self.earlyCombatRetained or 0,stockMouseLease=stock.mouseLease,stockVisualRestored=stock.visualRestored,stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
+    return {automaticAttempted=self.autoAttempted==true,automaticSuppressed=self.autoSuppressed==true,
+        automaticReason=self.autoReason or "not-attempted",stanceLayer=self.stanceLayer or "none",stanceReason=self.stanceReason or "not-attempted",stanceCovered=stock.stanceCovered==true,
+        normalPresentationOwner=self.normalPresentationOwner,earlyCombatRetained=self.earlyCombatRetained or 0,stockMouseLease=stock.mouseLease,stockVisualRestored=stock.visualRestored,stockCrossbarReason=stock.reason,stockCrossbarLeased=stock.leased,stockCrossbarPending=stock.pending,stockCrossbarRefused=stock.refused,shoulderReason=stock.shoulderReason,shoulderLeased=stock.shoulderLeased,modifierReason=stock.modifierReason,modifierLeased=stock.modifierLeased,nativePetPreferred=self.nativePetPreferred==true,armed=self.armed==true,shown=self.shown==true,compare=self.compare==true,page=self.page,
         layer=self.layer,slots=self.slots or 0,populated=self.populated or 0,petCommands=self.petCommands or 0,
         reason=self.reason,refreshes=self.refreshes,failures=self.failures,petReason=self.petReason,
         petYielded=ok and probe and probe.controllerPetYielded==true or false,petYieldReason=self.petYieldReason,glyphRequests=self.glyphRequests or 0,combatCooldownTransfers=self.view and self.view.combatCooldownTransfers or 0,
