@@ -1,6 +1,6 @@
 -- Exercise the exact native presentation owner and OOC mouse/alpha lifetimes.
 local root=assert(arg[1]);local locked,secret=false,{};function InCombatLockdown() return locked end;function issecretvalue(v) return rawequal(v,secret) end
-function GetBuildInfo() return "1.60.1","71427","date",16001 end
+function GetBuildInfo() return "1.60.1",(arg[2] or "71427"),"date",16001 end
 local fail,writes;local mouseWrites=0
 local function frame(mouse,alpha)
     local f={mouse=mouse or false,alpha=alpha or 1,children={},attrs={},refs={}}

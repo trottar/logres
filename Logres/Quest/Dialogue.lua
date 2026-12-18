@@ -552,7 +552,7 @@ function Dialogue:QuestControllerMode()
     if not ok or not ordinaryProgress(mode) or mode~=true then return false end
     local valid,v,b,_,i=pcall(GetBuildInfo)
     return valid and ordinaryProgress(v) and v=="1.60.1"
-        and ordinaryProgress(b) and b=="71427" and ordinaryProgress(i) and i==16001
+        and ordinaryProgress(b) and (b=="71427" or b=="71542") and ordinaryProgress(i) and i==16001
 end
 
 function Dialogue:QuestControllerButtonAvailable(button)

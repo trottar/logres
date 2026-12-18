@@ -545,10 +545,10 @@ assert(s.zoomSlider.shown and s.minus.point[1]=="BOTTOM" and s.plus.point[4]==4)
 s.plus.scripts.OnClick();assert(s.zoomSlider.shown and coords.point[2]==s.root)
 assert(native:ToggleLiveMinimap("binding"));footerRestored();assert(Minimap.mask==stockMask and native.liveMapMaskReason=="stock-mask-restored")
 -- P0588: both audited builds accept the same first-open stock policy.
-for _,admittedBuild in ipairs({"71309","71346","71427"}) do
+for _,admittedBuild in ipairs({"71309","71346","71427","71542"}) do
 build=admittedBuild;resetUnseen();open529()
 assert(Minimap.mask==square and native.liveMapLease.mask.stockPolicy)
-assert(native:IsChartBuildSupported("71309") and native:IsChartBuildSupported("71139") and native:IsChartBuildSupported("71346") and native:IsChartBuildSupported("71427"))
+assert(native:IsChartBuildSupported("71309") and native:IsChartBuildSupported("71139") and native:IsChartBuildSupported("71346") and native:IsChartBuildSupported("71427") and native:IsChartBuildSupported("71542"))
 assert(not native:IsChartBuildSupported("71310") and not native:IsChartBuildSupported(secret)
     and not native:IsChartBuildSupported(nil) and not native:IsChartBuildSupported(71309)
     and not native:IsChartBuildSupported("71347") and not native:IsChartBuildSupported(71346) and not native:IsChartBuildSupported(71427) and not native:IsChartBuildSupported("71428"))
@@ -1458,7 +1458,7 @@ end)()
 -- refuses unknown/restricted view builds before any blip mutation.
 ;(function()
     local function status() return native:GetBlipTrialStatus() end
-    for _,admittedBuild in ipairs({"71309","71346","71427"}) do
+    for _,admittedBuild in ipairs({"71309","71346","71427","71542"}) do
     for _,scope in ipairs({"outdoor","indoor-ready"}) do
         build=admittedBuild;initialContext=scope;o.indoorTrialWanted=true;native.cleanBlipsWanted=true;scale=1.25
         local before=scaleWrites

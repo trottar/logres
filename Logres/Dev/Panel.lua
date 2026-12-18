@@ -1153,7 +1153,7 @@ local function radialContext(owner)
         or radialRead(InCombatLockdown)~=false
         or radialRead(radialField(InputUtil,"IsGamepadUIEnabled"))~=true then return false end
     local ok,v,b,_,i=pcall(GetBuildInfo)
-    return ok and mapOrdinary(v) and v=="1.60.1" and mapOrdinary(b) and (b=="71346" or b=="71427")
+    return ok and mapOrdinary(v) and v=="1.60.1" and mapOrdinary(b) and (b=="71346" or b=="71427" or b=="71542")
         and mapOrdinary(i) and i==16001
 end
 function RadialTrial:IsChartFocusContext(native)
@@ -1504,7 +1504,7 @@ function RadialTrial:InstallRadialEndObservation(root)
     if self.radialEndHookOwner==root then return true end
     if self.radialEndHookAttempted then return false end
     local ok,v,b,_,i=pcall(GetBuildInfo)
-    if not ok or not mapOrdinary(v) or v~="1.60.1" or not mapOrdinary(b) or b~="71427"
+    if not ok or not mapOrdinary(v) or v~="1.60.1" or not mapOrdinary(b) or (b~="71427" and b~="71542")
         or not mapOrdinary(i) or i~=16001 or type(radialField(root,"EndSelection"))~="function" then return false end
     self.radialEndHookAttempted=true
     local installed,result=pcall(hooksecurefunc,root,"EndSelection",function(current)

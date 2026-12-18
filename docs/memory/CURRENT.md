@@ -7,7 +7,7 @@ project: logres
 ## Active Objective
 Alpha blocked:D-046/047/048
 ## Current Work Item
-P0655P0656P0657P0658P0659P0660P0661P0662P0663P0664P0665P0666P0667P0668 PASS;P0669 PARTIAL;P0670 claim PASS;P0671 stance PASS/start FAIL;P0672 OPEN.
+P0655P0656P0657P0658P0659P0660P0661P0662P0663P0664P0665P0666P0667P0668 PASS;P0669 PARTIAL;P0670 claim PASS;P0671 stance PASS/start FAIL;P0672 startup PASS/return OPEN;P0673 compatibility.
 **P0486** q35 PASS;P0487 PASS
 P0489 PASS;P0490 hover PASS/combat FAIL
 P0491 P0492 P0493 P0494;P0499 L-055 scoped PASS
@@ -57,7 +57,7 @@ P0409 R1/P0404 PASS;P0403 UNVERIFIED
 ## Do Not Reopen Without New Evidence
 P0321/P0329,camera,secure actions,q237.No polling/secret reads
 ## Relevant References
-- docs/memory/evidence/P0672.md
+- docs/memory/evidence/P0673.md
 docs/memory/evidence/P0649_PET_ROW_COMBAT.md
 docs/memory/evidence/P0648_COMBAT_ATTRIBUTION.md
 docs/memory/evidence/P0578_SERVICE_MARKER_EXPANSION.md
@@ -101,29 +101,29 @@ docs/memory/evidence/P0419_H2_ACTION_FOOTPRINT_CALIBRATION.md
 docs/memory/evidence/P0418_APPROVED_SCREEN_MAP_TRANSLATION.md
 - docs/design/layout/SCREEN_MAP_V5.md
 - docs/design/layout/SCREEN_MAP_V5.json
-- docs/memory/evidence/P0417_PET_STOCK_GATE_REPAIR.md
-- docs/memory/evidence/P0416_FIVE_BAR_AUTHORED_LAYOUT.md
+docs/memory/evidence/P0417_PET_STOCK_GATE_REPAIR.md
+docs/memory/evidence/P0416_FIVE_BAR_AUTHORED_LAYOUT.md
 - docs/design/layout/ACTION_BARS_V1.json
-- docs/memory/evidence/P0403_QUEST_STAGE_HANDOFF.md
-- docs/memory/evidence/P0408_CHAT_PREFLIGHT.md
-- docs/memory/evidence/P0404_CENTERED_FLIGHT_MASTER.md
-- docs/memory/evidence/P0406_CHAT_CHANGE_RUNNER.md
-- docs/memory/evidence/P0410_CHAT_STAGING_AUDIT.md
-- docs/memory/evidence/P0412_CHAT_AUTHOR_PREFLIGHT.md
-- docs/memory/evidence/P0413_GUILD_REGISTRAR.md
+docs/memory/evidence/P0403_QUEST_STAGE_HANDOFF.md
+docs/memory/evidence/P0408_CHAT_PREFLIGHT.md
+docs/memory/evidence/P0404_CENTERED_FLIGHT_MASTER.md
+docs/memory/evidence/P0406_CHAT_CHANGE_RUNNER.md
+docs/memory/evidence/P0410_CHAT_STAGING_AUDIT.md
+docs/memory/evidence/P0412_CHAT_AUTHOR_PREFLIGHT.md
+docs/memory/evidence/P0413_GUILD_REGISTRAR.md
 - docs/memory/PRE_HANDOFF_AUDIT.md
-- docs/memory/evidence/P0380_INTEGRATED_GAMEPLAY_REPAIR.md
-- docs/memory/evidence/P0379_COMPLETION_INPUT_PROVENANCE.md
+docs/memory/evidence/P0380_INTEGRATED_GAMEPLAY_REPAIR.md
+docs/memory/evidence/P0379_COMPLETION_INPUT_PROVENANCE.md
 - docs/memory/investigations/ISSUE_LEDGER.md
-- docs/memory/evidence/P0372_PASSIVE_JOURNAL_BUG_MARKER.md
-- docs/memory/evidence/P0371_NPC_DIAGNOSTIC_BATCH.md
-- docs/memory/evidence/P0366_QUEST_INTERACTION_PROBE_DIAGNOSTIC_SEAM.md; docs/memory/patches/P0366_QUEST_INTERACTION_PROBE_DIAGNOSTIC_SEAM.md
-- docs/memory/evidence/P0365_AURA_STATUS_PROBE_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0365_AURA_STATUS_PROBE_DIAGNOSTIC_SEAM.md
-- docs/memory/evidence/P0364_PLAYER_HELPFUL_AURA_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0364_PLAYER_HELPFUL_AURA_DIAGNOSTIC_SEAM.md
-- docs/memory/evidence/P0363_QUEST_OFFER_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0363_QUEST_OFFER_DIAGNOSTIC_SEAM.md
-- docs/memory/evidence/P0362_STOCK_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0362_STOCK_DIAGNOSTIC_SEAM.md
-- docs/memory/evidence/P0361_IMMERSION_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0361_IMMERSION_DIAGNOSTIC_SEAM.md
-- docs/memory/evidence/P0360_TARGET_FRAME_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0360_TARGET_FRAME_DIAGNOSTIC_SEAM.md
+docs/memory/evidence/P0372_PASSIVE_JOURNAL_BUG_MARKER.md
+docs/memory/evidence/P0371_NPC_DIAGNOSTIC_BATCH.md
+docs/memory/evidence/P0366_QUEST_INTERACTION_PROBE_DIAGNOSTIC_SEAM.md; docs/memory/patches/P0366_QUEST_INTERACTION_PROBE_DIAGNOSTIC_SEAM.md
+docs/memory/evidence/P0365_AURA_STATUS_PROBE_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0365_AURA_STATUS_PROBE_DIAGNOSTIC_SEAM.md
+docs/memory/evidence/P0364_PLAYER_HELPFUL_AURA_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0364_PLAYER_HELPFUL_AURA_DIAGNOSTIC_SEAM.md
+docs/memory/evidence/P0363_QUEST_OFFER_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0363_QUEST_OFFER_DIAGNOSTIC_SEAM.md
+docs/memory/evidence/P0362_STOCK_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0362_STOCK_DIAGNOSTIC_SEAM.md
+docs/memory/evidence/P0361_IMMERSION_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0361_IMMERSION_DIAGNOSTIC_SEAM.md
+docs/memory/evidence/P0360_TARGET_FRAME_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0360_TARGET_FRAME_DIAGNOSTIC_SEAM.md
 - docs/memory/evidence/P0356_XP_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0356_XP_DIAGNOSTIC_SEAM.md
 - docs/memory/evidence/P0355_PRIMARY_OWNERSHIP_SEAM.md;docs/memory/patches/P0355_PRIMARY_OWNERSHIP_SEAM.md
 - docs/memory/evidence/P0354_HUD_DIAGNOSTIC_SEAM.md;docs/memory/patches/P0354_HUD_DIAGNOSTIC_SEAM.md

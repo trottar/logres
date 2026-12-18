@@ -7,7 +7,7 @@ d=(r/'Logres/Quest/Dialogue.lua').read_text()
 c=(r/'Logres/Quest/CompletionControl.lua').read_text()
 n=(r/'Logres/Immersion/NativeAccess.lua').read_text()
 p=(r/'Logres/Dev/Panel.lua').read_text()
-for t in ('shown==false and self:QuestControllerMode()','b=="71427"','kind=kind,root=self.root,nativeRoot=nativeRoot',
+for t in ('shown==false and self:QuestControllerMode()','(b=="71427" or b=="71542")','kind=kind,root=self.root,nativeRoot=nativeRoot',
           'self:IncompleteProgressGate()','self:ProgressGate()','self:HandleLiveRewardChoice(index)',
           'self:EndQuestControllerFocus("quest-continue-dispatch")','self:EndQuestControllerFocus("quest-claim-dispatch")',
           'return self:Goodbye() -- same action as visible Goodbye','quest-controller-focus-fallback'):

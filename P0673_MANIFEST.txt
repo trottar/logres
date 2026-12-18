@@ -1,0 +1,44 @@
+P0673 Forever 71542 exact build compatibility
+Verified baseline: cb7ff776c3a1aff59e8a41c534ffdd6b36ee2cab
+Candidate runtime version: 0.0.528-dev
+PREWRITE: 497/497 STATIC PASS
+POSTWRITE: 497/497 STATIC PASS
+git diff --check: PASS
+WoW Forever runtime: UNVERIFIED
+Commit/push performed: NO
+
+Changed paths:
+Logres/Actions/Context.lua
+Logres/Core/Bootstrap.lua
+Logres/Dev/Panel.lua
+Logres/Immersion/NativeAccess.lua
+Logres/Logres.toc
+Logres/Quest/Dialogue.lua
+Logres/Quest/NPCGossipPresentation.lua
+docs/ROADMAP.md
+docs/memory/CURRENT.md
+docs/memory/PRE_HANDOFF_AUDIT.md
+docs/memory/evidence/P0673.md
+docs/memory/handoffs/CURRENT_HANDOFF.md
+docs/memory/investigations/ACTIVE.md
+docs/memory/investigations/CONTROLLER_PARITY.md
+docs/memory/investigations/ISSUE_LEDGER.md
+docs/memory/patches/PATCH_INDEX.md
+docs/memory/roadmap/PHASE_H_INTEGRATION_POLISH.md
+docs/memory/roadmap/STATUS.md
+tools/check_p0588_minimap_build_compatibility_contract.py
+tools/check_p0617_controller_palette_contract.py
+tools/check_p0618_build_compatibility_contract.py
+tools/check_p0621_radial_dispatch_contract.py
+tools/check_p0628_panel_focus_contract.py
+tools/check_p0633_radial_same_dispatch_contract.py
+tools/check_p0640_controller_live_hud_contract.py
+tools/check_p0669_quest_controller_contract.py
+tools/check_p0673_build_compatibility_contract.py
+tools/test_p0513_incomplete_progress.lua
+tools/test_p0525_live_minimap.lua
+tools/test_p0622_radial_direct.lua
+tools/test_p0628_panel_focus.lua
+tools/test_p0640_controller_live_hud.lua
+tools/test_p0657_crossbar.lua
+P0673_MANIFEST.txt

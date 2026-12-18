@@ -11,7 +11,7 @@ s=b.split('function RadialTrial:ObserveRadialEndSelection',1)[1].split('function
 for token in ('not trial.automatic','not trial.direct','trial.stage~="direct-close-deferred"','current~=self.radialEndHookOwner','current~=trial.root','radialCall(root,"IsShown")~=false','radialContext(native)','Logres:NativeControllerActionsReady()','native.worldMapPriorityOpen~=true','native:CanUsePreparedMap()','directMapOwner(trial)','trial.dispatchTicket()','same-dispatch-complete'):
     assert token in s,token
 h=b.split('function RadialTrial:InstallRadialEndObservation',1)[1].split('function RadialTrial:ObserveControllerRadialEvent',1)[0]
-for token in ('self.radialEndHookAttempted','b~="71427"','i~=16001','pcall(hooksecurefunc,root,"EndSelection"','pcall(self.ObserveRadialEndSelection,self,current)','self.radialEndHookOwner=root'):
+for token in ('self.radialEndHookAttempted','(b~="71427" and b~="71542")','i~=16001','pcall(hooksecurefunc,root,"EndSelection"','pcall(self.ObserveRadialEndSelection,self,current)','self.radialEndHookOwner=root'):
     assert token in h,token
 assert b.count('pcall(hooksecurefunc,root,"EndSelection"')==1
 assert b.count('pcall(HideUIPanel,frame)')==1 and b.count('C_Timer.After(')==1

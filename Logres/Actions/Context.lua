@@ -222,7 +222,7 @@ end
 local function paletteBuildReady()
     if not controllerOrdinary(GetBuildInfo) or type(GetBuildInfo) ~= "function" then return false end
     local ok, _, build = pcall(GetBuildInfo)
-    return ok and controllerOrdinary(build) and (build == "71309" or build == "71346" or build == "71427")
+    return ok and controllerOrdinary(build) and (build == "71309" or build == "71346" or build == "71427" or build == "71542")
 end
 
 local function paletteUnitColor(value)
@@ -1556,7 +1556,7 @@ function Focus:ConcealNativeCursor(token)
     if self.token~=token or not token.bound or token.spec.nativeRoot==nil or not unlocked()
         or self.cursorLease or not self:PresentationOwned() then return end
     local ok,version,build,_,interface=pcall(GetBuildInfo)
-    if not ok or not ordinary(version) or version~="1.60.1" or not ordinary(build) or build~="71427"
+    if not ok or not ordinary(version) or version~="1.60.1" or not ordinary(build) or (build~="71427" and build~="71542")
         or not ordinary(interface) or interface~=16001 then self.cursorReason="build-unqualified";return end
     local pointer=field(SmartNavigation,"Pointer")
     local icon=field(pointer,"Icon")
@@ -2807,7 +2807,7 @@ end
 local function nativeBuild()
     if not controllerOrdinary(GetBuildInfo) or type(GetBuildInfo)~="function" then return false end
     local ok,_,build,_,interface=pcall(GetBuildInfo)
-    return ok and controllerOrdinary(build) and controllerOrdinary(interface) and build=="71427" and interface==16001
+    return ok and controllerOrdinary(build) and controllerOrdinary(interface) and (build=="71427" or build=="71542") and interface==16001
 end
 local function bindingKeys(command)
     if not controllerOrdinary(GetBindingKey) or type(GetBindingKey)~="function" then return nil end

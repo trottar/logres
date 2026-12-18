@@ -4,7 +4,7 @@ local cap=assert(text:match("(local function controllerOrdinary.-)\nfunction Log
 local field=assert(text:match("(local function paletteField.-)\nlocal function paletteBuildReady"))
 local body=assert(text:match("(%-%- Begin P0640 live controller HUD adapter.-)%-%- End P0640 live controller HUD adapter%."))
 local secret={};function issecretvalue(v) return rawequal(v,secret) end
-local combat,mode,core,immersion,bags,shown,build,page,special= false,true,true,true,false,0,"71427",1,false
+local combat,mode,core,immersion,bags,shown,build,page,special= false,true,true,true,false,0,(arg[2] or "71427"),1,false
 local wrongBinding,restrictedSlot,restrictedCount,restrictedIcon,restrictedUsability=false,false,false,false,false
 local function frame()
     local o={shown=false,events={},groups={}}

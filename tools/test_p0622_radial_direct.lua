@@ -312,7 +312,7 @@ function hooksecurefunc(object,method,f)
     return oldHook(object,method,f)
 end
 local oldBuild=GetBuildInfo
-function GetBuildInfo() return "1.60.1","71427","",16001 end
+function GetBuildInfo() return "1.60.1",(arg[2] or "71427"),"",16001 end
 local function endReset()
     toggleReset();nativeRadialRestored=false;inRadialHide=false
 end

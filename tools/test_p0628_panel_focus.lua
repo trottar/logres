@@ -229,7 +229,7 @@ print("P0628 actual-source focus PASS: directional/confirm/Back, stale selection
 -- P0670: the actual shared controller input owner and actual production
 -- Dialogue/CompletionControl: choose reward -> focus Complete -> next X claims.
 F.blocked=nil;failKey=nil;competingKey=nil;mode=true;combat=false;count=1
-function GetBuildInfo()return "1.60.1","71427",nil,16001 end
+function GetBuildInfo()return "1.60.1",(arg[2] or "71427"),nil,16001 end
 local modules={}
 Logres.Theme={panelSurface={colors={}},questOfferControls={colors={},y=0,height=38}}
 Logres.PanelConfigs={quest={presentation={height=330,colors={pageActive={1,1,1,1},pageInactive={1,1,1,1}}}}}

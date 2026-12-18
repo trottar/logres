@@ -143,7 +143,7 @@ print('P0513 actual-source incomplete progress: PASS (requirements, ownership, f
 -- P0669: controller-hidden native button still has ordinary stage readiness.
 -- The actual shared Focus binding/lifecycle is independently tested by P0628.
 -- This stub captures the real adapter spec and executes its owned callbacks.
-local mode,build=true,"71427"
+local mode,build=true,(arg[2] or "71427")
 InputUtil={IsGamepadUIEnabled=function() return mode end}
 function GetBuildInfo() return "1.60.1",build,"",16001 end
 local F={refuse=false}
@@ -176,7 +176,7 @@ d=controllerFresh();QuestFrameCompleteButton.shown=secret;d:HandleQuestProgress(
 assertNative();assert(not F.token and not d.presentationShown)
 -- Exact build and controller mode are mandatory; preserve keyboard guard.
 build="99999";d=controllerFresh();d:HandleQuestProgress();assertNative();assert(not F.token)
-build="71427";mode=false;d=controllerFresh();d:HandleQuestProgress();assertNative();assert(not F.token)
+build=(arg[2] or "71427");mode=false;d=controllerFresh();d:HandleQuestProgress();assertNative();assert(not F.token)
 mode=true;F.refuse=true;d=controllerFresh();d:HandleQuestProgress()
 assertNative();assert(not F.token and not d.presentationShown);F.refuse=false
 -- Incomplete progress never acquires a confirm transaction.
